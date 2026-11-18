@@ -1,6 +1,3 @@
-# Enforcement layer — deterministic guarantees per docs/development-workflow.md §4.
-# Skills judge; this gate guarantees. Actions are pinned by commit SHA (the
-# exact-pin dependency discipline, applied to the workflow itself).
 name: PR checks
 
 on:
@@ -22,6 +19,7 @@ jobs:
       - name: Check net changed lines against the budget
         env:
           BASE_REF: ${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: bash mn-passport-skills/scripts/check-diff-size.sh "origin/$BASE_REF" --ci
 
   dep-cooldown:
