@@ -3,7 +3,11 @@ import {
   type HttpResponse,
   type ProvenTransaction,
 } from '@midnight-ntwrk/mn-passport-core';
-import type { HttpHandler } from '@midnight-ntwrk/mn-passport-dev';
+import {
+  createStubNode,
+  createStubPlatform,
+  type HttpHandler,
+} from '@midnight-ntwrk/mn-passport-dev';
 import {
   ContractDeploy,
   ContractState,
@@ -78,5 +82,15 @@ export const paymentId = (paid: Uint8Array, proven: Uint8Array): string | undefi
     .identifiers()
     .find((id) => !mine.includes(id));
 };
+
+export const hashOf = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
+
+/** The dev stub node, behind a stub platform. */
+export function fakeNode() {
+  const node = createStubNode();
+  const platform = createStubPlatform();
+  platform.answer(node.http);
+  return { node, platform };
+}
 
 export const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex');

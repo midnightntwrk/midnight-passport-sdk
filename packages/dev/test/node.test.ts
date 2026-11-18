@@ -38,14 +38,9 @@ test('the stub node gives null for an unknown block, and an error for an unknown
     null,
   );
   assert.equal(
-    ((await call(node, 'author_submitExtrinsic', ['0x00'])) as { error: { code: number } }).error
-      .code,
+    ((await call(node, 'system_health')) as { error: { code: number } }).error.code,
     -32601,
   );
-  node.on('author_submitExtrinsic', ([hex]) => ({ result: hex }));
-  assert.deepEqual(await call(node, 'author_submitExtrinsic', ['0x00']), {
-    jsonrpc: '2.0',
-    id: 3,
-    result: '0x00',
-  });
+  node.on('system_health', () => ({ result: 'ok' }));
+  assert.deepEqual(await call(node, 'system_health'), { jsonrpc: '2.0', id: 3, result: 'ok' });
 });
