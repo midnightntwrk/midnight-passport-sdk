@@ -25,3 +25,5 @@ export { createStubChain, type StubChain } from './stubs/chain.js';
 export { createStubBroadcast } from './stubs/broadcast.js';
 export { feesContract, type FeesHarness } from './contracts/fees.js';
 export { broadcastContract, type BroadcastHarness } from './contracts/broadcast.js';
+export { createStubIndexer, type StubIndexer } from './stubs/indexer.js';
+export { indexerContract, type IndexerHarness } from './contracts/indexer.js';
