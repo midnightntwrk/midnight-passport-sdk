@@ -100,6 +100,7 @@ export type NodeRefusalReason =
   | 'transcript-rejected'
   | 'fee-too-low'
   | 'over-block-limit'
+  | 'gateway-refused'
   | 'unknown';
 
 export class NodeRefusedError extends RefusalError {
