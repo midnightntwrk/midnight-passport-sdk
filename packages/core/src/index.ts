@@ -2,4 +2,5 @@ export { PassportError } from './passport-error.js';
 export { UpstreamError } from './upstream-error.js';
 export { createStateSource, type StateSource } from './state-source.js';
 export * from './seams/index.js';
+export { fetchHttp, loadOnce, randomBytes } from './platform-parts.js';
 export * from './refusals.js';
