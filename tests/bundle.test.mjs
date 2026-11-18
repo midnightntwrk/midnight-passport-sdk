@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BUNDLED, bundle } from '../scripts/bundle-packages.mjs';
@@ -38,6 +38,7 @@ for (const dir of BUNDLED) {
     const entries = Object.values(manifest.exports).map((e) => e.default.slice('./'.length));
     const files = packed(dir);
     assert.deepEqual(files.filter((f) => !/^dist\/.*\.d\.ts$/.test(f)).sort(), [
+      ...(existsSync(join(root, dir, 'CHANGELOG.md')) ? ['CHANGELOG.md'] : []),
       ...entries.sort().flatMap((e) => [e, `${e}.map`]),
       'package.json',
     ]);

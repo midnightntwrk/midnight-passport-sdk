@@ -13,7 +13,8 @@
   },
   "files": [
     "dist",
-    "!dist/.tsbuildinfo"
+    "!dist/.tsbuildinfo",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -b tsconfig.test.json",
@@ -23,5 +24,10 @@
     "@midnight-ntwrk/compact-runtime": "0.21.0",
     "@midnight-ntwrk/mn-passport-core": "workspace:*",
     "@midnightntwrk/ledger-v9": "1.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/midnightntwrk/midnight-passport-sdk.git",
+    "directory": "packages/adapter-nodejs"
   }
 }

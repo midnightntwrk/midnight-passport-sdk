@@ -20,7 +20,8 @@
     "dist/index.js.map",
     "dist/chain.js",
     "dist/chain.js.map",
-    "dist/**/*.d.ts"
+    "dist/**/*.d.ts",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -b tsconfig.test.json && node ../../scripts/bundle-packages.mjs",
@@ -34,5 +35,10 @@
     "@midnightntwrk/ledger-v9": "1.0.2",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/midnightntwrk/midnight-passport-sdk.git",
+    "directory": "packages/core"
   }
 }

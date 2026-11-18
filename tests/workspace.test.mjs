@@ -97,8 +97,10 @@ test('package shape', async () => {
     if (!BUNDLED.includes(`packages/${dir}`)) {
       assert.deepEqual(
         manifest.files,
-        ['dist', '!dist/.tsbuildinfo'],
-        `${dir}: only the build ships`,
+        manifest.private
+          ? ['dist', '!dist/.tsbuildinfo']
+          : ['dist', '!dist/.tsbuildinfo', 'CHANGELOG.md'],
+        `${dir}: only the build and public changelog ship`,
       );
     }
     const tests = await readdir(new URL(`../packages/${dir}/test`, import.meta.url));

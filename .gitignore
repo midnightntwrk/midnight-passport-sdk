@@ -2,6 +2,7 @@
 node_modules/
 
 # Build output
+release-out/
 dist/
 dist-test/
 build/

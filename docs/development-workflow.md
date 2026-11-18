@@ -334,9 +334,9 @@ words. It is not in the repository yet.
 
 ## Open questions
 
-1. **Release skill.** A future `release` skill will bump versions, write the
-   changelog, and publish the compatibility matrix. It starts after the loop
-   is proven.
+1. **Release skill.** `scripts/release.mjs` bumps the versions and writes the
+   changelog. A future `release` skill will publish the compatibility matrix.
+   It starts after the loop is proven.
 2. **STE checker in CI.** When `check-ste.py` lands, does CI run it on each
    changed doc?
 
