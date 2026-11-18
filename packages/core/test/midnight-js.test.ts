@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { inspect } from 'node:util';
 import { Cause, Effect, Exit, Fiber } from 'effect';
-import { fromPromise, type AbortSignalLike } from '../dist/midnight-js.js';
+import { fromPromise } from '../dist/midnight-js.js';
+import type { AbortSignalLike } from '../dist/seams/common.js';
 import { UpstreamError } from '../dist/upstream-error.js';
 
 // The root `effect` is Effect 4. compact-js resolves its own Effect 3 copy.
