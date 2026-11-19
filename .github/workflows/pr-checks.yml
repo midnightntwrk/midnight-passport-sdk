@@ -71,4 +71,6 @@ jobs:
           pnpm run build
           # Type-aware lint reads the built declarations of the workspace packages.
           pnpm run lint
-          pnpm test
+          pnpm run test:built
+      - name: Check the packed packages with publint and attw
+        run: pnpm run check:packed
