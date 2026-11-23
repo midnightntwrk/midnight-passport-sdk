@@ -5,8 +5,8 @@ import type {
 } from '@midnight-ntwrk/compact-runtime';
 import type { WebAuthnPolicy } from '@midnight-ntwrk/mn-passport-core';
 import { VETO_WINDOW_SECONDS } from '@midnight-ntwrk/mn-passport-protocol';
-import { ascii, fromHex, toHex } from '../bytes.js';
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import { ascii, fromHex } from '../bytes.js';
+import { PassportError, toHex } from '@midnight-ntwrk/mn-passport-core';
 import {
   AuthorityKey,
   AuthorityKeyMismatchError,

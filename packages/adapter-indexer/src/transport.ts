@@ -5,8 +5,9 @@ import {
   type CallOptions,
   type HttpRequest,
   type HttpResponse,
+  decodeUtf8,
 } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, decodeUtf8, setTimer } from './globals.js';
+import { clearTimer, setTimer } from './globals.js';
 
 export interface Endpoint {
   readonly url: string;
