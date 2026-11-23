@@ -62,6 +62,21 @@ expectFailing(
   ],
 );
 
+const notFound = async () => ({
+  ...createStubIndexer(createStubChain(), { unreachable: true }),
+  callInputs: async () => undefined,
+});
+expectFailing(
+  'the indexer contract fails call inputs that read an outage as "not found"',
+  indexerContract(async () => harness(undefined, notFound)),
+  [
+    [
+      'an unreachable source is IndexerUnreachableError, never "not found", and an abort still cancels',
+      'expected a rejection with IndexerUnreachableError, got a result',
+    ],
+  ],
+);
+
 const id = 'cc'.repeat(32);
 
 test('the stub indexer fails the next reads, then reads again', async () => {
