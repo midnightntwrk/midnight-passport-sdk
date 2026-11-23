@@ -16,6 +16,7 @@ test('the domain tags are the registry strings', () => {
     prfViewing: 'midnight:passport:prf:viewing:v1',
     authorityWrap: 'midnight:passport:authority:wrap:v1',
     viewingWrap: 'midnight:passport:viewing:wrap:v1',
+    inboxEntry: 'midnight:custody:inbox:v1',
   });
 });
 

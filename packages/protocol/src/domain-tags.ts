@@ -10,6 +10,7 @@ const tags = {
   prfViewing: 'midnight:passport:prf:viewing:v1',
   authorityWrap: 'midnight:passport:authority:wrap:v1',
   viewingWrap: 'midnight:passport:viewing:wrap:v1',
+  inboxEntry: 'midnight:custody:inbox:v1',
 } as const;
 
 /** A caller length-prefixes or frames a tag before hashing it, so one tag cannot collide with the start of another. */
