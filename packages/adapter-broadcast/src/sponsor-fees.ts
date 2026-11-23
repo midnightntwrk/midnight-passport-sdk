@@ -16,10 +16,12 @@ import {
   type HttpResponse,
   type Platform,
   type SponsorAnswer,
+  fromHex,
+  toHex,
 } from '@midnight-ntwrk/mn-passport-core';
 import { checkMs, checkUrl } from './host.js';
 import { earliestTtl, loadLedger, type Ledger } from './ledger.js';
-import { field, fromHex, header, json, send, toHex } from './request.js';
+import { field, header, json, send } from './request.js';
 
 export interface SponsorFeesOptions {
   /** The sponsor endpoint. `https:`, or `http:` on a loopback host. */
