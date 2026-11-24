@@ -52,3 +52,5 @@ export {
   saveRecord,
 } from './account.js';
 export type { AccLookupModule, AccountLedger, AccountLookup, LookupOptions } from './account.js';
+export { AuthorityRetiredError, grantSpendCircuits, planAddition } from './deploy/add.js';
+export type { AdditionOptions } from './deploy/add.js';
