@@ -25,6 +25,13 @@ export interface AccCallInput {
   readonly ttlSeconds: number;
 }
 
+/** The witnesses of a circuit that spends no held coin. */
+export const NO_HELD_COIN: AccCallInput['witnesses'] = {
+  held_coin: () => {
+    throw new Error('This call reads no held coin.');
+  },
+};
+
 /**
  * No proof has happened. From `buildAccCall`, a signature in the call arguments already has, so
  * run `checkAccCircuits` before the prompt. `arm` is `undefined` when the build has no such circuit.
