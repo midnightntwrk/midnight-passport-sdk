@@ -235,8 +235,6 @@ async function generate(dir) {
     }),
   );
 
-  out['keys.json'] = { manifest: pin, vectors: keys };
-
   // The JubJub sections come last, so the random draws above stay the same.
 
   /** @param {Uint8Array} bytes */
@@ -293,6 +291,16 @@ async function generate(dir) {
     }
   }
   out['jubjub.json'] = { manifest: pin, arm: 'jubjub', vectors: jubjub };
+
+  const jubjubKeys = MODES.map((mode) => {
+    const scalar = scalarOf(mode, rt.JUBJUB_SCALAR_MODULUS);
+    return {
+      arm: 'jubjub',
+      secretKey: Uint8Array.from(be32(scalar)),
+      publicKey: pointBytes(pointOf('jubjub', scalar)),
+    };
+  });
+  out['keys.json'] = { manifest: pin, vectors: [...keys, ...jubjubKeys] };
 
   /** @type {Record<string, string>} */
   const texts = {};
