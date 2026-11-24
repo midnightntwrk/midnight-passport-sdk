@@ -1,5 +1,7 @@
 import type { LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import { VERIFIER_KEY_HEX } from './fixtures/verifier-key.js';
 
+export const verifierKey = async (): Promise<Uint8Array> => Buffer.from(VERIFIER_KEY_HEX, 'hex');
 
 export function memoryStore(): LocalStore {
   const entries = new Map<string, Uint8Array>();
