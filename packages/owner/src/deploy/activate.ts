@@ -22,15 +22,11 @@ export function activationCall(
   return async (record, inputs, ttlSeconds) => {
     if (record.salt === undefined) throw new RangeError('The record has no boot salt left.');
     // midnight-js loads only when a page activates, not with the entry of the app.
-    const { buildAccCall } = await import('@midnight-ntwrk/mn-passport-core/chain');
+    const { NO_HELD_COIN, buildAccCall } = await import('@midnight-ntwrk/mn-passport-core/chain');
     return buildAccCall({
       artifact: options.artifact,
       contract: options.contract,
-      witnesses: {
-        held_coin: () => {
-          throw new Error('Activation reads no coin.');
-        },
-      },
+      witnesses: NO_HELD_COIN,
       state: inputs.state,
       ledgerParameters: inputs.ledgerParameters,
       zswapChainState: inputs.zswapChainState,
