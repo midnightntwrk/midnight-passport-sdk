@@ -19,7 +19,7 @@ export const GROUPS = [
     alias: 'compact-runtime-ledger8',
     aliasVersion: '0.16.0',
   },
-  // Effect 4 has the same name, and the SDK will add its own copy.
+  // Effect 4 has the same name, and core bundles its own copy.
   { label: 'Effect 3', names: ['effect'], major: '3' },
 ];
 
