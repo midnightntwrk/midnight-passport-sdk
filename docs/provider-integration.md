@@ -269,7 +269,7 @@ trusted-hardware prover exists. Until then, the disclosure applies.
 A user never holds or pays with DUST. The fees seam in `mn-passport-core` takes
 the proven transaction. `adapter-broadcast` gives it to the sponsor, which adds
 the fee payment and returns the paid transaction. The broadcast seam then
-submits it to a node, with JSON-RPC over HTTP. The send loop in
+submits it to a node, with JSON-RPC over a WebSocket. The send loop in
 `mn-passport-core` pays just before each submit, and acts on each refusal. The
 sponsor also pays the fees of account
 creation and the opening balance. [`sponsor-policy.md`](./sponsor-policy.md)

@@ -152,6 +152,7 @@ those of `midnight-node` 2.1.101. Every refusal is a `NodeRefusedError` with a
 | 138 | `fee-too-low` | stop | no |
 | 232, or 1010 with "would exhaust the block limits" | `over-block-limit` | stop | no |
 | Another code or text | `unknown` | stop | no |
+| An HTTP 4xx that is not JSON-RPC | `gateway-refused` | stop | no |
 
 - 104 is a stale read or a call that ran out of gas. The node gives no other
   sign. A rebuild helps only if it reads the state and the ledger parameters
@@ -161,6 +162,9 @@ those of `midnight-node` 2.1.101. Every refusal is a `NodeRefusedError` with a
 - 138 stops, because the sponsor has one fixed fee margin. A rebuild gets the
   same fee.
 - Over the block limit stops. The deploy planner must split the transaction.
+- A gateway in front of the node can refuse a request, for example a body
+  over its size limit. No node saw the bytes, and a retry gets the same
+  answer, so the send stops and pays nothing more.
 - JSON-RPC error 1013, "Transaction Already Imported", is not a refusal. The
   node holds the transaction.
 

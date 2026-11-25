@@ -6,3 +6,13 @@ export { fetchHttp, loadOnce, randomBytes } from './platform-parts.js';
 export * from './refusals.js';
 export * from './prover-consent.js';
 export { proverDisclosure } from './prover-disclosure.js';
+export { PaymentExpiredError } from './payment-errors.js';
+export {
+  CallFailedError,
+  SendUncertainError,
+  createSender,
+  type SendLimits,
+  type SendOptions,
+  type SendSeams,
+  type Sender,
+} from './send.js';
