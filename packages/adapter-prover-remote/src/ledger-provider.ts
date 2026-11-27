@@ -40,7 +40,9 @@ export function createLedgerProvider(options: LedgerProviderOptions): LedgerProv
       kept ??= { error };
       // The ledger runs the calls at once. Ending the call stops the others from sending.
       call.fail(
-        error instanceof PassportError ? error : new UpstreamError({ sourceTag: 'callback' }),
+        error instanceof PassportError
+          ? error
+          : new UpstreamError({ sourceTag: 'callback', cause: error }),
       );
       throw error;
     }
@@ -86,8 +88,8 @@ export function createLedgerProvider(options: LedgerProviderOptions): LedgerProv
         const body = await transport('check', { key: location }, preimage, call);
         try {
           return options.parseCheckResult(body);
-        } catch {
-          throw new UpstreamError({ sourceTag: 'parseCheckResult' });
+        } catch (cause) {
+          throw new UpstreamError({ sourceTag: 'parseCheckResult', cause });
         }
       }),
     lookupKey: (location) =>
