@@ -18,8 +18,8 @@ export async function loadLedger(
   signal: AbortSignalLike | undefined,
   timeoutMs: number,
 ): Promise<Ledger> {
-  const fail = (sourceTag: string) => () => {
-    throw new UpstreamError({ sourceTag });
+  const fail = (sourceTag: string) => (cause: unknown) => {
+    throw new UpstreamError({ sourceTag, cause });
   };
   const call = openCall(signal, timeoutMs);
   try {

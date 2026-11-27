@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import { UpstreamError, type PassportError } from '@midnight-ntwrk/mn-passport-core';
 import { sponsorFees } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
 import { createStubPlatform } from '@midnight-ntwrk/mn-passport-dev';
 import { REFUSALS } from './fixtures/sponsor-answers.js';
@@ -234,6 +234,20 @@ test('a runtime that fails or never loads sends no request', async () => {
     else platform.loadHangs();
     assert.equal((await rejection(() => fees.pay(tx)))._tag, 'UpstreamError');
     assert.equal(platform.requests.length, 0);
+  }
+});
+
+// The first pass runs before any call to `keepCauses`, so it checks the default.
+test('a failed runtime load keeps its cause only when the app asks', async (t) => {
+  t.after(() => UpstreamError.keepCauses(false));
+  for (const keep of [false, true]) {
+    if (keep) UpstreamError.keepCauses(true);
+    const { platform, fees, tx } = await setup();
+    const cause = new Error('no WASM');
+    platform.loadFails(cause);
+    const error = await rejection(() => fees.pay(tx));
+    assert.ok(error instanceof UpstreamError);
+    assert.equal(UpstreamError.causeOf(error), keep ? cause : undefined);
   }
 });
 
