@@ -35,3 +35,8 @@ export {
 } from './stubs/platform.js';
 export { indexerContract, type IndexerHarness } from './contracts/indexer.js';
 export { platformContract, type PlatformHarness } from './contracts/platform.js';
+export {
+  createSoftwareP256Provider,
+  type SoftwareP256Options,
+  type SoftwareP256Provider,
+} from './keys/p256.js';
