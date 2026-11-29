@@ -81,6 +81,7 @@ function harness(script: {
     ledgerParameters: () => Promise.reject(new Error('not used')),
     callInputs: async () => undefined,
     zswapEvents: async () => undefined,
+    contractActions: async () => undefined,
     transaction: async (id) => finals.get(id),
     latestBlockTime: () => Promise.reject(new Error('not used')),
     watchContract: () => createStateSource(() => () => {}),

@@ -74,6 +74,8 @@ export function indexerContract(
           check((await indexer.transaction(unknownId)) === undefined, 'found a transaction');
           check((await indexer.callInputs(unknownAddress)) === undefined, 'found call inputs');
           check((await indexer.zswapEvents(unknownBlock)) === undefined, 'found a block');
+          const actions = await indexer.contractActions(unknownAddress, 10);
+          check(actions === undefined, 'found contract actions');
         },
       },
       {
@@ -99,6 +101,25 @@ export function indexerContract(
           check(inputs.state.block.height <= inputs.block.height, 'the state is after its block');
           const parameters = await indexer.ledgerParameters();
           check(parameters.bytes.length > 0, 'the ledger parameters are empty');
+        },
+      },
+      {
+        name: 'the actions of a known contract are newest first, at most the limit',
+        async run() {
+          const { indexer, contract } = await make();
+          const actions = (await indexer.contractActions(contract, 500)) ?? [];
+          check(actions.length > 0, 'a known contract has no action');
+          check(actions.at(-1)?.kind === 'deploy', 'the oldest action is not the deploy');
+          const heights = actions.map((action) => action.block.height);
+          check(
+            heights.every((height, i) => i === 0 || height <= (heights[i - 1] ?? 0)),
+            `the actions are not newest first: ${heights.join(', ')}`,
+          );
+          const one = await indexer.contractActions(contract, 1);
+          check(
+            one?.length === 1 && one[0]?.hash === actions[0]?.hash,
+            'limit 1 is not the newest',
+          );
         },
       },
       {
@@ -131,6 +152,7 @@ export function indexerContract(
           await expectRejection(() => indexer.callInputs(unknownAddress), tag);
           await expectRejection(() => indexer.ledgerParameters(), tag);
           await expectRejection(() => indexer.zswapEvents(unknownBlock), tag);
+          await expectRejection(() => indexer.contractActions(unknownAddress, 1), tag);
           const watchContract = () =>
             collect(indexer.watchContract(unknownAddress), () => true, timeoutMs);
           await expectRejection(watchContract, tag);
@@ -150,6 +172,7 @@ export function indexerContract(
           await expectCancel((signal) => indexer.contractState(contract, { signal }), hold);
           await expectCancel((signal) => indexer.callInputs(contract, { signal }), hold);
           await expectCancel((signal) => indexer.zswapEvents(unknownBlock, { signal }), hold);
+          await expectCancel((signal) => indexer.contractActions(contract, 1, { signal }), hold);
         },
       },
     ],
