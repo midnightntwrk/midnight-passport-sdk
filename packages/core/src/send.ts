@@ -97,8 +97,11 @@ export interface SendOptions extends CallOptions {
   readonly until: 'in-block' | 'final';
   /** Bounds each wait on the chain. */
   readonly timeoutMs: number;
-  /** Runs with the id of each payment, just before its submit. */
-  readonly onSubmitted?: (id: TransactionId) => void;
+  /**
+   * Runs with each payment just before its submit, and the submit waits for it. A reject stops
+   * the send before that submit.
+   */
+  readonly onSubmitted?: (id: TransactionId, submitBy: number | undefined) => void | Promise<void>;
 }
 
 export interface Sender {
@@ -320,7 +323,7 @@ export function createSender(seams: SendSeams, limits: SendLimits = {}): Sender 
             proven = await build(options);
             continue;
           }
-          onSubmitted?.(tx.id);
+          await onSubmitted?.(tx.id, tx.submitBy);
           let status: TransactionStatus;
           try {
             status = await settle(tx, hold);

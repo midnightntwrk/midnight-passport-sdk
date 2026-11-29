@@ -337,7 +337,7 @@ it('a timeout after in-block gives the id to the caller, who can wait with final
       account: 'aa',
       until: 'final',
       timeoutMs: 20,
-      onSubmitted: (id) => ids.push(id),
+      onSubmitted: (id) => void ids.push(id),
     }),
     uncertain(() => ids[0]),
   );
@@ -350,6 +350,34 @@ it('a timeout after in-block gives the id to the caller, who can wait with final
   assert.equal((await sender.final(id, { timeoutMs: 1_000 })).level, 'final');
   assert.equal(h.watchers(), 0);
   await assert.rejects(sender.final('ff', { timeoutMs: 10 }), rejectsWith('TimeoutError'));
+});
+
+it('a payment is submitted only after its hook resolves, and never when it rejects', async () => {
+  const h = harness({});
+  let open = (): void => undefined;
+  const sent = h.sender().send(h.build, {
+    account: 'aa',
+    until: 'final',
+    timeoutMs: 50,
+    onSubmitted: () => new Promise<void>((resolve) => (open = resolve)),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(h.log.submitted, []);
+  open();
+  assert.equal((await sent).level, 'final');
+
+  const refused = harness({});
+  const full = new Error('disk full');
+  await assert.rejects(
+    refused.sender().send(refused.build, {
+      account: 'aa',
+      until: 'final',
+      timeoutMs: 50,
+      onSubmitted: () => Promise.reject(full),
+    }),
+    (e) => e === full,
+  );
+  assert.deepEqual(refused.log.submitted, []);
 });
 
 it('a final call that failed rejects with its status, and is not paid or built again', async () => {
