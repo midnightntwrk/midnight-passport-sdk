@@ -1,7 +1,6 @@
-const HEX = /^(?:[0-9a-fA-F]{2})*$/;
+export { toHex } from '@midnight-ntwrk/mn-passport-contract';
 
-export const toHex = (bytes: Uint8Array): string =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+const HEX = /^(?:[0-9a-fA-F]{2})*$/;
 
 /** `undefined` unless `text` is even-length hex with no `0x`. */
 export function fromHex(text: string): Uint8Array | undefined {
