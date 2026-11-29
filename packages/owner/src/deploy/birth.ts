@@ -78,7 +78,7 @@ export async function openViewing(
   return kernel.holdSecret(secret);
 }
 
-interface ContractPolicy {
+export interface ContractPolicy {
   readonly rp_id_hash: Uint8Array;
   readonly origin: Uint8Array;
 }
