@@ -25,8 +25,17 @@ import {
   type AccountLedger,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { lookupWith } from '../dist/account.js';
+import { contractPoint } from '../dist/deploy/birth.js';
 import { AuthorityKey } from '../dist/kernel/index.js';
-import { ACTIVATION, FakeChain, memoryStore, testRecord, verifierKey } from './fake-chain.js';
+import {
+  ACTIVATION,
+  FakeChain,
+  fakeEntry,
+  fakePureCircuits,
+  memoryStore,
+  testRecord,
+  verifierKey,
+} from './fake-chain.js';
 
 const PIN_BYTES = new Uint8Array(
   await readFile(new URL('../../contract/generated/passport-manifest.json', import.meta.url)),
@@ -66,27 +75,20 @@ const identify = async (onChain: ReadonlyMap<string, string>): Promise<Identifie
 
 const ALL = ['deposit_a', 'recover_a', 'activate_initial_device_with_p256', 'add_device_with_p256'];
 
-const entryOf = (address: string, counter: bigint): string =>
-  createHash('sha256')
-    .update(`${address}:${String(counter)}`)
-    .digest('hex');
-
 function moduleFor(view: {
   booted: boolean;
   nonce: bigint;
   entries: Set<string>;
+  epoch?: bigint;
 }): AccLookupModule {
   return {
     ledger: (): AccountLedger => ({
       booted: view.booted,
-      device_epoch: 0n,
+      device_epoch: view.epoch ?? 0n,
       auth_nonce: view.nonce,
       devices: { member: (entry) => view.entries.has(Buffer.from(entry).toString('hex')) },
     }),
-    pureCircuits: {
-      derive_device_entry_with_p256: (self, _pk, _policy, _epoch, counter) =>
-        Buffer.from(entryOf(Buffer.from(self.bytes).toString('hex'), counter), 'hex'),
-    },
+    pureCircuits: fakePureCircuits,
   };
 }
 
@@ -115,6 +117,7 @@ async function setup(): Promise<{
   lookup: (view: View, indexer?: Indexer) => ReturnType<typeof lookupWith>;
   store: LocalStore;
   address: string;
+  pk: ReturnType<typeof contractPoint>;
 }> {
   const chain = new FakeChain();
   const store = memoryStore();
@@ -124,6 +127,7 @@ async function setup(): Promise<{
     chain,
     store,
     address: record.address,
+    pk: contractPoint(Buffer.from(record.passkey.publicKey, 'hex')),
     lookup: (view, indexer = chain.indexer) => lookup(store, view, indexer),
   };
 }
@@ -186,9 +190,14 @@ test('an account that is not on chain, not active, or not complete is still depl
 });
 
 test('a complete account is ready with the live use counter of this passkey', async () => {
-  const { chain, lookup, address } = await setup();
+  const { chain, lookup, address, pk } = await setup();
   chain.state = await onChain(ALL);
-  const found = await lookup({ booted: true, nonce: 3n, entries: new Set([entryOf(address, 2n)]) });
+  const found = await lookup({
+    booted: true,
+    nonce: 3n,
+    epoch: 1n,
+    entries: new Set([fakeEntry(address, pk, 1n, 2n)]),
+  });
   assert.equal(found.state, 'ready');
   assert.equal(found.state === 'ready' && found.useCounter, 2n);
   await assert.rejects(lookup({ booted: true, nonce: 3n, entries: new Set() }), {
