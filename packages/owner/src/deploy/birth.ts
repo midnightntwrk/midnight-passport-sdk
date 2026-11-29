@@ -93,6 +93,8 @@ export interface AccBirthModule {
       recoveryPk: JubjubPoint,
       recoveryWrap: Uint8Array,
       vetoWindowSeconds: bigint,
+      bootstrapMode: bigint,
+      bootstrapNetwork: Uint8Array,
     ): Promise<{ readonly currentContractState: { serialize(): Uint8Array } }>;
   };
   readonly pureCircuits: {
@@ -155,7 +157,7 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
   const salt = options.randomBytes(32);
   const pk = contractPoint(passkey.publicKey);
   const policy = contractPolicy(passkey.policy);
-  // TODO: use the temporary JubJub bootstrap when the contract has it.
+  // TODO: use the signed bootstrap (mode 1) when the SDK has its birth.
   const boot = module.pureCircuits.derive_boot_commitment_with_p256(salt, pk, policy);
   const runtime = await import('@midnight-ntwrk/compact-runtime');
   const constructed = await module.contract.initialState(
@@ -166,6 +168,9 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
     { x: 0n, y: 1n },
     new Uint8Array(64),
     VETO_WINDOW_SECONDS,
+    // Mode 0 is the legacy boot commitment. It requires a zero network.
+    0n,
+    new Uint8Array(32),
   );
 
   // Only the data: the constructor's state lists every circuit, with no keys.

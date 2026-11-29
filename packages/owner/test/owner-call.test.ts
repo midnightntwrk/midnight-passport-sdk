@@ -138,6 +138,8 @@ test(
       { x: 0n, y: 1n },
       new Uint8Array(64),
       1n,
+      0n,
+      new Uint8Array(32),
     );
     let state = born.currentContractState.data;
     const run = async (witnesses: object, circuit: string, args: readonly unknown[]) => {

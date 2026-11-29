@@ -93,6 +93,18 @@ const options = (over: Partial<BirthOptions>): BirthOptions => ({
   ...over,
 });
 
+test('a birth sends bootstrap mode 0 and a zero network, which mode 0 requires', async () => {
+  let sent: unknown[] = [];
+  const contract: AccBirthModule['contract'] = {
+    initialState: async (...args) => {
+      sent = args.slice(6);
+      return stubModule.contract.initialState(...args);
+    },
+  };
+  await prepareBirth(options({ module: { ...stubModule, contract } }));
+  assert.deepEqual(sent, [0n, new Uint8Array(32)]);
+});
+
 test('a birth record holds no secret, and a resend of its deploy keeps the address', async () => {
   const prompts: Prompts = { asked: [] };
   const kernel = new Kernel();
