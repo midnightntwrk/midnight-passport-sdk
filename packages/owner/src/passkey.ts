@@ -3,6 +3,7 @@ import {
   RefusalError,
   checkP256Assertion,
   isProfileOrigin,
+  p256AuthArgument,
   p256KeyFromSpki,
   p256SignatureFromDer,
   webauthnChallenge,
@@ -15,6 +16,8 @@ import {
   type WebAuthnCreated,
   type WebAuthnPrfValues,
 } from '@midnight-ntwrk/mn-passport-core';
+import type { OwnerSigner } from '@midnight-ntwrk/mn-passport-core/chain';
+import { AccountMismatchError, liveUseCounter, type AccLookupModule } from './account.js';
 
 export type PasskeyReason =
   'no-webauthn' | 'origin-rule' | 'origin' | 'cross-origin' | 'client-data' | 'public-key';
@@ -178,6 +181,43 @@ export function passkeyProvider(
         originLength: site.originLength,
       });
       return authorization;
+    },
+  };
+}
+
+/**
+ * The passkey as the owner signer of a send: one prompt for each call. A state that holds no live
+ * entry of this passkey rejects with `AccountMismatchError` before the prompt.
+ */
+export function passkeySigner(
+  site: PasskeySite &
+    Pick<Passkey, 'credentialId' | 'publicKey'> & {
+      /** The module of the pinned ACC build. */
+      readonly module: Pick<AccLookupModule, 'pureCircuits'>;
+    },
+): OwnerSigner {
+  const provider = passkeyProvider(site);
+  const policy = webauthnPolicy(site.rpId, site.origin);
+  const publicKey = site.publicKey.slice();
+  return {
+    arm: 'p256',
+    publicKey: publicKey.slice(),
+    async authorize(challenge, state, options) {
+      const useCounter = liveUseCounter(
+        site.module,
+        { address: state.address, publicKey, policy },
+        state,
+      );
+      if (useCounter === undefined) throw new AccountMismatchError();
+      const assertion = await provider.sign(challenge, options);
+      if (assertion.scheme !== 'p256') throw new TypeError('The passkey gave another scheme.');
+      return p256AuthArgument(assertion, {
+        challenge,
+        publicKey,
+        policy,
+        originLength: site.originLength,
+        useCounter,
+      });
     },
   };
 }
