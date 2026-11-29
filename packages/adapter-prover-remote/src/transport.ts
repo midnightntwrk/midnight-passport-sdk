@@ -3,6 +3,7 @@ import {
   NetworkError,
   PassportError,
   TimeoutError,
+  checkTimerMs,
   type AbortSignalLike,
   type HttpResponse,
   type Platform,
@@ -39,9 +40,6 @@ export const hostClock: Clock = {
   clearTimeout: (handle) => host.clearTimeout(handle),
 };
 
-// The largest delay that a host timer keeps; a longer one fires at once.
-const MAX_TIMEOUT_MS = 2_147_483_647;
-
 /** One `prove` call: the caller's signal and the deadline end it. */
 export interface Call {
   readonly signal: AbortSignalLike;
@@ -54,20 +52,13 @@ export interface Call {
   close(): void;
 }
 
-/** Throws `RangeError` unless `timeoutMs` is an integer from 0 to 2 147 483 647. */
-export function checkTimeout(timeoutMs: number): void {
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMEOUT_MS) {
-    throw new RangeError(`The timeout must be an integer from 0 to ${MAX_TIMEOUT_MS} ms.`);
-  }
-}
-
-/** Throws as `checkTimeout` does. */
+/** Throws `RangeError` for a timeout that a host timer cannot hold. */
 export function openCall(
   signal: AbortSignalLike | undefined,
   timeoutMs: number,
   clock: Clock = hostClock,
 ): Call {
-  checkTimeout(timeoutMs);
+  checkTimerMs('timeoutMs', timeoutMs);
   const controller = new host.AbortController();
   let reason: PassportError | undefined;
   const end = (error: PassportError): void => {

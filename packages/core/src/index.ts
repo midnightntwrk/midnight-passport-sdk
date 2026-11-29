@@ -106,3 +106,5 @@ export {
   type PendingPayment,
   type SpendAttempt,
 } from './coins/journal.js';
+export { checkTimerMs } from './timer-ms.js';
+export { sleep } from './timer.js';

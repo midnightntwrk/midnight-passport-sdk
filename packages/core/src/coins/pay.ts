@@ -8,6 +8,7 @@ import type { Indexer } from '../seams/indexer.js';
 import type { LocalStore } from '../seams/platform.js';
 import type { Prover } from '../seams/prover.js';
 import type { TransactionStatus } from '../seams/transaction.js';
+import { sleep } from '../timer.js';
 import { CallFailedError, SendUncertainError, type Sender } from '../send.js';
 import {
   PaymentPendingError,
@@ -107,11 +108,6 @@ export interface Payments {
    */
   reconcile(options?: Settle): Promise<string | undefined>;
 }
-
-const host = globalThis as typeof globalThis & {
-  setTimeout(run: () => void, ms: number): unknown;
-};
-const pause = (ms: number) => new Promise<void>((resolve) => host.setTimeout(resolve, ms));
 
 /** One writer per scope: the journal and the coin store are saved without a lock. */
 export function createPayments(input: PaymentsInput): Payments {
@@ -279,7 +275,7 @@ export function createPayments(input: PaymentsInput): Payments {
         const entry = journal.open();
         if (entry !== undefined && (await land(entry, status, options))) break;
         if (tries * 1_000 >= input.timeoutMs) throw new PaymentPendingError(id);
-        await pause(1_000);
+        await sleep(1_000, request.signal);
       }
       const landed = journal.open();
       const change = landed && landedChange(landed);
