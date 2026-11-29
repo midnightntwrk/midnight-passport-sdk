@@ -28,20 +28,18 @@ const parse = (bytes: Uint8Array): Manifest =>
 const key = (m: Manifest, circuit: string): string =>
   m.files[`keys/${circuit}.verifier`]?.sha256 ?? assert.fail(`no key for ${circuit}`);
 
-// A later build changes these keys of the pin and adds a mode-1 activation.
+// A later build that changes the activation keys of the pin.
 const CHANGED = [
+  'activate_initial_passkey',
   'activate_initial_device_with_jubjub',
   'activate_initial_device_with_k256',
   'activate_initial_device_with_p256',
   'recover_finalise',
 ];
-const PASSKEY = 'activate_initial_passkey';
 
 function fixtureBytes(): Uint8Array {
   const m = parse(PIN_BYTES);
-  for (const c of [...CHANGED, PASSKEY])
-    m.files[`keys/${c}.verifier`] = { size: 1, sha256: sha(c) };
-  m.circuits.shared = [PASSKEY, ...m.circuits.shared];
+  for (const c of CHANGED) m.files[`keys/${c}.verifier`] = { size: 1, sha256: sha(c) };
   return new TextEncoder().encode(JSON.stringify(m));
 }
 
@@ -74,7 +72,7 @@ test('each of two builds identifies its own wave-1 accounts, by the activation k
   assert.equal(onPin.artifact.binding.manifestHash, ACC_MANIFEST_SHA256);
   assert.equal(onPin.status, 'supported');
   assert.equal(onPin.arms.p256, 'partial');
-  for (const wave of [pin.waveOne.p256, [...DEPOSITS, PASSKEY]]) {
+  for (const wave of [pin.waveOne.p256, [...DEPOSITS, 'activate_initial_passkey']]) {
     const onBoot = await identify(account(fixtureBytes(), wave));
     assert.equal(onBoot.artifact.binding.manifestHash, boot);
     assert.equal(onBoot.status, 'current');
@@ -106,7 +104,7 @@ test('a foreign key, a name that the build does not list, or no key is unknown',
   const { account, identify } = setup(fixtureBytes());
   const foreign = account(PIN_BYTES, pin.waveOne.p256).set('deposit_unshielded', sha('x'));
   // Without the extra name, the account is a pin account.
-  const unlisted = account(PIN_BYTES, pin.waveOne.p256).set(PASSKEY, sha(PASSKEY));
+  const unlisted = account(PIN_BYTES, pin.waveOne.p256).set('unlisted', sha('unlisted'));
   for (const onChain of [foreign, unlisted, new Map<string, string>()]) {
     await assert.rejects(identify(onChain), UnknownBindingError);
   }
@@ -121,20 +119,20 @@ test('a row whose reader serves another manifest fails the whole call', async ()
   );
 });
 
-const bootFile = process.env.PASSPORT_BOOTSTRAP_MANIFEST;
+const earlierFile = process.env.PASSPORT_EARLIER_MANIFEST;
 
 test(
-  'a real later-build manifest still differs from the pin in each activation key',
-  { skip: !bootFile && 'set PASSPORT_BOOTSTRAP_MANIFEST to the manifest of the later build' },
+  'a real earlier-build manifest differs from the pin in each wave-1 activation key',
+  { skip: !earlierFile && 'set PASSPORT_EARLIER_MANIFEST to the manifest of an earlier build' },
   async () => {
-    const real = new Uint8Array(await readFile(bootFile ?? ''));
+    const real = new Uint8Array(await readFile(earlierFile ?? ''));
     const { boot, account, identify } = setup(real);
     for (const arm of ['jubjub', 'k256', 'p256'] as const) {
-      const id = await identify(account(PIN_BYTES, pin.waveOne[arm]));
-      assert.equal(id.artifact.binding.manifestHash, ACC_MANIFEST_SHA256);
+      const onPin = await identify(account(PIN_BYTES, pin.waveOne[arm]));
+      assert.equal(onPin.artifact.binding.manifestHash, ACC_MANIFEST_SHA256);
+      const onEarlier = await identify(account(real, parse(real).waveOne[arm]));
+      assert.equal(onEarlier.artifact.binding.manifestHash, boot);
     }
-    const id = await identify(account(real, [...DEPOSITS, PASSKEY]));
-    assert.equal(id.artifact.binding.manifestHash, boot);
     await assert.rejects(identify(account(real, DEPOSITS)), AmbiguousBindingError);
   },
 );

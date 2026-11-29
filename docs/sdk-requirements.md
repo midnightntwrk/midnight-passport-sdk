@@ -653,7 +653,7 @@ The `conformance` lens checks these rules. The sections above give the detail.
 - Planning workspace (`midnightntwrk/passport`): the scoped-grants MIP (§3.2,
   §9, §10), the signature-schemes MIP (§2), the account-recovery MIP
   (MIP-0022, Proposed, upstream #339 and #385), components C14 and C15,
-  `contract/contracts/account.compact` (`spec_version = 3`),
+  `contract/contracts/account.compact` (`spec_version = 4`),
   `contract/README.md` (waves), `contract/GRANTS-CALLER.md`, and
   `contract/WEBAUTHN.md`; PRs #170, #175, #176, and #180.
 - `did:midnight`: <https://github.com/midnightntwrk/midnight-did>.

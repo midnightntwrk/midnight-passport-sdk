@@ -2,7 +2,7 @@
   "schema": 1,
   "source": {
     "repository": "midnightntwrk/passport",
-    "commit": "6497e22de2d455a0c0d10768a51e796ce7404fc3",
+    "commit": "941b1b383bb069866607ef528894edb1b9823e3c",
     "path": "contract/contracts/account.compact"
   },
   "toolchain": {
@@ -58,6 +58,7 @@
     ],
     "p256": [
       "activate_initial_device_with_p256",
+      "activate_initial_passkey",
       "add_device_with_p256",
       "append_inbox_with_p256",
       "issue_grant_with_p256",
@@ -103,44 +104,52 @@
   },
   "files": {
     "compiler/contract-info.json": {
-      "size": 237826,
-      "sha256": "712d4f9214ced5cff4241f9199b78bae6e23125ea69df31e5bcd631a20c7e0a5"
+      "size": 245428,
+      "sha256": "3f374e47b9b9584b2ecef9ae4912caaa83c5cca919ad5bad673e17a9e6b01057"
     },
     "contract/index.d.ts": {
-      "size": 220567,
-      "sha256": "ea0bf0b5ef610b8410535fa01590abd814f77cdc7eaad7c4e2addb915542047b"
+      "size": 225745,
+      "sha256": "551c580c7c5163e335136c71e6922606890a85345b55a63c2465a11ed3130e99"
     },
     "contract/index.js": {
-      "size": 1710036,
-      "sha256": "b361de4c855d0d6fa7a82a685f6fb947c9f137c93f26d4c3644663b5aca0d3bd"
+      "size": 1801005,
+      "sha256": "b1972a766596ffc680b3626c83f7b7c8aa84eaf49ed1f7eb35dd18b2e780382d"
     },
     "contract/index.js.map": {
-      "size": 91663,
-      "sha256": "2defaa181ae2ab17dd04b1fb15786cfdd96e116c2643aeebc5a3d81c11f1f930"
+      "size": 95428,
+      "sha256": "cbf9e87201f13d2b87ac9a5e795a2c54ddf07676c8f409f922897228b9170777"
     },
     "keys/activate_initial_device_with_jubjub.prover": {
-      "size": 24648297,
-      "sha256": "6b9571e641ff826dd381550d14e3c445f28efad59890c1cd8a50b27a9517995a"
+      "size": 24648430,
+      "sha256": "0b6dc2ecd78a7c155b0728dfed26ab8e2ac4eb9d3de89425b35c734608d19d1b"
     },
     "keys/activate_initial_device_with_jubjub.verifier": {
       "size": 2313,
-      "sha256": "b33fa139d34231f6ba1144a4ac3e947b35e679e8e91d31b554d7ff916932931e"
+      "sha256": "41d4d100c5a7f7e987e392d3fc51ccfbeee6205fc9333d71a0176ed9d0deca2f"
     },
     "keys/activate_initial_device_with_k256.prover": {
-      "size": 29368305,
-      "sha256": "2edd2dc726595643bdb58ead28332c769045be9bc81db85492eb9623ecb2c3bb"
+      "size": 29368438,
+      "sha256": "3cc19c8a027f4923790f3246dcab4302924c5118c7beb5d5916d0dfb80c52d7d"
     },
     "keys/activate_initial_device_with_k256.verifier": {
       "size": 2745,
-      "sha256": "6de7d8e483e89b8894b651cd0d860620771b4fa532206c0ba7c08295a5095395"
+      "sha256": "daef86ec96027055ad7c155c3171017f4f3c7bf1fbd8d47bbc046cf3264c53b4"
     },
     "keys/activate_initial_device_with_p256.prover": {
-      "size": 29368076,
-      "sha256": "c5f640112df733a15259a2e970d2d3cb157f7414d2cb2cb79e5d06b6d86f9926"
+      "size": 29368208,
+      "sha256": "05dc3dd12c5eff2f86925033c36f1023527d3ab031e9240342d55617d5f6febf"
     },
     "keys/activate_initial_device_with_p256.verifier": {
       "size": 2745,
-      "sha256": "e24d797882118f6d1e33c6e756e361fa7f0b405d658cbcaaa45b4602a19dde7e"
+      "sha256": "07f1ea785cba88f22bed8dd35016e396965ff61bc137ce9acf3c0c17a2482a42"
+    },
+    "keys/activate_initial_passkey.prover": {
+      "size": 495229501,
+      "sha256": "dedb3873aac4cc9b3edd719c77fc4094ab2e83d7ea51f6048ba8add6e478a123"
+    },
+    "keys/activate_initial_passkey.verifier": {
+      "size": 2889,
+      "sha256": "41885c6a0ac4e86ea5fe2a23b40a68935f3e7bf34527047091d9532d2f9febc4"
     },
     "keys/add_device_with_jubjub.prover": {
       "size": 49291628,
@@ -280,11 +289,11 @@
     },
     "keys/recover_finalise.prover": {
       "size": 4201843,
-      "sha256": "8ade38e6dfc57bf40311635cd77c412e18477240bb25599a336f80a9615f691b"
+      "sha256": "25e0a95139fddf4b2d41cd6365884c43a37d2ad53cf12696d63953d4b1014912"
     },
     "keys/recover_finalise.verifier": {
       "size": 1593,
-      "sha256": "ac5d09dead257d9b865eedffcae9bc3eae91f2ec874183972c81acb2ceaeb114"
+      "sha256": "93e9ede5bd408f7458e9b07d3d64163e6a37e17dee0e057aa867dfb5be79ecbc"
     },
     "keys/recover_submit.prover": {
       "size": 49293353,
@@ -535,28 +544,36 @@
       "sha256": "4e78d65d19c34db8f44ef8d5b74d7ddc07ae8ddc38ba46607db809432bf43002"
     },
     "zkir/activate_initial_device_with_jubjub.bzkir": {
-      "size": 1993,
-      "sha256": "18a73910ac9c1db1ae52a8c48abcbd891838d75206c5da48eb1338fd0db622ce"
+      "size": 2126,
+      "sha256": "308d185a47c7438c2f55b73d4f72a12e7c211df7d50f5953058f8d8d8f230043"
     },
     "zkir/activate_initial_device_with_jubjub.zkir": {
-      "size": 6789,
-      "sha256": "aa57039b114151e1889e8ae86afcc3aa2ca0e5929275bcc75061b28088eb868b"
+      "size": 7249,
+      "sha256": "866af97dbbb167cd5d5bf5e37a13ccdb18a5519bc909a9ca8fa6dc51dd4984a3"
     },
     "zkir/activate_initial_device_with_k256.bzkir": {
-      "size": 2509,
-      "sha256": "7f4bc97ce74a9bd5a67c20353a88bead7991b6c3407941ab4e3deb40cf169fa7"
+      "size": 2642,
+      "sha256": "64ec29b889d0eba9af81362d072d98d9e8994864812f2cc3a8fb054d98cd3737"
     },
     "zkir/activate_initial_device_with_k256.zkir": {
-      "size": 8639,
-      "sha256": "b197e27eaa0b96c3e320a65c238ff662ce3e6cb0be7d56a5e1dabba0e7db8662"
+      "size": 9099,
+      "sha256": "9c1cd2936d44a41a0f3dd3887a7db11aeebfe0d60203663466f5e072f24b0fcc"
     },
     "zkir/activate_initial_device_with_p256.bzkir": {
-      "size": 2280,
-      "sha256": "12f725bccb2efa1e7efee56a6167a150464604e4ef7bc28bf4a11e5ea8e868d9"
+      "size": 2412,
+      "sha256": "4c0d4b6e104ff4b9482684b01a2f2e943e4c907ec9f61ecebe7643a88c28c389"
     },
     "zkir/activate_initial_device_with_p256.zkir": {
-      "size": 7891,
-      "sha256": "a6c4420309515190f2f93ff5ceb3caf8faf32c1a277c249456a7db6520cf8510"
+      "size": 8350,
+      "sha256": "111bc4b3ef2f093bd92ef15bc18b4d921dc6a14c1af7c04ad422d5841ed93ecb"
+    },
+    "zkir/activate_initial_passkey.bzkir": {
+      "size": 295659,
+      "sha256": "bf62ce2c1ba355d060d305ce8fbbf6346ac8b0e6731001c35e9a9d9cce5864fe"
+    },
+    "zkir/activate_initial_passkey.zkir": {
+      "size": 878855,
+      "sha256": "4c752840720bfe1568614288e6d581b5bd4e4255828642eb79ae2864e025c295"
     },
     "zkir/add_device_with_jubjub.bzkir": {
       "size": 3788,
@@ -696,11 +713,11 @@
     },
     "zkir/recover_finalise.bzkir": {
       "size": 4271,
-      "sha256": "90144b9bd0fe419ca691c716a8eeffea338997c680187c60ddfebf50c4b9d6cb"
+      "sha256": "8b03dd223c72fb3ef5f4300e02283a417da2e343b6830fad146f6488daac411f"
     },
     "zkir/recover_finalise.zkir": {
       "size": 11446,
-      "sha256": "c616f88e6a2ba322a8372347c55496b64c93e6098cd6a9384f877a2e7f304ea6"
+      "sha256": "24f5051e24e0f9c61604914f87aef2b2cc79da2dfe72a74eceae58a0eb597931"
     },
     "zkir/recover_submit.bzkir": {
       "size": 5513,
