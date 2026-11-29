@@ -3,6 +3,8 @@ import {
   createStateSource,
   type AbortSignalLike,
   type BlockRef,
+  type ContractAction,
+  type ContractAddress,
   type Indexer,
   type Lookup,
 } from '@midnight-ntwrk/mn-passport-core';
@@ -28,6 +30,8 @@ export type StubIndexer = Indexer & {
   failReads(count: number): void;
   /** `zswapEvents` reads `undefined` for a block with no events set. */
   setZswapEvents(block: BlockRef, events: readonly Uint8Array[]): void;
+  /** Oldest first. A contract with none set reads as one deploy at its block. */
+  setContractActions(address: ContractAddress, actions: readonly ContractAction[]): void;
 };
 
 /** A watch emits only when its value changes. */
@@ -64,6 +68,23 @@ export function createStubIndexer(chain: StubChain, options: StubIndexerOptions 
   const ledgerParameters = options.ledgerParameters ?? new Uint8Array(1);
   const zswapChainState = options.zswapChainState ?? new Uint8Array(1);
   const events = new Map<string, readonly Uint8Array[]>();
+  const histories = new Map<ContractAddress, readonly ContractAction[]>();
+  const historyOf = (address: ContractAddress): readonly ContractAction[] | undefined => {
+    const state = chain.contract(address);
+    if (state === undefined) return undefined;
+    const deploy: ContractAction = {
+      kind: 'deploy',
+      entryPoint: undefined,
+      hash: state.block.hash,
+      ids: [],
+      block: state.block,
+      time: 0,
+      result: 'succeeded',
+      zswap: { start: 0n, end: 0n },
+      unshieldedBalances: new Map(),
+    };
+    return histories.get(address) ?? [deploy];
+  };
 
   return {
     contractState: (address, o) => read(o?.signal, () => chain.contract(address)),
@@ -83,6 +104,8 @@ export function createStubIndexer(chain: StubChain, options: StubIndexerOptions 
       }),
     zswapEvents: (block, o) =>
       read(o?.signal, () => events.get(block.hash)?.map((event) => event.slice())),
+    contractActions: (address, limit, o) =>
+      read(o?.signal, () => historyOf(address)?.slice().reverse().slice(0, limit)),
     transaction: (id, o) => read(o?.signal, () => chain.status(id)),
     // Its blocks come at once, so the latest is now.
     latestBlockTime: (o) => read(o?.signal, () => Date.now()),
@@ -91,6 +114,9 @@ export function createStubIndexer(chain: StubChain, options: StubIndexerOptions 
     holdNext: () => hold.next(),
     failReads(count) {
       failing = count;
+    },
+    setContractActions(address, actions) {
+      histories.set(address, [...actions]);
     },
     setZswapEvents(block, list) {
       events.set(
