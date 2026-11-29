@@ -15,6 +15,7 @@ export {
   PasskeyError,
   createPasskey,
   passkeyProvider,
+  passkeySigner,
   type CreatedPasskey,
   type Passkey,
   type PasskeyPrf,
@@ -55,6 +56,7 @@ export {
   AccountExistsError,
   AccountMismatchError,
   assertNoAccount,
+  liveUseCounter,
   lookupAccount,
   saveRecord,
 } from './account.js';

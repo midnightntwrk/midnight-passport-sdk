@@ -5,7 +5,13 @@ import {
   type BindingRow,
   type Identified,
 } from '@midnight-ntwrk/mn-passport-contract';
-import { PassportError, type Indexer, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import {
+  PassportError,
+  type Indexer,
+  type LocalStore,
+  type WebAuthnPolicy,
+} from '@midnight-ntwrk/mn-passport-core';
+import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 import { contractPoint, contractPolicy } from './deploy/birth.js';
 import { loadRecord, writeRecord, type BirthRecord } from './deploy/record.js';
@@ -136,23 +142,42 @@ export async function lookupWith(
   const birthDone = arms.shared === 'complete' && arms.p256 === 'complete';
   if (!ledger.booted || !birthDone) return { state: 'deploying', record };
 
-  const pk = contractPoint(fromHex(record.passkey.publicKey));
-  const policy = contractPolicy({
-    rpIdHash: fromHex(record.passkey.rpIdHash),
-    origin: record.passkey.origin,
-  });
-  // Each signature moves the entry's counter and `auth_nonce` together, so the live counter is at
-  // most `auth_nonce`. With one device they are equal, so the search starts there.
-  for (let counter = ledger.auth_nonce; counter >= 0n; counter--) {
-    const entry = options.module.pureCircuits.derive_device_entry_with_p256(
-      { bytes: fromHex(address) },
+  const useCounter = liveUseCounter(
+    options.module,
+    {
+      address,
+      publicKey: fromHex(record.passkey.publicKey),
+      policy: { rpIdHash: fromHex(record.passkey.rpIdHash), origin: record.passkey.origin },
+    },
+    { authNonce: ledger.auth_nonce, deviceEpoch: ledger.device_epoch, devices: ledger.devices },
+  );
+  if (useCounter === undefined) throw new AccountMismatchError();
+  return { state: 'ready', record, binding, useCounter };
+}
+
+/** The use counter of the passkey's live device entry, or `undefined` when it has none. */
+export function liveUseCounter(
+  module: Pick<AccLookupModule, 'pureCircuits'>,
+  passkey: {
+    readonly address: string;
+    readonly publicKey: Uint8Array;
+    readonly policy: WebAuthnPolicy;
+  },
+  state: Pick<SignedState, 'authNonce' | 'deviceEpoch' | 'devices'>,
+): bigint | undefined {
+  const pk = contractPoint(passkey.publicKey);
+  const policy = contractPolicy(passkey.policy);
+  // Each signature moves the entry's counter and `auth_nonce` together, so a live counter is at
+  // most `auth_nonce`. The search starts there.
+  for (let counter = state.authNonce; counter >= 0n; counter--) {
+    const entry = module.pureCircuits.derive_device_entry_with_p256(
+      { bytes: fromHex(passkey.address) },
       pk,
       policy,
-      ledger.device_epoch,
+      state.deviceEpoch,
       counter,
     );
-    if (ledger.devices.member(entry))
-      return { state: 'ready', record, binding, useCounter: counter };
+    if (state.devices.member(entry)) return counter;
   }
-  throw new AccountMismatchError();
+  return undefined;
 }
