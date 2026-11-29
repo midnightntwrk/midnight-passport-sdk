@@ -67,6 +67,14 @@ export { walkInbox, type InboxLedger, type InboxWalk } from './inbox/walk.js';
 export { fromHex, toHex } from './hex.js';
 export { decodeUtf8 } from './utf8.js';
 export {
+  AddressError,
+  encodePaymentAddress,
+  parsePaymentAddress,
+  type AddressErrorReason,
+  type ShieldedAddress,
+  type UnshieldedAddress,
+} from './address.js';
+export {
   CoinStoreFormatError,
   createCoinStore,
   loadCoinStore,
