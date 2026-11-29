@@ -78,3 +78,4 @@ export {
   type InboxCandidate,
   type StoredCoin,
 } from './coins/store.js';
+export { CoinNotHeldError, heldCoinWitness, type HeldCoinWitnesses } from './coins/witness.js';
