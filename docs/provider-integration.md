@@ -47,6 +47,33 @@ flowchart LR
   N -.->|"status from the indexer"| C
 ```
 
+## API keys and proxies
+
+An app never ships the API key of a service. When the indexer, the prover, the
+node, or the sponsor needs an API key, its URL points at a proxy. The app
+operator runs the proxy, and the proxy adds the API key.
+
+The SDK:
+
+- Takes each service URL from the app. It has no default URL.
+- Sends no API key. Its only credential is the prover bearer token from the
+  app's `credential` hook. This token is short-lived, for one user or one dApp
+  origin. It is never the API key of the prover.
+- Puts no URL, header, or token in the text of an error.
+- In `adapter-prover-remote` and `adapter-broadcast`, takes a URL only if it is
+  `https:`, or `http:` on a loopback host, with no user info.
+- Rejects a redirect. The browser adapter sends no cookie and no referrer.
+
+The operator:
+
+- Keeps each API key on the proxy. An API key is never in the app bundle or in
+  a URL, a query string included.
+- Forwards only the routes that the SDK calls. Otherwise, any caller can use the
+  full service with the operator's API key.
+- For the prover, checks the bearer token, then replaces it with the API key.
+- For the indexer, also proxies the WebSocket endpoint (`indexerWsUrl`).
+- Answers each request directly, with no redirect and no cookie.
+
 ## The WaaS provider
 
 The WaaS key is an optional backup owner key. The user adds it in the Passport
@@ -218,8 +245,9 @@ each contract.
 - The adapter also sends built-in zswap and dust preimages, which hold the
   user's coin data.
 
-The self-host path is a stock proof server behind a proxy that holds the keys
-and builds the stock body.
+The self-host path is a stock proof server behind a proxy that holds the
+proving keys and builds the stock body. A prover that needs an API key also
+sits behind a proxy (section "API keys and proxies").
 
 ### Proving keys
 
