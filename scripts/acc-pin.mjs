@@ -44,6 +44,13 @@ export function waveOne(verifierSize, arm) {
   return wave;
 }
 
+// The arm decides which births install a circuit, so a p256-only circuit must not be shared.
+const NAMED_ARMS = new Map([['activate_initial_passkey', 'p256']]);
+
+/** @param {string} name */
+export const armOf = (name) =>
+  NAMED_ARMS.get(name) ?? /_with_(?:grant_)?(jubjub|k256|p256)$/.exec(name)?.[1] ?? 'shared';
+
 /**
  * @param {string} dir
  * @param {{ commit: string, zkir: string }} input
@@ -74,9 +81,7 @@ export function buildManifest(dir, { commit, zkir }) {
   const all = info.circuits;
   /** @type {Record<string, string[]>} */
   const circuits = { shared: [], jubjub: [], k256: [], p256: [] };
-  for (const { name } of all.filter((c) => c.proof)) {
-    circuits[/_with_(?:grant_)?(jubjub|k256|p256)$/.exec(name)?.[1] ?? 'shared']?.push(name);
-  }
+  for (const { name } of all.filter((c) => c.proof)) circuits[armOf(name)]?.push(name);
   Object.values(circuits).forEach((names) => names.sort());
   // The second argument of webauthn_client_data_hash holds the origin bytes.
   const originLength = all.find((c) => c.name === 'webauthn_client_data_hash')?.arguments[1]?.type

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   MANIFEST_PATH,
   VERIFIER_BYTE_BUDGET,
+  armOf,
   buildManifest,
   pinOf,
   pinnedToolchain,
@@ -42,6 +43,12 @@ test('wave 1 is the longest prefix that fits, even when a later circuit would fi
   ]);
   const wave = waveOne((circuit) => sizes.get(circuit) ?? 0, 'p256');
   assert.deepEqual(wave, ['deposit_unshielded', 'deposit_shielded']);
+});
+
+test('the passkey activation is a p256 circuit, though its name has no arm suffix', () => {
+  assert.equal(armOf('activate_initial_passkey'), 'p256');
+  assert.equal(armOf('grant_spend_with_grant_k256'), 'k256');
+  assert.equal(armOf('deposit_shielded'), 'shared');
 });
 
 // CI has no artifact, so it checks that the manifest agrees with its own file table.
