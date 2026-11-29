@@ -214,6 +214,8 @@ The kernel in `owner` is the only code that holds these secrets in plaintext:
 - the PRF output of the passkey, only to derive the keys of the two wraps;
 - the maintenance authority key, during a birth or a maintenance update
   (provisional, [ADR 0014](./adr/0014-account-secrets-and-deploy-inputs.md));
+- the temporary JubJub key of a signed-bootstrap birth, until it approves the
+  first passkey (provisional: where it is kept before the PRF exists is open);
 - the WPP account key, and the package keys derived from it, before the
   handoff;
 - the viewing key;
