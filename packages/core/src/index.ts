@@ -76,6 +76,17 @@ export {
   type UnshieldedAddress,
 } from './address.js';
 export {
+  AccountNotFoundError,
+  readActivity,
+  type ActivityAmount,
+  type ActivityCursor,
+  type ActivityInput,
+  type ActivityKind,
+  type ActivityPage,
+  type ActivityRecord,
+  type PaymentsRead,
+} from './activity.js';
+export {
   CoinStoreFormatError,
   createCoinStore,
   loadCoinStore,
