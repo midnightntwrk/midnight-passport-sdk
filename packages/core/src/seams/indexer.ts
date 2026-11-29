@@ -1,7 +1,7 @@
 import { PassportError } from '../passport-error.js';
 import type { StateSource } from '../state-source.js';
 import type { BlockRef, CallOptions, ContractAddress, TransactionId } from './common.js';
-import type { TransactionStatus } from './transaction.js';
+import type { TransactionResult, TransactionStatus } from './transaction.js';
 
 export interface ContractState {
   readonly address: ContractAddress;
@@ -25,6 +25,28 @@ export interface CallInputs {
   readonly zswapChainState: Uint8Array;
   readonly block: BlockRef;
 }
+
+/** One deploy, call, or maintenance update of a contract, from a final block. */
+export interface ContractAction {
+  readonly kind: 'deploy' | 'call' | 'update';
+  /** The circuit of a call. `undefined` for a deploy or an update. */
+  readonly entryPoint: string | undefined;
+  /** The transaction hash, lowercase hex. */
+  readonly hash: string;
+  /** The ids that `transaction(id)` finds this transaction by. */
+  readonly ids: readonly TransactionId[];
+  readonly block: BlockRef;
+  /** The block time, in epoch milliseconds. */
+  readonly time: number;
+  readonly result: TransactionResult;
+  /** The tree positions of the transaction's shielded outputs: `start` up to, not with, `end`. */
+  readonly zswap: { readonly start: bigint; readonly end: bigint };
+  /** The contract's unshielded balances after the action, keyed by lowercase hex color. */
+  readonly unshieldedBalances: ReadonlyMap<string, bigint>;
+}
+
+/** The most that one `contractActions` read gives. */
+export const MAX_CONTRACT_ACTIONS = 500;
 
 // `current()` returns `undefined` before the first value, so a watch cannot use `undefined` for "not found".
 export type Lookup<A> = { readonly found: true; readonly value: A } | { readonly found: false };
@@ -60,6 +82,15 @@ export interface Indexer {
    * `callInputs(address).state.block`: a state from the node has the node's best block instead.
    */
   zswapEvents(block: BlockRef, options?: CallOptions): Promise<readonly Uint8Array[] | undefined>;
+  /**
+   * The newest `limit` actions, newest first. Pass an integer from 1 to `MAX_CONTRACT_ACTIONS`.
+   * `undefined` when no contract is at `address`.
+   */
+  contractActions(
+    address: ContractAddress,
+    limit: number,
+    options?: CallOptions,
+  ): Promise<readonly ContractAction[] | undefined>;
   /** `undefined` when no block holds the transaction yet. */
   transaction(id: TransactionId, options?: CallOptions): Promise<TransactionStatus | undefined>;
   watchContract(address: ContractAddress): StateSource<Lookup<ContractState>>;

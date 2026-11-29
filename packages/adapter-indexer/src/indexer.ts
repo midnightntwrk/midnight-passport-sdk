@@ -72,6 +72,7 @@ export function createIndexer(options: IndexerOptions): Indexer {
     ledgerParameters: reads.ledgerParameters,
     callInputs: reads.callInputs,
     zswapEvents: reads.zswapEvents,
+    contractActions: reads.contractActions,
     watchContract: (address) =>
       createStateSource((emit, fail) => {
         let last: Lookup<ContractState> | undefined;

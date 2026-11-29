@@ -19,6 +19,18 @@ const harness = (
   chain.setContract(contract, new Uint8Array([1]));
   const fees = createStubFees();
   const stub = createStubIndexer(chain);
+  const action = (height: number, kind: 'deploy' | 'call') => ({
+    kind,
+    entryPoint: kind === 'call' ? 'deposit_unshielded' : undefined,
+    hash: String(height).repeat(64),
+    ids: [],
+    block: { height, hash: String(height).repeat(64) },
+    time: height,
+    result: 'succeeded' as const,
+    zswap: { start: 0n, end: 0n },
+    unshieldedBalances: new Map<string, bigint>(),
+  });
+  stub.setContractActions(contract, [action(1, 'deploy'), action(2, 'call')]);
   return {
     indexer: wrap(stub),
     contract,

@@ -3,6 +3,7 @@ import {
   type BlockRef,
   type CallInputs,
   type CallOptions,
+  type ContractAction,
   type ContractAddress,
   type ContractState,
   type HttpRequest,
@@ -47,6 +48,33 @@ const CALL_INPUTS_QUERY = `query CALL_INPUTS_QUERY($address: HexEncoded!, $offse
 const ZSWAP_EVENTS_QUERY = `query ZSWAP_EVENTS_QUERY($offset: BlockOffset!) {
   block(offset: $offset) { height hash transactions { zswapLedgerEvents { raw } } }
 }`;
+
+// `unshieldedBalances` is on every action type, so it needs no fragment.
+const CONTRACT_ACTIONS_QUERY = `query CONTRACT_ACTIONS_QUERY($address: HexEncoded!, $limit: Int) {
+  contract(address: $address) {
+    actions(limit: $limit) {
+      __typename
+      ... on ContractCall { entryPoint }
+      unshieldedBalances { tokenType amount }
+      transaction {
+        hash
+        block { height hash timestamp }
+        ... on RegularTransaction {
+          identifiers zswapStartIndex zswapEndIndex transactionResult { status }
+        }
+      }
+    }
+  }
+}`;
+
+const KINDS: ReadonlyMap<unknown, ContractAction['kind']> = new Map<
+  unknown,
+  ContractAction['kind']
+>([
+  ['ContractDeploy', 'deploy'],
+  ['ContractCall', 'call'],
+  ['ContractUpdate', 'update'],
+]);
 
 // A `Map`, so a status such as "constructor" finds nothing on the prototype.
 const RESULTS: ReadonlyMap<unknown, TransactionResult> = new Map<unknown, TransactionResult>([
@@ -135,6 +163,59 @@ export async function readZswapEvents(
   );
 }
 
+const DECIMAL = /^(0|[1-9][0-9]*)$/;
+
+function count(value: unknown): bigint {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  if (typeof value === 'string' && DECIMAL.test(value)) return BigInt(value);
+  return malformed();
+}
+
+function hexText(value: unknown): string {
+  return typeof value === 'string' && HASH.test(value) ? value.toLowerCase() : malformed();
+}
+
+function contractAction(value: unknown): ContractAction {
+  const kind = KINDS.get(field(value, '__typename')) ?? malformed();
+  const entryPoint = kind === 'call' ? field(value, 'entryPoint') : undefined;
+  if (kind === 'call' && typeof entryPoint !== 'string') return malformed();
+  const tx = field(value, 'transaction');
+  const block = field(tx, 'block');
+  const time = field(block, 'timestamp');
+  if (typeof time !== 'number' || !Number.isSafeInteger(time) || time < 0) return malformed();
+  const balances = new Map<string, bigint>();
+  for (const entry of list(field(value, 'unshieldedBalances'))) {
+    balances.set(hexText(field(entry, 'tokenType')), count(field(entry, 'amount')));
+  }
+  return {
+    kind,
+    entryPoint: typeof entryPoint === 'string' ? entryPoint : undefined,
+    hash: hexText(field(tx, 'hash')),
+    ids: list(field(tx, 'identifiers')).map((id) =>
+      typeof id === 'string' && /^[0-9a-fA-F]+$/.test(id) ? id.toLowerCase() : malformed(),
+    ),
+    block: blockRef(block),
+    time,
+    result: RESULTS.get(field(field(tx, 'transactionResult'), 'status')) ?? malformed(),
+    zswap: { start: count(field(tx, 'zswapStartIndex')), end: count(field(tx, 'zswapEndIndex')) },
+    unshieldedBalances: balances,
+  };
+}
+
+/** The indexer lists newest first. */
+export async function readContractActions(
+  endpoint: Endpoint,
+  address: ContractAddress,
+  limit: number,
+  options?: CallOptions,
+): Promise<readonly ContractAction[] | undefined> {
+  const data = await query(endpoint, CONTRACT_ACTIONS_QUERY, { address, limit }, options);
+  if (data.contract === null) return undefined;
+  const actions = list(field(data.contract, 'actions')).map(contractAction);
+  if (actions.length > limit) return malformed();
+  return actions;
+}
+
 export interface IndexerStateRead {
   /** The latest block that the indexer holds, `undefined` before its first block. */
   readonly head: BlockRef | undefined;
@@ -200,7 +281,12 @@ export interface StateRead {
 
 export interface Reads extends Pick<
   Indexer,
-  'contractState' | 'transaction' | 'ledgerParameters' | 'callInputs' | 'zswapEvents'
+  | 'contractState'
+  | 'transaction'
+  | 'ledgerParameters'
+  | 'callInputs'
+  | 'zswapEvents'
+  | 'contractActions'
 > {
   /** `contractState` with where the state came from. */
   readState(address: ContractAddress, options?: CallOptions): Promise<StateRead>;
@@ -247,5 +333,6 @@ export function createReads(options: ReadOptions): Reads {
     ledgerParameters: (call) => readLedgerParameters(indexer, call),
     callInputs: (address, call) => readCallInputs(indexer, address, call),
     zswapEvents: (block, call) => readZswapEvents(indexer, block, call),
+    contractActions: (address, limit, call) => readContractActions(indexer, address, limit, call),
   };
 }
