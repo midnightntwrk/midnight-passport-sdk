@@ -20,8 +20,8 @@ import {
   type SponsorAnswer,
   fromHex,
   toHex,
+  checkTimerMs,
 } from '@midnight-ntwrk/mn-passport-core';
-import { checkMs } from './host.js';
 import { earliestTtl, loadLedger, type Ledger } from './ledger.js';
 import { field, header, json, send } from './request.js';
 
@@ -63,8 +63,8 @@ export class SponsorAlteredError extends RefusalError {
 export function sponsorFees(options: SponsorFeesOptions): Fees {
   const url = checkServiceUrl('url', options.url);
   const { platform } = options;
-  const paymentTtlMs = checkMs('paymentTtlMs', options.paymentTtlMs ?? DEFAULT_PAYMENT_TTL_MS);
-  const requestTimeoutMs = checkMs(
+  const paymentTtlMs = checkTimerMs('paymentTtlMs', options.paymentTtlMs ?? DEFAULT_PAYMENT_TTL_MS);
+  const requestTimeoutMs = checkTimerMs(
     'requestTimeoutMs',
     options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
   );

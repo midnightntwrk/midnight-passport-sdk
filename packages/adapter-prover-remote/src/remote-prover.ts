@@ -2,6 +2,7 @@ import {
   CancelledError,
   PassportError,
   UpstreamError,
+  checkTimerMs,
   withProverConsent,
   type Platform,
   type Prover,
@@ -10,7 +11,7 @@ import {
 import { ProverRejectedError } from './errors.js';
 import type { KeyLocation } from './key-location.js';
 import { createLedgerProvider } from './ledger-provider.js';
-import { checkTimeout, createTransport, openCall, untilEnded } from './transport.js';
+import { createTransport, openCall, untilEnded } from './transport.js';
 
 export interface RemoteProverOptions {
   /** `https:`, or `http:` on a loopback host. */
@@ -42,7 +43,7 @@ export function remoteProver(options: RemoteProverOptions): Prover {
   // A JavaScript caller can leave it out. Fail here, not at the first proof.
   if (typeof consent?.ask !== 'function') throw new TypeError('remoteProver needs consent.');
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
-  checkTimeout(defaultTimeoutMs);
+  checkTimerMs('defaultTimeoutMs', defaultTimeoutMs);
   const transport = createTransport({
     url: options.url,
     platform,

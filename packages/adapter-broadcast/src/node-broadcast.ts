@@ -13,16 +13,10 @@ import {
   type Platform,
   type TransactionId,
   type TransactionStatus,
+  checkTimerMs,
 } from '@midnight-ntwrk/mn-passport-core';
 import { checkCallIndex, extrinsicHex, type CallIndex } from './extrinsic.js';
-import {
-  checkMs,
-  clearTimer,
-  hostWebSocket,
-  isSocketUrl,
-  newAbortController,
-  setTimer,
-} from './host.js';
+import { clearTimer, hostWebSocket, isSocketUrl, newAbortController, setTimer } from './host.js';
 import { earliestTtl, loadLedger } from './ledger.js';
 import {
   createNodeClient,
@@ -74,11 +68,11 @@ export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
   const socket = isSocketUrl(url) ? (options.webSocket ?? hostWebSocket()) : undefined;
   if (isSocketUrl(url) && !socket) throw new TypeError('url needs a WebSocket, and none is here.');
   const callIndex = checkCallIndex(options.callIndex ?? DEFAULT_CALL_INDEX);
-  const pollMs = checkMs('pollMs', options.pollMs ?? 1_000);
-  const requestTimeoutMs = checkMs('requestTimeoutMs', options.requestTimeoutMs ?? 10_000);
+  const pollMs = checkTimerMs('pollMs', options.pollMs ?? 1_000);
+  const requestTimeoutMs = checkTimerMs('requestTimeoutMs', options.requestTimeoutMs ?? 10_000);
   const node = createNodeClient(options.platform, url, requestTimeoutMs, socket);
   const { indexer, platform } = options;
-  const expiryMarginMs = checkMs('expiryMarginMs', options.expiryMarginMs ?? 150_000);
+  const expiryMarginMs = checkTimerMs('expiryMarginMs', options.expiryMarginMs ?? 150_000);
   // Keyed by extrinsic, because two payments of one proof can share an id.
   const kept = new Map<string, Kept>();
   const keep = (hex: string, entry: Kept): void => {
@@ -90,7 +84,7 @@ export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
 
   return {
     async submit(tx, { until, timeoutMs, signal }) {
-      checkMs('timeoutMs', timeoutMs);
+      checkTimerMs('timeoutMs', timeoutMs);
       if (signal?.aborted) throw new CancelledError('caller');
       const hex = extrinsicHex(tx.bytes, callIndex);
       const earlier = kept.get(hex);
