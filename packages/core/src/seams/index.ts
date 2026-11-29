@@ -34,6 +34,7 @@ export type {
   HttpResponse,
   LocalStore,
   Platform,
+  PlatformLock,
   WebAuthn,
   WebAuthnAssertion,
   WebAuthnCreated,
