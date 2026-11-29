@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { createDecipheriv, generateKeyPairSync, hkdfSync, randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { p256 } from '@noble/curves/nist.js';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import {
+  createPasskey,
   deployTransaction,
   Kernel,
   loadRecord,
@@ -21,6 +23,7 @@ import {
 } from '@midnight-ntwrk/mn-passport-owner';
 import { openViewingKey, type PrfInputs } from '../dist/kernel/index.js';
 import { memoryStore, verifierKey as fixtureKey } from './fake-chain.js';
+import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex');
 const prf = (seed: number): Uint8Array => Uint8Array.from({ length: 32 }, (_, i) => i + seed);
@@ -171,7 +174,14 @@ test(
       pureCircuits: AccBirthModule['pureCircuits'];
       ledger(data: unknown): { boot: Uint8Array };
     };
-    const key = passkey({ asked: [] }, undefined);
+    const { authenticator, webauthn } = fakeAuthenticator();
+    const { passkey: created } = await createPasskey({
+      ...site,
+      platform: fakePlatform(webauthn),
+      rpName: 'Passport',
+      user: { name: 'alice', displayName: 'Alice' },
+    });
+    const key = { ...passkey({ asked: [] }, undefined), ...created };
     const { record } = await prepareBirth(
       options({
         module: {
@@ -198,6 +208,8 @@ test(
     ]);
     // The module reads state through compact-runtime, a different WASM instance from the ledger's.
     const runtime = await import('@midnight-ntwrk/compact-runtime');
+    // The authenticator's own key, so the check does not trust the SPKI parse of createPasskey.
+    const credential = p256.getPublicKey(authenticator.secretKey, false).subarray(1);
     const boot = compiled.ledger(
       runtime.ContractState.deserialize(deploy.initialState.serialize()).data,
     ).boot;
@@ -205,8 +217,8 @@ test(
       compiled.pureCircuits.derive_boot_commitment_with_p256(
         Buffer.from(record.salt ?? '', 'hex'),
         {
-          x: BigInt(`0x${hex(key.publicKey.subarray(0, 32))}`),
-          y: BigInt(`0x${hex(key.publicKey.subarray(32))}`),
+          x: BigInt(`0x${hex(credential.subarray(0, 32))}`),
+          y: BigInt(`0x${hex(credential.subarray(32))}`),
           identity: false,
         },
         { rp_id_hash: key.policy.rpIdHash, origin: Buffer.from(key.policy.origin) },
