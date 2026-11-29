@@ -6,7 +6,7 @@ import { ACC_MANIFEST_SHA256 } from './pin.js';
 /** `unsupported`: the build is known, but the caller must not build a call for it. */
 export type BindingStatus = 'current' | 'supported' | 'unsupported';
 
-/** A row stays while accounts of its build exist. Its status only moves down. */
+/** A row stays while accounts of its build exist on a public network. Its status only moves down. */
 export interface BindingRow {
   readonly manifestHash: string;
   readonly status: BindingStatus;
