@@ -30,6 +30,24 @@ test(
 );
 
 test(
+  'local network: the call inputs state equals contractState at the same block',
+  { skip, timeout: 60_000 },
+  async () => {
+    const reads = indexer();
+    // A new state between the two reads gives two blocks, so read both again.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const inputs = await reads.callInputs(contract);
+      const state = await reads.contractState(contract);
+      assert.ok(inputs && state, `no contract at ${contract}`);
+      if (state.block.hash !== inputs.state.block.hash) continue;
+      assert.deepEqual(state.bytes, inputs.state.bytes);
+      return;
+    }
+    assert.fail('the state changed during each of 3 reads');
+  },
+);
+
+test(
   'local network: the genesis block has the Zswap events of its first outputs',
   { skip, timeout: 60_000 },
   async () => {
