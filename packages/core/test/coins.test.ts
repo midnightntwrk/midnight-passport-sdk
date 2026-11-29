@@ -6,9 +6,9 @@ import {
   heldCoinWitness,
   loadCoinStore,
   saveCoinStore,
-  type LocalStore,
 } from '@midnight-ntwrk/mn-passport-core';
 import type { AccCallInput } from '@midnight-ntwrk/mn-passport-core/chain';
+import { memoryStore } from './memory-store.js';
 
 const color = new Uint8Array(32).fill(9);
 const other = new Uint8Array(32).fill(8);
@@ -21,19 +21,6 @@ const candidate = (n: number, value: bigint, inboxIndex = 0n) => ({
   ...coin(n, value),
   inboxIndex,
 });
-
-// `core` tests cannot import `dev`, because `dev` depends on `core`.
-const memoryStore = (): LocalStore & { readonly entries: Map<string, Uint8Array> } => {
-  const entries = new Map<string, Uint8Array>();
-  return {
-    entries,
-    get: (k) => Promise.resolve(entries.get(k)),
-    set: (k, v) => Promise.resolve(void entries.set(k, v)),
-    delete: (k) => Promise.resolve(void entries.delete(k)),
-    keys: () => Promise.resolve([...entries.keys()]),
-    wipe: () => Promise.resolve(entries.clear()),
-  };
-};
 
 test('two coins of one color are both held and selectable; a candidate never counts', () => {
   const store = createCoinStore();

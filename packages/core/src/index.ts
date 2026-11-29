@@ -87,3 +87,22 @@ export {
   type StoredCoin,
 } from './coins/store.js';
 export { CoinNotHeldError, heldCoinWitness, type HeldCoinWitnesses } from './coins/witness.js';
+export {
+  PaymentJournalFormatError,
+  PaymentPendingError,
+  finishedPayments,
+  landedChange,
+  loadPaymentJournal,
+  pendingPayments,
+  replayJournal,
+  stepOf,
+  type FinishedPayment,
+  type JournalEntry,
+  type PaymentAttempt,
+  type PaymentIntent,
+  type PaymentJournal,
+  type PaymentOutcome,
+  type PaymentStep,
+  type PendingPayment,
+  type SpendAttempt,
+} from './coins/journal.js';
