@@ -178,6 +178,29 @@ export const littleEndian = (data: Uint8Array): bigint =>
   data.reduceRight((value, byte) => (value << 8n) | BigInt(byte), 0n);
 export const bigEndian = (data: Uint8Array): bigint =>
   data.reduce((value, byte) => (value << 8n) | BigInt(byte), 0n);
+/**
+ * The first nonce from 0 whose 32-byte challenge, read little-endian, is below the JubJub order.
+ * The circuit casts `c` to a JubJub scalar, which is canonical only below the order.
+ */
+export function grindJubjubChallenge(challengeAt: (grindNonce: bigint) => Uint8Array): {
+  readonly bytes: Uint8Array;
+  readonly grindNonce: bigint;
+} {
+  for (let grindNonce = 0n; grindNonce < GRIND_LIMIT; grindNonce++) {
+    const bytes = challengeAt(grindNonce);
+    if (littleEndian(bytes) < JUBJUB_ORDER) return { bytes, grindNonce };
+  }
+  throw new Error('No grind nonce gives a challenge below the JubJub order.');
+}
+
+/** A nonzero JubJub scalar from 64 bytes of `random`, so the reduction bias is below 2^-250. */
+export function randomJubjubScalar(random: (length: number) => Uint8Array): bigint {
+  // A zero scalar as a Schnorr nonce would leak the key.
+  let scalar = 0n;
+  while (scalar === 0n) scalar = bigEndian(random(64)) % JUBJUB_ORDER;
+  return scalar;
+}
+
 /** A value below 2^256 as 32 bytes, big-endian. */
 export const be32 = (value: bigint): Uint8Array =>
   Uint8Array.from({ length: 32 }, (_, i) => Number((value >> BigInt(8 * (31 - i))) & 0xffn));
@@ -220,12 +243,9 @@ export function deviceChallenge<K extends DeviceOperation>(
     authNonce,
     bind(commitment) {
       const r = point(commitment, 'commitment');
-      // The circuit casts `c` to a JubJub scalar, which is canonical only below the order.
-      for (let grindNonce = 0n; grindNonce < GRIND_LIMIT; grindNonce++) {
-        const bytes = hash([...head, ...r, ...publicKey, ...tail, uint(grindNonce, 64, 'grind')]);
-        if (littleEndian(bytes) < JUBJUB_ORDER) return { bytes, grindNonce };
-      }
-      throw new Error('No grind nonce gives a challenge below the JubJub order.');
+      return grindJubjubChallenge((grindNonce) =>
+        hash([...head, ...r, ...publicKey, ...tail, uint(grindNonce, 64, 'grind')]),
+      );
     },
   };
 }
