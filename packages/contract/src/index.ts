@@ -16,4 +16,14 @@ export {
   VerifierKeyMismatchError,
 } from './errors.js';
 export type { AccArm, AccFile, AccManifest } from './manifest.js';
+export { ACC_MODULE_FILE, loadAccModule } from './module.js';
+export type {
+  AccGrant,
+  AccGrantScope,
+  AccModule,
+  AccPoint,
+  AccRecovery,
+  AccountState,
+} from './module.js';
 export { ACC_MANIFEST_SHA256 } from './pin.js';
+export { toHex } from './sha256.js';
