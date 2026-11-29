@@ -1,7 +1,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { deviceChallenge, envelopeDigest } from '@midnight-ntwrk/mn-passport-core';
+import {
+  deviceChallenge,
+  envelopeDigest,
+  grindJubjubChallenge,
+  JUBJUB_ORDER,
+} from '@midnight-ntwrk/mn-passport-core';
 import { hex, isRecord, loadVectors } from './vectors.js';
 
 test('every vector file comes from the pinned artifact', () => {
@@ -51,6 +56,17 @@ test('the JubJub challenge grinds to the nonce and bytes of the pure circuit', (
     assert.equal(bound.grindNonce, v.grindNonce, name);
     assert.equal(hex(bound.bytes), hex(v.challenge), name);
   }
+});
+
+test('the grind goes on past a challenge at or over the JubJub order', () => {
+  const le = (n: bigint) =>
+    Uint8Array.from({ length: 32 }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn));
+  const challenges = [(1n << 256n) - 1n, JUBJUB_ORDER, JUBJUB_ORDER - 1n].map(le);
+  const bound = grindJubjubChallenge(
+    (nonce) => challenges[Number(nonce)] ?? assert.fail('no stop'),
+  );
+  assert.equal(bound.grindNonce, 2n);
+  assert.deepEqual(bound.bytes, challenges[2]);
 });
 
 test('the envelope digest matches the pure circuit for both envelopes', () => {

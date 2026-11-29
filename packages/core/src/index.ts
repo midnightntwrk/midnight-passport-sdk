@@ -23,6 +23,10 @@ export {
 export {
   deviceChallenge,
   envelopeDigest,
+  grindJubjubChallenge,
+  JUBJUB_ORDER,
+  littleEndian,
+  randomJubjubScalar,
   type ChallengeContext,
   type DeviceChallenge,
   type DeviceOperation,
