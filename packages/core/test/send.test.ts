@@ -82,6 +82,7 @@ function harness(script: {
     callInputs: async () => undefined,
     zswapEvents: async () => undefined,
     transaction: async (id) => finals.get(id),
+    latestBlockTime: () => Promise.reject(new Error('not used')),
     watchContract: () => createStateSource(() => () => {}),
     watchTransaction: (id) =>
       createStateSource<Lookup<TransactionStatus>>((emit) => {

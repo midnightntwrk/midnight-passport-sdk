@@ -36,6 +36,7 @@ const TX_ID_QUERY = `query TX_ID_QUERY($offset: TransactionOffset!) {
 }`;
 
 const HEAD_QUERY = `query HEAD_QUERY { block { height hash } }`;
+const HEAD_TIME_QUERY = `query HEAD_TIME_QUERY { block { timestamp } }`;
 
 const LEDGER_PARAMETERS_QUERY = `query LEDGER_PARAMETERS_QUERY { block { height hash ledgerParameters } }`;
 
@@ -175,6 +176,16 @@ export async function readTransaction(
   return { id, level: 'final', block: blockRef(field(match, 'block')), result };
 }
 
+export async function readLatestBlockTime(
+  endpoint: Endpoint,
+  options?: CallOptions,
+): Promise<number | undefined> {
+  const block = (await query(endpoint, HEAD_TIME_QUERY, {}, options)).block;
+  if (block === null) return undefined;
+  const time = field(block, 'timestamp');
+  return typeof time === 'number' && Number.isSafeInteger(time) && time >= 0 ? time : malformed();
+}
+
 export interface ReadOptions {
   /** The indexer's GraphQL endpoint over HTTP. */
   readonly indexerUrl: string;
@@ -200,7 +211,12 @@ export interface StateRead {
 
 export interface Reads extends Pick<
   Indexer,
-  'contractState' | 'transaction' | 'ledgerParameters' | 'callInputs' | 'zswapEvents'
+  | 'contractState'
+  | 'transaction'
+  | 'latestBlockTime'
+  | 'ledgerParameters'
+  | 'callInputs'
+  | 'zswapEvents'
 > {
   /** `contractState` with where the state came from. */
   readState(address: ContractAddress, options?: CallOptions): Promise<StateRead>;
@@ -243,6 +259,7 @@ export function createReads(options: ReadOptions): Reads {
     readState,
     contractState: async (address, call) => (await readState(address, call)).state,
     transaction: (id, call) => readTransaction(indexer, id, call),
+    latestBlockTime: (call) => readLatestBlockTime(indexer, call),
     // The node has no parameters or Zswap state, so these reads never use it.
     ledgerParameters: (call) => readLedgerParameters(indexer, call),
     callInputs: (address, call) => readCallInputs(indexer, address, call),
