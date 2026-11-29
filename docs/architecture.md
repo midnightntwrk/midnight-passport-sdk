@@ -560,6 +560,10 @@ const app = await PassportApp.create({
 const account = await app.onboard({ device: passkeyKeyProvider(), name: 'alice' });
 ```
 
+The app gives each URL. When a service needs an API key, its URL points at the
+operator's proxy, and the app holds no API key
+([`provider-integration.md`](./provider-integration.md#api-keys-and-proxies)).
+
 `owner` deploys the ACC in waves. The deploy planner packs the circuits within
 the 15,000-byte verifier budget, so the wave count comes from the artifacts.
 Then `owner` activates the passkey as the first device and claims the name. The
