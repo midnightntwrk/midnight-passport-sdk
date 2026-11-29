@@ -1,15 +1,10 @@
-import type { EventDetails } from '@midnightntwrk/ledger-v9';
-import { toHex } from '../hex.js';
 import type { InboxKey } from '../inbox/entry.js';
 import { readAccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
 import { walkInbox } from '../inbox/walk.js';
 import type { BlockRef, CallOptions, ContractAddress } from '../seams/common.js';
 import type { Indexer } from '../seams/indexer.js';
+import { contractCommitment, outputPositions } from './positions.js';
 import type { CoinStore } from './store.js';
-
-type OutputEvent = Extract<EventDetails, { tag: 'zswapOutput' }>;
-// The catch-all `{ tag: string }` arm of the union stops plain narrowing.
-const isOutput = (content: EventDetails): content is OutputEvent => content.tag === 'zswapOutput';
 
 export interface ReceiveInput {
   readonly address: ContractAddress;
@@ -40,29 +35,11 @@ export async function receiveCoins(input: ReceiveInput): Promise<bigint | undefi
   const account = await readAccountLedger(state.bytes, input.ledger);
   const { candidates, next } = await walkInbox(account, input.key, input.from);
   if (candidates.length === 0) return next;
-  const events = await input.indexer.zswapEvents(state.block, input.options);
-  if (events === undefined) return undefined;
-  const { Event, ZswapOutput } = await import('@midnightntwrk/ledger-v9');
-  const created = new Map<string, bigint>();
-  for (const raw of events) {
-    let content: EventDetails;
-    try {
-      content = Event.deserialize(raw).content;
-    } catch {
-      // An event that does not decode cannot hold a coin, so skip it.
-      continue;
-    }
-    // The commitment binds the recipient, so no output to another owner can match.
-    if (isOutput(content)) created.set(content.commitment, content.mtIndex);
-  }
+  const created = await outputPositions(input.indexer, state.block, input.options);
+  if (created === undefined) return undefined;
   for (const candidate of candidates) {
     store.offer(candidate);
-    const coin = {
-      type: toHex(candidate.color),
-      nonce: toHex(candidate.nonce),
-      value: candidate.value,
-    };
-    const mtIndex = created.get(ZswapOutput.newContractOwned(coin, undefined, address).commitment);
+    const mtIndex = created.get(await contractCommitment(candidate, address));
     if (mtIndex !== undefined) store.hold(candidate, mtIndex);
   }
   let until = next;
