@@ -28,7 +28,7 @@ export interface AccManifest {
   readonly files: ReadonlyMap<string, AccFile>;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function record(value: unknown, field: string): Record<string, unknown> {
@@ -56,7 +56,7 @@ function names(value: unknown, field: string): readonly string[] {
 const HEX_64 = /^[0-9a-f]{64}$/;
 
 // A frozen `Map` still takes `set`. The pins must not change after the load, also through a cast.
-class FrozenMap<K, V> implements ReadonlyMap<K, V> {
+export class FrozenMap<K, V> implements ReadonlyMap<K, V> {
   readonly #map: ReadonlyMap<K, V>;
   constructor(map: ReadonlyMap<K, V>) {
     this.#map = map;

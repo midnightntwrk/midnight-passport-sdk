@@ -23,12 +23,13 @@ export class ArtifactManifestError extends Error {
   }
 }
 
+/** `build`: the module's verifier key hashes are not the pinned ones. */
 export class ArtifactIntegrityError extends Error {
   readonly _tag = 'ArtifactIntegrityError';
   readonly code = 'ARTIFACT_INTEGRITY';
   constructor(
     readonly file: string,
-    readonly reason: 'hash' | 'unlisted' | 'proving-key',
+    readonly reason: 'hash' | 'unlisted' | 'proving-key' | 'build',
   ) {
     super(`The ACC artifact file "${file}" is refused (${reason}).`);
   }
