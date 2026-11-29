@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   CoinStoreFormatError,
   createCoinStore,
+  heldCoinWitness,
   loadCoinStore,
   saveCoinStore,
   type LocalStore,
 } from '@midnight-ntwrk/mn-passport-core';
+import type { AccCallInput } from '@midnight-ntwrk/mn-passport-core/chain';
 
 const color = new Uint8Array(32).fill(9);
 const other = new Uint8Array(32).fill(8);
@@ -151,4 +153,23 @@ test('a store key that the platform would refuse is a RangeError before any stor
   // A `:` in the network name could make two scopes share one key.
   await assert.rejects(loadCoinStore(local, { network: 'a:b', address: 'cd' }), RangeError);
   assert.equal(local.entries.size, 0);
+});
+
+test('the held_coin witness gives the selected coin only while the store holds it there', () => {
+  const store = createCoinStore();
+  store.hold(coin(1, 50n), 7n);
+  const selected = store.select(color, 10n);
+  assert.ok(selected);
+  const witness = heldCoinWitness(store, selected) satisfies AccCallInput['witnesses'];
+  const context = { privateState: undefined };
+  assert.deepEqual(witness.held_coin(context, color), [
+    undefined,
+    { ...coin(1, 50n), mt_index: 7n },
+  ]);
+  assert.throws(() => witness.held_coin(context, other), RangeError);
+  store.hold(coin(1, 50n), 8n);
+  assert.throws(() => witness.held_coin(context, color), { code: 'COIN_NOT_HELD' });
+  store.hold(coin(1, 50n), 7n);
+  store.markSpent(coin(1, 50n));
+  assert.throws(() => witness.held_coin(context, color), { code: 'COIN_NOT_HELD' });
 });
