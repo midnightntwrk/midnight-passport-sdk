@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { CallFailedError, createSender } from '@midnight-ntwrk/mn-passport-core';
+import { CallFailedError, createSender, processLock } from '@midnight-ntwrk/mn-passport-core';
 import {
   loadRecord,
   runBirth,
@@ -364,6 +364,55 @@ test('a retry with the record from before the registration keeps the stored pass
     'the wrap is dropped',
   );
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
+});
+
+test('two runs on one record, as from two tabs, register one passkey and activate once', async () => {
+  const { chain, record: planned, registered, opts } = await signedSetup();
+  // The updates of two runs race on the counter, which a retry settles.
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  const lock = processLock();
+  await Promise.all([runBirth(record, { ...opts, lock }), runBirth(record, { ...opts, lock })]);
+  assert.equal(registered.count, 1);
+  assert.deepEqual(chain.sent, ['deploy', 'activation']);
+});
+
+test('a run that waits on the lock while another tab submits the activation and closes sends no second one', async () => {
+  const { chain, record: planned, options } = await setup();
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  const lock = processLock();
+  let atActivation = (): void => undefined;
+  const reached = new Promise<void>((resolve) => (atActivation = resolve));
+  let otherWaits = (): void => undefined;
+  const waiting = new Promise<void>((resolve) => (otherWaits = resolve));
+  const closing: RunOptions['sender'] = {
+    ...chain.sender,
+    send: async (build, sendOptions) => {
+      if (sendOptions.until === 'in-block') return chain.sender.send(build, sendOptions);
+      atActivation();
+      await waiting;
+      await sendOptions.onSubmitted?.('closed', undefined);
+      throw new Error('the page closed');
+    },
+  };
+  const first = runBirth(record, options({ lock, sender: closing }));
+  await reached;
+  chain.earlier = 'lands';
+  const sender: RunOptions['sender'] = {
+    ...chain.sender,
+    // The activation of the closed tab lands during this wait.
+    final: (id, finalOptions) => {
+      chain.landOutside(ACTIVATION);
+      return chain.sender.final(id, finalOptions);
+    },
+  };
+  const queued = <A>(name: string, fn: () => Promise<A>): Promise<A> => {
+    otherWaits();
+    return lock(name, fn);
+  };
+  const second = runBirth(record, options({ lock: queued, sender }));
+  await assert.rejects(first, /closed/);
+  await second;
+  assert.deepEqual(chain.sent, ['deploy']);
 });
 
 test('a run deletes the device key that a stopped registration left, then clears its name', async () => {

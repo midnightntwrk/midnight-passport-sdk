@@ -3,7 +3,7 @@ export { UpstreamError } from './upstream-error.js';
 export { checkServiceUrl } from './service-url.js';
 export { createStateSource, type StateSource } from './state-source.js';
 export * from './seams/index.js';
-export { fetchHttp, loadOnce, randomBytes } from './platform-parts.js';
+export { fetchHttp, loadOnce, processLock, randomBytes } from './platform-parts.js';
 export * from './refusals.js';
 export * from './prover-consent.js';
 export { proverDisclosure } from './prover-disclosure.js';
