@@ -28,7 +28,7 @@ import {
 const withoutBootSecret = (record: AnyBirthRecord): AnyBirthRecord =>
   record.version === 1
     ? { ...record, salt: undefined }
-    : { ...record, temporary: { ...record.temporary, wrap: undefined } };
+    : { ...record, temporary: { ...record.temporary, wrap: undefined }, approval: undefined };
 
 export type DeployProgress =
   | { readonly kind: 'planned'; readonly waves: number }
@@ -53,11 +53,15 @@ export interface RunOptions {
   readonly authority: AuthorityKey;
   /** `true` once the account's initial device is active. The compiled module reads it. */
   readonly booted: (stateBytes: Uint8Array) => boolean;
-  /** Builds the unproven activation (see `activationCall`). A booted account needs none. */
+  /**
+   * Builds the unproven activation (see `signedActivationCall`). A booted account needs none. A
+   * new approval goes to `keep` before the build, so the run stores it before the proof.
+   */
   readonly activate?: (
     record: AnyBirthRecord,
     inputs: CallInputs,
     ttlSeconds: number,
+    keep: (approved: SignedBirthRecord) => Promise<void>,
   ) => Promise<Uint8Array>;
   /**
    * Mode 1 only: registers the passkey once the account is on chain, and saves the record, as
@@ -209,6 +213,7 @@ export async function runBirth(
             record,
             await waitFor(() => indexer.callInputs(record.address)),
             Math.floor(ttlMs / 1000),
+            save,
           ),
         [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
         'final',

@@ -1,5 +1,11 @@
 import type { AccArtifact } from '@midnight-ntwrk/mn-passport-contract';
-import { p256AuthArgument, type CallInputs } from '@midnight-ntwrk/mn-passport-core';
+import {
+  checkP256Assertion,
+  p256AuthArgument,
+  toHex,
+  type CallInputs,
+  type WebAuthnPolicy,
+} from '@midnight-ntwrk/mn-passport-core';
 import { fromHex } from '../bytes.js';
 import type { TemporaryBootKey } from '../kernel/index.js';
 import { passkeyProvider, type PasskeySite } from '../passkey.js';
@@ -19,6 +25,7 @@ type ActivationCall = (
   record: AnyBirthRecord,
   inputs: CallInputs,
   ttlSeconds: number,
+  keep: (approved: SignedBirthRecord) => Promise<void>,
 ) => Promise<Uint8Array>;
 
 async function buildActivation(
@@ -74,21 +81,30 @@ export interface SignedActivationOptions {
   readonly site: PasskeySite;
 }
 
-/** The arguments of `activate_initial_passkey`, with one prompt. */
-export async function signedActivationArguments(
+const targetOf = (
   record: SignedBirthRecord,
-  options: SignedActivationOptions,
-): Promise<readonly unknown[]> {
+  circuits: SignedActivationOptions['circuits'],
+): { publicKey: Uint8Array; policy: WebAuthnPolicy; intent: Uint8Array } => {
   if (record.passkey === undefined) throw new RangeError('The record has no passkey yet.');
   const publicKey = fromHex(record.passkey.publicKey);
   const policy = { rpIdHash: fromHex(record.policy.rpIdHash), origin: record.policy.origin };
-  const intent = signedBootIntent(options.circuits, {
+  const intent = signedBootIntent(circuits, {
     network: fromHex(record.network),
     address: record.address,
     boot: fromHex(record.boot),
     passkey: publicKey,
     policy,
   });
+  return { publicKey, policy, intent };
+};
+
+/** The record with the approval of its activation, after one prompt. */
+export async function approveActivation(
+  record: SignedBirthRecord,
+  options: SignedActivationOptions,
+): Promise<SignedBirthRecord> {
+  if (record.passkey === undefined) throw new RangeError('The record has no passkey yet.');
+  const { publicKey, policy, intent } = targetOf(record, options.circuits);
   const challenge = options.circuits.challenge_signed_boot_passkey(intent);
   const assertion = await passkeyProvider({
     ...options.site,
@@ -97,22 +113,71 @@ export async function signedActivationArguments(
   }).sign(challenge);
   if (assertion.scheme !== 'p256') throw new TypeError('The passkey gave another scheme.');
   // The boot commits to the record's policy, so the check uses it and not the site's.
-  const auth = p256AuthArgument(assertion, {
+  checkP256Assertion(assertion, {
     challenge,
     publicKey,
     policy,
     originLength: options.site.originLength,
-    useCounter: 0n,
   });
   // Only after the check: the temporary key signs any intent that it gets.
   const { sigR, sigS, grindNonce } = options.temporary.approve(intent);
+  return {
+    ...record,
+    approval: {
+      intent: toHex(intent),
+      assertion: {
+        authenticatorData: toHex(assertion.authenticatorData),
+        clientDataJSON: toHex(assertion.clientDataJSON),
+        signature: toHex(assertion.signature),
+      },
+      temporary: {
+        sigR: { x: sigR.x.toString(), y: sigR.y.toString() },
+        sigS: sigS.toString(),
+        grindNonce: grindNonce.toString(),
+      },
+    },
+  };
+}
+
+/** The arguments of `activate_initial_passkey`, from the stored approval. No prompt. */
+export function signedActivationArguments(
+  record: SignedBirthRecord,
+  options: Pick<SignedActivationOptions, 'circuits' | 'site'>,
+): readonly unknown[] {
+  const { approval } = record;
+  if (approval === undefined) throw new RangeError('The record has no approval yet.');
+  const { publicKey, policy, intent } = targetOf(record, options.circuits);
+  // A retry must not approve another passkey than the one that the user approved.
+  if (approval.intent !== toHex(intent)) {
+    throw new RangeError('The stored approval is for another activation.');
+  }
+  const { assertion, temporary } = approval;
+  const auth = p256AuthArgument(
+    {
+      scheme: 'p256',
+      signature: fromHex(assertion.signature),
+      authenticatorData: fromHex(assertion.authenticatorData),
+      clientDataJSON: fromHex(assertion.clientDataJSON),
+    },
+    {
+      challenge: options.circuits.challenge_signed_boot_passkey(intent),
+      publicKey,
+      policy,
+      originLength: options.site.originLength,
+      useCounter: 0n,
+    },
+  );
+  const temporaryPk = record.temporary.publicKey;
   return [
-    options.temporary.publicKey,
+    {
+      x: BigInt(`0x${temporaryPk.slice(0, 64)}`),
+      y: BigInt(`0x${temporaryPk.slice(64)}`),
+    },
     auth.pk,
     auth.policy,
-    sigR,
-    sigS,
-    grindNonce,
+    { x: BigInt(temporary.sigR.x), y: BigInt(temporary.sigR.y) },
+    BigInt(temporary.sigS),
+    BigInt(temporary.grindNonce),
     auth.authenticator_data,
     auth.sig,
     auth.chrome_grease,
@@ -120,26 +185,25 @@ export async function signedActivationArguments(
 }
 
 /**
- * Builds the unproven activation of a mode 1 record. The first build asks for one passkey
- * assertion. A rebuild reuses it, because the intent of the activation never changes.
+ * Builds the unproven activation of a mode 1 record. With no stored approval, it asks for one
+ * passkey assertion and gives the approved record to `keep` before it builds. A stored approval
+ * needs no prompt.
  */
 export function signedActivationCall(
   options: ActivationOptions & SignedActivationOptions,
 ): ActivationCall {
-  let args: Promise<readonly unknown[]> | undefined;
-  return async (record, inputs, ttlSeconds) => {
+  return async (record, inputs, ttlSeconds, keep) => {
     if (record.version !== 2) throw new RangeError('This call activates a mode 1 record only.');
     const circuit = ACTIVATION_CIRCUIT[1];
-    if (args === undefined) {
+    let approved = record;
+    if (record.approval === undefined) {
       // The prompt is wasted on an account that lacks the pinned circuit.
       const { checkAccCircuits } = await import('@midnight-ntwrk/mn-passport-core/chain');
       await checkAccCircuits(options.artifact, inputs.state.bytes, [circuit]);
-      args = signedActivationArguments(record, options);
-      // A refused or dismissed prompt can be asked for again.
-      args.catch(() => {
-        args = undefined;
-      });
+      approved = await approveActivation(record, options);
+      await keep(approved);
     }
-    return buildActivation(options, inputs, ttlSeconds, circuit, await args);
+    const args = signedActivationArguments(approved, options);
+    return buildActivation(options, inputs, ttlSeconds, circuit, args);
   };
 }
