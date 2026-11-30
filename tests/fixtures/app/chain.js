@@ -39,5 +39,5 @@ window.result = (async () => {
     networkId: 'undeployed',
     ttlSeconds: 60,
   });
-  return tx.length;
+  return tx.bytes.length;
 })();

@@ -279,7 +279,11 @@ async function receiving(coins: CoinDescription[], events: Uint8Array[] | undefi
   const input = (address: string, from = 0n, seen = head): ReceiveInput => ({
     address,
     seen,
-    ledger: () => ({ enc_key: keys.public, ...ledgerOf(entries, BigInt(coins.length)) }),
+    ledger: () => ({
+      enc_key: keys.public,
+      auth_nonce: 0n,
+      ...ledgerOf(entries, BigInt(coins.length)),
+    }),
     indexer: {
       callInputs: (at) =>
         Promise.resolve({
