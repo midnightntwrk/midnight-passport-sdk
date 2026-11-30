@@ -38,3 +38,11 @@ export {
   type Holdings,
   type HoldingsInput,
 } from './coins/holdings.js';
+export {
+  applyCoinScan,
+  scanCoins,
+  type CoinScan,
+  type CoinScanCursor,
+  type CoinScanInput,
+  type ScannedCoin,
+} from './coins/rebuild.js';

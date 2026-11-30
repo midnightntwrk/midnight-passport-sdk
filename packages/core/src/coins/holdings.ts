@@ -10,11 +10,15 @@ import { createStateSource, type StateSource } from '../state-source.js';
 import { sleep } from '../timer.js';
 import { UpstreamError } from '../upstream-error.js';
 import { receiveCoins } from './receive.js';
+import { applyCoinScan, scanCoins } from './rebuild.js';
 import type { CoinStore } from './store.js';
 
 export interface HoldingsInput {
   readonly address: ContractAddress;
-  readonly indexer: Pick<Indexer, 'watchContract' | 'callInputs' | 'zswapEvents'>;
+  readonly indexer: Pick<
+    Indexer,
+    'watchContract' | 'callInputs' | 'contractActions' | 'zswapEvents'
+  >;
   /** The `ledger` function of the account's ACC module. */
   readonly ledger: AccountLedgerOf;
   readonly key: InboxKey;
@@ -144,6 +148,10 @@ export function watchHoldings(input: HoldingsInput): StateSource<Holdings> {
             store,
             from,
           });
+          if (next !== undefined && store.coins().some((c) => c.state === 'candidate')) {
+            const scan = await scanCoins(input);
+            if (scan !== undefined) applyCoinScan(store, scan);
+          }
         } catch (error) {
           // An outage marks the value stale; the next receive that works clears it.
           if (!isPassportError(error) || error._tag !== 'IndexerUnreachableError') throw error;
