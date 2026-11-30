@@ -48,6 +48,17 @@ product owner decided that the CAIP-2 rule of item 3 follows MIP-0008.
    domain, the boot commitment, the temporary public key, and the policy,
    and has no salt. A version 1 record still reads as version 1.
 
+## Client rules of the amendment
+
+The MIP-0013 amendment §5 (passport 110cdc9) sets rules for the client. On
+2026/11/30 the product owner decided that the SDK meets each one.
+
+- **A passkey in the profile.** The registration asks for one sign-in with a
+  random challenge after the create, every time. The SDK checks it against
+  the contract profile before it saves the passkey. On a failure it throws
+  `AssertionProfileError` and saves nothing, so the user can try another
+  authenticator.
+
 ## How this refines ADR 0014 and ADR 0015
 
 - ADR 0014 item 1: the authority key is still the account's own key from

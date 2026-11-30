@@ -152,7 +152,7 @@ test('registration sends the address as user.id, and the device key goes once th
   const { record, name, deviceKeys, authenticator, store, run } = await register();
   const { record: next } = await run;
   assert.deepEqual(authenticator.lastUserId, new Uint8Array(Buffer.from(record.address, 'hex')));
-  assert.equal(authenticator.prompts, 2, 'the create gave no PRF, so one get reads it');
+  assert.equal(authenticator.prompts, 2, 'the create, then one sign-in that reads the PRF');
   assert.equal(next.deviceKey, undefined);
   assert.notEqual(next.authority.wrap, record.authority.wrap);
   assert.equal(deviceKeys.keys.has(name), false);
@@ -174,6 +174,14 @@ test('a registration whose record is not stored keeps the device key', async () 
   store.set = () => Promise.reject(new Error('quota'));
   await assert.rejects(run, /quota/);
   assert.equal(deviceKeys.keys.has(name), true);
+});
+
+test('a passkey whose assertion is outside the profile is refused before its record is saved', async () => {
+  const { record, name, deviceKeys, authenticator, store, run } = await register();
+  authenticator.getClientData = (json) => Uint8Array.of(...json, 0x20);
+  await assert.rejects(run, { code: 'ASSERTION_PROFILE', reason: 'client-data' });
+  assert.equal((await loadRecord(store, record.address))?.passkey, undefined);
+  assert.equal(deviceKeys.keys.has(name), true, 'the secrets stay under the device key');
 });
 
 test('a site whose policy is not the one of the boot is refused before any prompt', async () => {
