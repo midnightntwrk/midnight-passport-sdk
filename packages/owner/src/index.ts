@@ -67,8 +67,8 @@ export type {
   SignedBirthOptions,
 } from './deploy/signed-birth.js';
 export type { BootstrapNetwork } from './deploy/signed-boot.js';
-export { activationCall } from './deploy/activate.js';
-export type { ActivationOptions } from './deploy/activate.js';
+export { activationCall, signedActivationCall } from './deploy/activate.js';
+export type { ActivationOptions, SignedActivationOptions } from './deploy/activate.js';
 export { runBirth } from './deploy/run.js';
 export type { DeployProgress, RunOptions } from './deploy/run.js';
 export {
