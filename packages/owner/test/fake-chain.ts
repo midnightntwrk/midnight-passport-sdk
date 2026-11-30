@@ -286,5 +286,6 @@ export function testSignedRecord(record: BirthRecord): SignedBirthRecord {
     temporary: { publicKey: '00'.repeat(64), wrap: '00' },
     passkey: undefined,
     registering: undefined,
+    approval: undefined,
   };
 }

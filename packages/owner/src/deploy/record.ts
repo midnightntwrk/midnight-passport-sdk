@@ -49,7 +49,30 @@ export interface SignedBirthRecord {
   readonly passkey: { readonly credentialId: string; readonly publicKey: string } | undefined;
   /** `true` from just before the passkey create until its record is saved. */
   readonly registering: true | undefined;
+  /** Stored before the activation is proved. Dropped with the temporary wrap. */
+  readonly approval: ActivationApproval | undefined;
   readonly inFlight: { readonly id: string; readonly notAfter: number } | undefined;
+}
+
+/**
+ * Both signatures of the activation. It holds no secret, and a retry sends it again with no
+ * prompt. A new signature would need a new nonce.
+ */
+export interface ActivationApproval {
+  /** Hex of the activation intent. */
+  readonly intent: string;
+  /** Hex of the checked passkey assertion. The signature is `r ‖ s`. */
+  readonly assertion: {
+    readonly authenticatorData: string;
+    readonly clientDataJSON: string;
+    readonly signature: string;
+  };
+  /** The temporary signature, each number in decimal. */
+  readonly temporary: {
+    readonly sigR: { readonly x: string; readonly y: string };
+    readonly sigS: string;
+    readonly grindNonce: string;
+  };
 }
 
 export type AnyBirthRecord = BirthRecord | SignedBirthRecord;
@@ -77,6 +100,26 @@ const isWrapped = (value: unknown): boolean =>
   isObject(value) && isHex(value.publicKey) && isHex(value.wrap);
 const isNames = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((name) => typeof name === 'string');
+
+const isDecimal = (value: unknown): boolean => typeof value === 'string' && /^\d+$/.test(value);
+
+function isApproval(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { assertion, temporary } = value;
+  return (
+    isHex(value.intent) &&
+    isObject(assertion) &&
+    isHex(assertion.authenticatorData) &&
+    isHex(assertion.clientDataJSON) &&
+    isHex(assertion.signature) &&
+    isObject(temporary) &&
+    isObject(temporary.sigR) &&
+    isDecimal(temporary.sigR.x) &&
+    isDecimal(temporary.sigR.y) &&
+    isDecimal(temporary.sigS) &&
+    isDecimal(temporary.grindNonce)
+  );
+}
 
 const isPolicy = (value: unknown): boolean =>
   isObject(value) && isHex(value.rpIdHash) && typeof value.origin === 'string';
@@ -124,6 +167,7 @@ function isRecord(value: unknown): value is AnyBirthRecord {
     isHex(value.temporary.publicKey) &&
     (value.temporary.wrap === undefined || isHex(value.temporary.wrap)) &&
     (value.registering === undefined || value.registering === true) &&
+    (value.approval === undefined || isApproval(value.approval)) &&
     (passkey === undefined ||
       (isObject(passkey) && isHex(passkey.credentialId) && isHex(passkey.publicKey)))
   );
