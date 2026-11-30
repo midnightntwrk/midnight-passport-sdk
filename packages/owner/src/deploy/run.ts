@@ -2,6 +2,7 @@ import {
   PassportError,
   TimeoutError,
   type CallInputs,
+  type DeviceKeys,
   type Indexer,
   type LocalStore,
   type Prover,
@@ -11,8 +12,16 @@ import {
 import { saveRecord } from '../account.js';
 import { AuthorityKeyMismatchError, type AuthorityKey } from '../kernel/index.js';
 import { deployTransaction, updateTransaction } from './birth.js';
+import { ACTIVATION_CIRCUIT } from './plan.js';
+import { dropStaleDeviceKey } from './signed-birth.js';
 import type { Ledger } from './price.js';
-import { writeRecord, type BirthRecord } from './record.js';
+import {
+  loadRecord,
+  writeRecord,
+  type AnyBirthRecord,
+  type BirthRecord,
+  type SignedBirthRecord,
+} from './record.js';
 
 export type DeployProgress =
   | { readonly kind: 'planned'; readonly waves: number }
@@ -23,6 +32,7 @@ export type DeployProgress =
       readonly status: TransactionStatus;
     }
   | { readonly kind: 'skipped'; readonly n: number; readonly of: number }
+  | { readonly kind: 'registered' }
   | { readonly kind: 'activated'; readonly status: TransactionStatus }
   | { readonly kind: 'done' };
 
@@ -38,10 +48,17 @@ export interface RunOptions {
   readonly booted: (stateBytes: Uint8Array) => boolean;
   /** Builds the unproven activation (see `activationCall`). */
   readonly activate: (
-    record: BirthRecord,
+    record: AnyBirthRecord,
     inputs: CallInputs,
     ttlSeconds: number,
   ) => Promise<Uint8Array>;
+  /**
+   * Mode 1 only: registers the passkey once the account is on chain, and saves the record, as
+   * `registerPasskey` does. It prompts, so the app can wait for a tap before it starts.
+   */
+  readonly register?: (record: SignedBirthRecord) => Promise<SignedBirthRecord>;
+  /** Mode 1: deletes a device key that a stop after the registration left. */
+  readonly deviceKeys?: DeviceKeys;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
   /** Bounds each wait on the chain. */
   readonly timeoutMs: number;
@@ -51,11 +68,18 @@ export interface RunOptions {
 }
 
 /**
- * Sends what the chain lacks, in order: wave 1, activation, then each update.
+ * Sends what the chain lacks, in order: wave 1, the passkey of a mode 1 birth, activation, then
+ * each update.
  * A stop at any point resumes from the record and the chain. A wave in flight
  * is never paid again before its TTL passes.
  */
-export async function runBirth(start: BirthRecord, options: RunOptions): Promise<BirthRecord> {
+export function runBirth(start: BirthRecord, options: RunOptions): Promise<BirthRecord>;
+export function runBirth(start: SignedBirthRecord, options: RunOptions): Promise<SignedBirthRecord>;
+export function runBirth(start: AnyBirthRecord, options: RunOptions): Promise<AnyBirthRecord>;
+export async function runBirth(
+  start: AnyBirthRecord,
+  options: RunOptions,
+): Promise<AnyBirthRecord> {
   const { ledger, indexer, sender, prover } = options;
   const now = options.now ?? Date.now;
   // It must cover a proof.
@@ -65,10 +89,15 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
   if (options.authority.verifyingKey.value !== start.authority.publicKey) {
     throw new AuthorityKeyMismatchError();
   }
+  // A retry can pass an older copy. The stored record holds the payment in flight, the mark, and
+  // the PRF wraps of the run that stopped.
+  let record: AnyBirthRecord = (await loadRecord(options.store, start.address)) ?? start;
   // A second birth on this device stops here, before anything is paid.
-  await saveRecord(options.store, start);
-  let record = start;
-  const save = async (next: BirthRecord): Promise<void> => {
+  await saveRecord(options.store, record);
+  if (record.version === 2 && options.deviceKeys !== undefined) {
+    record = await dropStaleDeviceKey(options.store, options.deviceKeys, record);
+  }
+  const save = async (next: AnyBirthRecord): Promise<void> => {
     record = next;
     await writeRecord(options.store, next);
   };
@@ -119,6 +148,12 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
     ledger.ContractState.deserialize(bytes).maintenanceAuthority.counter;
 
   let state = await readState();
+  const { register } = options;
+  const needsRegister = (): RangeError => new RangeError('A mode 1 birth needs `register`.');
+  // Before any send: a run that cannot register must not pay for the deploy.
+  if (record.version === 2 && record.passkey === undefined && register === undefined) {
+    throw needsRegister();
+  }
   if (state === undefined) {
     const status = await send(
       () => Promise.resolve(deployTransaction(ledger, record, ttlMs)),
@@ -131,6 +166,17 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
     options.onProgress?.({ kind: 'skipped', n: 1, of });
   }
 
+  if (record.version === 2 && record.passkey === undefined) {
+    if (register === undefined) throw needsRegister();
+    // It saved the PRF wraps and dropped the device key, so every later save starts from it.
+    const registered = await register(record);
+    if (registered.address !== record.address || registered.passkey === undefined) {
+      throw new RangeError('The registration gave another record.');
+    }
+    record = registered;
+    options.onProgress?.({ kind: 'registered' });
+  }
+
   if (!options.booted(state)) {
     // A call is built from the indexer's inputs, which see a new contract only at finality.
     const status = await send(
@@ -140,13 +186,13 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
           await waitFor(() => indexer.callInputs(record.address)),
           Math.floor(ttlMs / 1000),
         ),
-      ['activate_initial_device_with_p256'],
+      [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
       'final',
     );
     // At `final`, the sender rejects a failed call with `CallFailedError`.
-    await save({ ...record, salt: undefined });
+    if (record.version === 1) await save({ ...record, salt: undefined });
     options.onProgress?.({ kind: 'activated', status });
-  } else if (record.salt !== undefined) {
+  } else if (record.version === 1 && record.salt !== undefined) {
     await save({ ...record, salt: undefined });
   }
 

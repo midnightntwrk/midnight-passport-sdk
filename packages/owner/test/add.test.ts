@@ -10,6 +10,7 @@ import {
   planAddition,
   runBirth,
   saveRecord,
+  type BirthRecord,
   type WavePrice,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { canAddCircuits } from '../dist/deploy/add.js';
@@ -34,9 +35,9 @@ test('the grant-spend set of the pinned build is the three JubJub grant withdraw
 
 async function liveAccount(): Promise<{
   chain: FakeChain;
-  run: (record: Awaited<ReturnType<typeof loadRecord>>) => ReturnType<typeof runBirth>;
+  run: (record: Awaited<ReturnType<typeof loadRecord>>) => Promise<BirthRecord>;
   store: ReturnType<typeof memoryStore>;
-  done: Awaited<ReturnType<typeof runBirth>>;
+  done: BirthRecord;
 }> {
   const chain = new FakeChain();
   const store = memoryStore();
