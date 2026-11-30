@@ -74,6 +74,14 @@ test('a birth sends wave 1, the activation, and each update once, in counter ord
   );
 });
 
+test('a run with no activation builder pays for nothing on an account that is not active', async () => {
+  const { chain, record, options } = await setup();
+  const { activate, ...rest } = options();
+  assert.ok(activate);
+  await assert.rejects(runBirth(record, rest), RangeError);
+  assert.deepEqual(chain.submits, []);
+});
+
 test('a run stopped after wave 1 resumes without a second deploy', async () => {
   const { chain, record, options } = await setup();
   chain.stopAfter = 'deploy';

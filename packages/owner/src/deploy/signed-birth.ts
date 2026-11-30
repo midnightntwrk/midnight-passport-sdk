@@ -18,7 +18,6 @@ import {
   AuthorityKeyMismatchError,
   DeviceKeyLostError,
   prfInputs,
-  takePrf,
   zeroSource,
   rewrapUnderPrf,
   TemporaryBootKey,
@@ -40,6 +39,7 @@ import {
   construct,
   deployOf,
   holdViewing,
+  readSessionPrf,
   type AccBirthModule,
   type BirthOptions,
   type SessionPasskey,
@@ -370,8 +370,7 @@ export async function openSignedBirth(
   } else {
     if (options.passkey === undefined)
       throw new RangeError('A registered birth needs its passkey.');
-    const inputs = await prfInputs();
-    first = takePrf(await options.passkey.readPrf({ first: inputs.first }), 'first');
+    first = await readSessionPrf(options.passkey, record, 'first');
     // Both wraps use the authority output, and each open zeros its copy.
     again = first.slice();
   }

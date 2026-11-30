@@ -50,14 +50,27 @@ export class ViewingWrapError extends PassportError {
   }
 }
 
+/** One prompt. Refuses a mode 1 record whose secrets are still under the device key. */
+export async function readSessionPrf(
+  passkey: SessionPasskey,
+  record: AnyBirthRecord,
+  which: 'first' | 'second',
+): Promise<Uint8Array> {
+  if (record.version === 2 && record.deviceKey !== undefined) {
+    throw new RangeError('The record has no passkey yet.');
+  }
+  const { first, second } = await prfInputs();
+  const result = await passkey.readPrf(which === 'first' ? { first } : { second });
+  return takePrf(result, which);
+}
+
 /** One PRF prompt, for a resume or an addition in a later session. */
 export async function openAuthority(
   ledger: Ledger,
   passkey: SessionPasskey,
-  record: BirthRecord,
+  record: AnyBirthRecord,
 ): Promise<AuthorityKey> {
-  const { first } = await prfInputs();
-  const key = await AuthorityKey.open(ledger, takePrf(await passkey.readPrf({ first }), 'first'), {
+  const key = await AuthorityKey.open(ledger, await readSessionPrf(passkey, record, 'first'), {
     publicKey: fromHex(record.authority.publicKey),
     wrap: fromHex(record.authority.wrap),
   });
@@ -69,10 +82,9 @@ export async function openAuthority(
 export async function openViewing(
   kernel: Kernel,
   passkey: SessionPasskey,
-  record: BirthRecord,
+  record: AnyBirthRecord,
 ): Promise<SecretHandle> {
-  const { second } = await prfInputs();
-  const secret = await openViewingKey(takePrf(await passkey.readPrf({ second }), 'second'), {
+  const secret = await openViewingKey(await readSessionPrf(passkey, record, 'second'), {
     publicKey: fromHex(record.viewing.publicKey),
     wrap: fromHex(record.viewing.wrap),
   });
