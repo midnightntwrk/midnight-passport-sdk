@@ -102,6 +102,8 @@ const LEDGER = {
   pending_recovery_pk: point(9n),
   pending_not_before: 10n,
   veto_window: 600n,
+  bootstrap_mode: 0n,
+  bootstrap_network: bytes(0),
 };
 const EXPECTED: AccountState = {
   authNonce: 1n,
@@ -138,6 +140,8 @@ const EXPECTED: AccountState = {
     ],
   ]),
   grantGeneration: 3n,
+  bootstrapMode: 0,
+  bootstrapNetwork: new Uint8Array(32),
   recovery: {
     publicKey: point(4n),
     phi: [5n, 6n],
@@ -188,6 +192,11 @@ test('the decoder gives each ledger field under its SDK name', async () => {
   const idleAcc = await loadAccModule(await fakeArtifact(), async () => fakeModule({}, idle));
   const state = await idleAcc.decodeState(new ContractState().serialize());
   assert.equal(state.recovery.pending, undefined);
+  const signed = { ...LEDGER, bootstrap_mode: 1n, bootstrap_network: bytes(0x71) };
+  const signedAcc = await loadAccModule(await fakeArtifact(), async () => fakeModule({}, signed));
+  const boot = await signedAcc.decodeState(new ContractState().serialize());
+  assert.equal(boot.bootstrapMode, 1);
+  assert.deepEqual(boot.bootstrapNetwork, bytes(0x71));
 });
 
 test('bad state bytes or a ledger of another shape give AccountStateError', async () => {
@@ -198,6 +207,9 @@ test('bad state bytes or a ledger of another shape give AccountStateError', asyn
     { auth_nonce: 1 },
     { devices: new Set([bytes(1, 31)]) },
     { recovery_phi_len: 3n, recovery_phi: new Map([[1n, 5n]]) },
+    { bootstrap_mode: 2n },
+    { bootstrap_network: bytes(0x71, 31) },
+    { bootstrap_mode: undefined, bootstrap_network: undefined },
   ];
   for (const patch of bad) {
     const odd = await loadAccModule(artifact, async () => fakeModule({}, { ...LEDGER, ...patch }));
@@ -249,9 +261,30 @@ test(
     assert.deepEqual(decoded.recovery.wrap, bytes(4, 64));
     assert.equal(decoded.recovery.vetoWindow, 600n);
     assert.equal(decoded.recovery.pending, undefined);
+    assert.equal(decoded.bootstrapMode, 0);
+    assert.deepEqual(decoded.bootstrapNetwork, new Uint8Array(32));
     assert.deepEqual(reads, [MANIFEST_FILE, ACC_MODULE_FILE]);
   },
 );
+
+test('a signed-bootstrap deploy decodes its mode and network', { skip: noDir }, async (t) => {
+  const { acc, generated } = await pinnedModule(t);
+  const network = bytes(9);
+  const deployed = await new generated.Contract({ held_coin: () => undefined }).initialState(
+    createConstructorContext({}, '00'.repeat(32)),
+    bytes(1),
+    bytes(3),
+    ecMulGenerator(5n),
+    bytes(4, 64),
+    600n,
+    1n,
+    network,
+  );
+  const decoded = await acc.decodeState(deployed.currentContractState.serialize());
+  assert.equal(decoded.bootstrapMode, 1);
+  assert.deepEqual(decoded.bootstrapNetwork, network);
+  assert.deepEqual(decoded.devices, []);
+});
 
 // The parts of the generated module that the state below needs.
 interface Generated {
