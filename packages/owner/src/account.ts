@@ -43,7 +43,12 @@ export interface AccLookupModule {
 
 export type AccountLookup =
   | { readonly state: 'none' }
-  | { readonly state: 'deploying'; readonly record: AnyBirthRecord }
+  | {
+      readonly state: 'deploying';
+      readonly record: AnyBirthRecord;
+      /** What a resume does next. `register` and `activate` each need a tap. */
+      readonly step: 'deploy' | 'register' | 'activate' | 'update';
+    }
   | {
       readonly state: 'ready';
       readonly record: AnyBirthRecord;
@@ -134,25 +139,29 @@ export async function lookupWith(
   const record = await loadRecord(options.store, address);
   if (record === undefined) return { state: 'none' };
   const state = await options.indexer.contractState(address);
-  if (state === undefined) return { state: 'deploying', record };
+  if (state === undefined) return { state: 'deploying', record, step: 'deploy' };
 
   const binding = await identify(await readDeployedCircuits(state.bytes));
   if (binding.arms.p256 === 'absent') throw new AccountMismatchError();
+  const passkey = record.passkey;
+  if (passkey === undefined) return { state: 'deploying', record, step: 'register' };
   const ledger = options.module.ledger(state.bytes);
+  if (!ledger.booted) return { state: 'deploying', record, step: 'activate' };
   // The p256 arm holds the activation of both modes, and a birth deploys only its own.
   const other = ACTIVATION_CIRCUIT[record.version === 2 ? 0 : 1];
   const { missing } = binding;
-  const birthDone = [...missing.shared, ...missing.p256].every((c) => c === other);
-  if (!ledger.booted || !birthDone) return { state: 'deploying', record };
-  // TODO: find the device entry of a mode 1 record when the SDK activates one.
-  if (record.version === 2) return { state: 'deploying', record };
+  const lacking = [...missing.shared, ...missing.p256].filter((c) => c !== other);
+  if (lacking.length > 0) return { state: 'deploying', record, step: 'update' };
 
   const useCounter = liveUseCounter(
     options.module,
     {
       address,
-      publicKey: fromHex(record.passkey.publicKey),
-      policy: { rpIdHash: fromHex(record.passkey.rpIdHash), origin: record.passkey.origin },
+      publicKey: fromHex(passkey.publicKey),
+      policy:
+        record.version === 2
+          ? { rpIdHash: fromHex(record.policy.rpIdHash), origin: record.policy.origin }
+          : { rpIdHash: fromHex(record.passkey.rpIdHash), origin: record.passkey.origin },
     },
     { authNonce: ledger.auth_nonce, deviceEpoch: ledger.device_epoch, devices: ledger.devices },
   );
