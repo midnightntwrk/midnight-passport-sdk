@@ -52,6 +52,7 @@ const options = (over: Partial<SignedBirthOptions> = {}): SignedBirthOptions => 
   verifierKey,
   networkId: 'undeployed',
   network: { caip2Id: 'midnight:undeployed', genesisHash: genesis },
+  allowUnregistered: true,
   site: { ...site, platform: fakePlatform(fakeAuthenticator().webauthn) },
   deviceKeys: memoryDeviceKeys(),
   randomBytes: (n) => new Uint8Array(randomBytes(n)),
@@ -69,7 +70,7 @@ test('a mode 1 birth seals the config network, and its boot commits to the key i
   assert.equal(record.temporary.publicKey, hex(x) + hex(y));
 });
 
-test('the sealed CAIP-2 ID comes from the network ID, and a config with another one is refused before any key', async () => {
+test('the sealed CAIP-2 ID comes from the network ID, and a config of another chain is refused before any key', async () => {
   const stub = stubModule({ args: [], bootKey: undefined });
   let sealed = '';
   const module = {
@@ -84,14 +85,22 @@ test('the sealed CAIP-2 ID comes from the network ID, and a config with another 
       },
     },
   };
-  await prepareSignedBirth(
-    options({ module, networkId: 'preview', network: { genesisHash: genesis } }),
+  const preview = Buffer.from(
+    '3c096de209e06a1a8c52be7bda109ee8c891a42288c0a9db5495f9616dd13796',
+    'hex',
   );
+  const previewBirth = { module, networkId: 'preview', allowUnregistered: false };
+  await prepareSignedBirth(options({ ...previewBirth, network: { genesisHash: preview } }));
   assert.equal(sealed, 'midnight:preview');
 
   const deviceKeys = memoryDeviceKeys();
-  const network = { caip2Id: 'midnight:preview', genesisHash: genesis };
-  await assert.rejects(prepareSignedBirth(options({ deviceKeys, network })), RangeError);
+  for (const over of [
+    { network: { caip2Id: 'midnight:preview', genesisHash: genesis } },
+    { ...previewBirth, network: { genesisHash: genesis } },
+    { allowUnregistered: false },
+  ]) {
+    await assert.rejects(prepareSignedBirth(options({ deviceKeys, ...over })), RangeError);
+  }
   assert.equal(deviceKeys.keys.size, 0);
 });
 
