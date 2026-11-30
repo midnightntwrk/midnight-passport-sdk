@@ -21,7 +21,7 @@ import {
   type WrappedKey,
   type WrapSource,
 } from '../kernel/index.js';
-import type { BirthPlan } from './plan.js';
+import { requireActivation, type BirthPlan } from './plan.js';
 import { VERIFIER_KEY_VERSION, type Ledger } from './price.js';
 import type { BirthRecord } from './record.js';
 
@@ -144,6 +144,7 @@ export function contractPolicy(policy: WebAuthnPolicy): ContractPolicy {
  */
 export async function prepareBirth(options: BirthOptions): Promise<Birth> {
   const { ledger, kernel, module, passkey, plan } = options;
+  requireActivation(plan, 0);
   const created = passkey.created;
   const prf =
     created?.first !== undefined && created.second !== undefined

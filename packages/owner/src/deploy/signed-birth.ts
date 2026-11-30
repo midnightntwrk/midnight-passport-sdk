@@ -33,6 +33,7 @@ import {
   type AccBirthModule,
   type BirthOptions,
 } from './birth.js';
+import { requireActivation } from './plan.js';
 import type { SignedBirthRecord } from './record.js';
 import {
   bootstrapNetwork,
@@ -91,6 +92,7 @@ const bytesOf = (key: { readonly publicKey: string; readonly wrap: string }): Wr
  */
 export async function prepareSignedBirth(options: SignedBirthOptions): Promise<SignedBirth> {
   const { ledger, module, site } = options;
+  requireActivation(options.plan, 1);
   // Before the key: a bad config must leave no device key behind.
   // A site that cannot register a passkey would pay for a deploy that it cannot finish.
   passkeyWebAuthn(site);

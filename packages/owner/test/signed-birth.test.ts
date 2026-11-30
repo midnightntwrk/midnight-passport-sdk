@@ -120,6 +120,13 @@ test('a site with no WebAuthn or with a bad origin is refused before the device 
   }
 });
 
+test('a mode 1 birth with a plan whose wave 1 cannot activate it is refused before any key', async () => {
+  const deviceKeys = memoryDeviceKeys();
+  const plan = { waveOne: ['activate_initial_device_with_p256'], updates: [] };
+  await assert.rejects(prepareSignedBirth(options({ deviceKeys, plan })), RangeError);
+  assert.equal(deviceKeys.keys.size, 0);
+});
+
 async function register(over = {}) {
   const deviceKeys = memoryDeviceKeys();
   const { record } = await prepareSignedBirth(options({ deviceKeys }));
