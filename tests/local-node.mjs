@@ -45,7 +45,9 @@ import {
  * @typedef {{
  *   Contract: new (witnesses: object) => import('../packages/owner/dist/index.js').AccBirthModule['contract'],
  *   pureCircuits: import('../packages/owner/dist/index.js').AccBirthModule['pureCircuits'] &
- *     import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'],
+ *     import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'] &
+ *     import('../packages/owner/dist/index.js').AccSignedBirthModule['pureCircuits'] &
+ *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'],
  *   ledger(data: unknown): AccountState & { enc_key: Uint8Array },
  * }} AccModule
  */
@@ -120,11 +122,12 @@ export async function openLocal() {
     await importFile(fromOwner.resolve('@midnightntwrk/ledger-v9'))
   );
   const manifest = await readFile(join(root, 'packages/contract/generated/passport-manifest.json'));
-  const artifact = await openAccArtifact(async (path) =>
+  /** @param {string} path */
+  const read = async (path) =>
     path === MANIFEST_FILE
       ? new Uint8Array(manifest)
-      : new Uint8Array(await readFile(join(env.ACC_ARTIFACT_DIR, path))),
-  );
+      : new Uint8Array(await readFile(join(env.ACC_ARTIFACT_DIR, path)));
+  const artifact = await openAccArtifact(read);
   // A copy under the root resolves compact-runtime from the workspace.
   const cache = join(root, 'node_modules/.cache/mn-passport-local');
   await mkdir(cache, { recursive: true });
@@ -175,7 +178,19 @@ export async function openLocal() {
   });
   /** @param {Uint8Array} bytes */
   const stateOf = (bytes) => acc.ledger(runtime.ContractState.deserialize(bytes).data);
-  return { ledger, artifact, acc, indexer, broadcast, sender, prover, verifierKey, stateOf, fees };
+  return {
+    ledger,
+    artifact,
+    read,
+    acc,
+    indexer,
+    broadcast,
+    sender,
+    prover,
+    verifierKey,
+    stateOf,
+    fees,
+  };
 }
 
 /** @typedef {Awaited<ReturnType<typeof openLocal>>} Local */
