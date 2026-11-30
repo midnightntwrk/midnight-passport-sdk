@@ -246,6 +246,7 @@ test('the factory refuses a bad URL, call index, or duration', () => {
   // The runtime WebSocket is the default.
   assert.equal(typeof (WebSocket satisfies NodeSocketConstructor), 'function');
   assert.doesNotThrow(() => nodeBroadcast({ ...base, url: 'wss://node.example' }));
+  assert.throws(() => nodeBroadcast({ ...base, url: 'https://node.example/?apikey=k' }), TypeError);
   assert.throws(() => nodeBroadcast({ ...base, callIndex: [0x105, 0] }), RangeError);
   assert.throws(() => nodeBroadcast({ ...base, callIndex: [1.5, 0] }), RangeError);
   const short = [5] as unknown as [number, number];

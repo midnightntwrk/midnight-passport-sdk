@@ -1,4 +1,5 @@
 import {
+  checkServiceUrl,
   createStateSource,
   type ContractState,
   type HttpRequest,
@@ -53,10 +54,15 @@ const lookup = <A>(value: A | undefined): Lookup<A> =>
   value === undefined ? { found: false } : { found: true, value };
 
 /**
- * Watches report each indexer outage once with `IndexerUnreachableError`, back off, and emit
- * again when the indexer is back.
+ * Throws `TypeError` on a URL that `checkServiceUrl` refuses. Watches report each indexer outage
+ * once with `IndexerUnreachableError`, back off, and emit again when the indexer is back.
  */
 export function createIndexer(options: IndexerOptions): Indexer {
+  checkServiceUrl('indexerUrl', options.indexerUrl);
+  if (options.nodeUrl !== undefined) checkServiceUrl('nodeUrl', options.nodeUrl);
+  if (options.indexerWsUrl !== undefined) {
+    checkServiceUrl('indexerWsUrl', options.indexerWsUrl, 'socket');
+  }
   const reads = createReads(options);
   const timing: Timing = {
     pollMs: options.pollMs ?? 2_000,

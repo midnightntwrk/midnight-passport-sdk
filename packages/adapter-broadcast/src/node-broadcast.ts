@@ -1,5 +1,6 @@
 import {
   CancelledError,
+  checkServiceUrl,
   PaymentExpiredError,
   TimeoutError,
   type AbortSignalLike,
@@ -16,7 +17,6 @@ import {
 import { checkCallIndex, extrinsicHex, type CallIndex } from './extrinsic.js';
 import {
   checkMs,
-  checkUrl,
   clearTimer,
   hostWebSocket,
   isSocketUrl,
@@ -70,7 +70,7 @@ const HASH = /^0x[0-9a-fA-F]{64}$/;
  * `TypeError` or `RangeError`.
  */
 export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
-  const url = checkUrl('url', options.url, 'either');
+  const url = checkServiceUrl('url', options.url, 'either');
   const socket = isSocketUrl(url) ? (options.webSocket ?? hostWebSocket()) : undefined;
   if (isSocketUrl(url) && !socket) throw new TypeError('url needs a WebSocket, and none is here.');
   const callIndex = checkCallIndex(options.callIndex ?? DEFAULT_CALL_INDEX);
