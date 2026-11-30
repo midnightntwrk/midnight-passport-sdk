@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { p256 } from '@noble/curves/nist.js';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import {
+  discardPendingPasskey,
   Kernel,
   loadRecord,
   openSignedBirth,
   prepareSignedBirth,
   registerPasskey,
+  saveRecord,
   type AccSignedBirthModule,
   type SignedBirthOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
@@ -134,7 +137,9 @@ async function register(over = {}) {
   const name = record.deviceKey ?? assert.fail('no device key');
   const { authenticator, webauthn } = fakeAuthenticator();
   const store = memoryStore();
-  const run = registerPasskey({
+  // A run saves the record before its first send.
+  await saveRecord(store, record);
+  const registering = {
     record,
     store,
     deviceKeys,
@@ -145,8 +150,9 @@ async function register(over = {}) {
       user: { name: 'alice', displayName: 'Alice' },
       ...over,
     },
-  });
-  return { record, name, deviceKeys, authenticator, store, run };
+  };
+  const run = registerPasskey(registering);
+  return { record, name, deviceKeys, authenticator, store, run, registering };
 }
 
 test('registration sends the address as user.id, and the device key goes once the PRF wraps are stored', async () => {
@@ -200,11 +206,99 @@ test('after a reload the birth keys open from the device key, then from one PRF 
   assert.equal(deviceKeys.keys.has(name), false);
 });
 
-test('a registration whose record is not stored keeps the device key', async () => {
-  const { name, deviceKeys, store, run } = await register();
-  store.set = () => Promise.reject(new Error('quota'));
-  await assert.rejects(run, /quota/);
-  assert.equal(deviceKeys.keys.has(name), true);
+/** A registration whose page closes after the create: the record with the passkey is never stored. */
+async function stoppedBeforeSave() {
+  const registration = await register();
+  const { store, run } = registration;
+  const set = store.set;
+  store.set = (key, value) =>
+    Buffer.from(value).includes('"passkey"')
+      ? Promise.reject(new Error('closed'))
+      : set(key, value);
+  await assert.rejects(run, /closed/);
+  store.set = set;
+  const resume = async () => {
+    const stopped = await loadRecord(store, registration.record.address);
+    assert.ok(stopped?.version === 2 && stopped.passkey === undefined);
+    return registerPasskey({ ...registration.registering, record: stopped });
+  };
+  return { ...registration, resume };
+}
+
+test('a registration stopped before its save finds the passkey by its user handle, with no second create', async () => {
+  const { name, deviceKeys, authenticator, resume } = await stoppedBeforeSave();
+  const userId = authenticator.lastUserId;
+  authenticator.lastUserId = new Uint8Array(32);
+  await assert.rejects(resume(), { code: 'PASSKEY_REFUSED', reason: 'user-handle' });
+  authenticator.lastUserId = userId;
+  const { record, passkey } = await resume();
+  assert.equal(authenticator.creates, 1);
+  assert.deepEqual(passkey.publicKey, p256.getPublicKey(authenticator.secretKey, false).slice(1));
+  assert.equal(record.passkey?.credentialId, '01'.repeat(16));
+  assert.equal(deviceKeys.keys.has(name), false);
+});
+
+test('a stopped registration whose key cannot be recovered zeros the PRF outputs it read', async () => {
+  const { authenticator, registering, store, record } = await stoppedBeforeSave();
+  const webauthn = registering.site.platform.webauthn ?? assert.fail('no WebAuthn');
+  const outputs: Uint8Array[] = [];
+  const get: typeof webauthn.get = async (options) => {
+    const got = await webauthn.get(options);
+    // Another key signs the second assertion, so the two give no common key.
+    authenticator.signingKey = new Uint8Array(32).fill(7);
+    outputs.push(...[got.prf?.first, got.prf?.second].filter((o) => o !== undefined));
+    return got;
+  };
+  const stopped = await loadRecord(store, record.address);
+  assert.ok(stopped?.version === 2);
+  const platform = { ...registering.site.platform, webauthn: { ...webauthn, get } };
+  await assert.rejects(
+    registerPasskey({ ...registering, record: stopped, site: { ...registering.site, platform } }),
+    { code: 'PASSKEY_REFUSED', reason: 'public-key' },
+  );
+  assert.equal(outputs.length, 2);
+  for (const output of outputs) assert.deepEqual(output, new Uint8Array(32));
+});
+
+test('a stopped registration whose sign-in has a malformed signature zeros the PRF outputs it read', async () => {
+  const { registering, store, record } = await stoppedBeforeSave();
+  const webauthn = registering.site.platform.webauthn ?? assert.fail('no WebAuthn');
+  const outputs: Uint8Array[] = [];
+  const get: typeof webauthn.get = async (options) => {
+    const got = await webauthn.get(options);
+    if (got.prf === undefined) return got;
+    outputs.push(...[got.prf.first, got.prf.second].filter((o) => o !== undefined));
+    return { ...got, signature: Uint8Array.of(0x30) };
+  };
+  const stopped = await loadRecord(store, record.address);
+  assert.ok(stopped?.version === 2);
+  const platform = { ...registering.site.platform, webauthn: { ...webauthn, get } };
+  await assert.rejects(
+    registerPasskey({ ...registering, record: stopped, site: { ...registering.site, platform } }),
+    { code: 'ASSERTION_PROFILE', reason: 'signature' },
+  );
+  assert.equal(outputs.length, 2);
+  for (const output of outputs) assert.deepEqual(output, new Uint8Array(32));
+});
+
+test('a dismissed sign-in keeps the mark, and only a discard lets the next registration create', async () => {
+  const { authenticator, store, record, resume } = await stoppedBeforeSave();
+  authenticator.dismiss = (options) => options.allowCredentialIds === undefined;
+  await assert.rejects(resume(), { code: 'CANCELLED' });
+  await assert.rejects(resume(), { code: 'CANCELLED' });
+  assert.equal(authenticator.creates, 1);
+  const stopped = await loadRecord(store, record.address);
+  assert.ok(stopped?.version === 2);
+  await discardPendingPasskey(store, stopped);
+  await resume();
+  assert.equal(authenticator.creates, 2);
+});
+
+test('a discard from a stale copy keeps the passkey that another run saved', async () => {
+  const { store, record, run } = await register();
+  const { record: registered } = await run;
+  await assert.rejects(discardPendingPasskey(store, record), RangeError);
+  assert.deepEqual(await loadRecord(store, record.address), JSON.parse(JSON.stringify(registered)));
 });
 
 test('a passkey whose assertion is outside the profile is refused before its record is saved', async () => {
@@ -213,6 +307,17 @@ test('a passkey whose assertion is outside the profile is refused before its rec
   await assert.rejects(run, { code: 'ASSERTION_PROFILE', reason: 'client-data' });
   assert.equal((await loadRecord(store, record.address))?.passkey, undefined);
   assert.equal(deviceKeys.keys.has(name), true, 'the secrets stay under the device key');
+});
+
+test('a found passkey whose sign-in is outside the profile loses its mark, so the next registration creates', async () => {
+  const { authenticator, store, record, resume } = await stoppedBeforeSave();
+  authenticator.getClientData = (json) => Uint8Array.of(...json, 0x20);
+  await assert.rejects(resume(), { code: 'ASSERTION_PROFILE', reason: 'client-data' });
+  const stored = await loadRecord(store, record.address);
+  assert.ok(stored?.version === 2 && stored.registering === undefined);
+  delete authenticator.getClientData;
+  await resume();
+  assert.equal(authenticator.creates, 2);
 });
 
 test('a site whose policy is not the one of the boot is refused before any prompt', async () => {

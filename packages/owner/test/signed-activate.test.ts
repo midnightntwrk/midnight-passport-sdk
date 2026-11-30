@@ -49,6 +49,7 @@ const record: SignedBirthRecord = {
     credentialId: '01'.repeat(16),
     publicKey: hex(p256.getPublicKey(secretKey, false).subarray(1)),
   },
+  registering: undefined,
   inFlight: undefined,
 };
 

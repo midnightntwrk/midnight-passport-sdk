@@ -20,7 +20,13 @@ import type { OwnerSigner } from '@midnight-ntwrk/mn-passport-core/chain';
 import { AccountMismatchError, liveUseCounter, type AccLookupModule } from './account.js';
 
 export type PasskeyReason =
-  'no-webauthn' | 'origin-rule' | 'origin' | 'cross-origin' | 'client-data' | 'public-key';
+  | 'no-webauthn'
+  | 'origin-rule'
+  | 'origin'
+  | 'cross-origin'
+  | 'client-data'
+  | 'public-key'
+  | 'user-handle';
 
 /** The account contract cannot use a passkey here, so the SDK stops before a wasted proof. */
 export class PasskeyError extends RefusalError {

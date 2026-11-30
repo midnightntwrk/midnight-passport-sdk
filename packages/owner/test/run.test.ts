@@ -264,16 +264,23 @@ test('an update outside the plan does not make the run skip a planned update', a
 async function signedSetup() {
   const base = await setup();
   const record = testSignedRecord(base.record);
-  const registered = { count: 0, stop: false };
+  const registered = { count: 0, stop: false, dismiss: false };
   const opts = base.options();
   const register = async (r: SignedBirthRecord): Promise<SignedBirthRecord> => {
     assert.ok(base.chain.state, 'the account is on chain before the passkey exists');
-    registered.count++;
+    // As `registerPasskey`: a stored mark means a passkey exists already, so it is found.
+    const stored = await loadRecord(opts.store, r.address);
+    if (stored?.version !== 2 || stored.registering !== true) {
+      await saveRecord(opts.store, { ...r, registering: true });
+      registered.count++;
+      if (registered.dismiss) throw new Error('the PRF prompt was dismissed');
+    }
     const next: SignedBirthRecord = {
       ...r,
       deviceKey: undefined,
       authority: { ...r.authority, wrap: 'ff' },
       passkey: { credentialId: '07', publicKey: '00'.repeat(64) },
+      registering: undefined,
     };
     await saveRecord(opts.store, next);
     if (registered.stop) throw new Error('the page closed');
@@ -352,4 +359,15 @@ test('a run deletes the device key that a stopped registration left, then clears
   const stored = await loadRecord(opts.store, record.address);
   assert.ok(stored?.version === 2);
   assert.equal(stored.staleDeviceKey, undefined);
+});
+
+test('a retry with the prepared record after a stop inside the registration creates no second passkey', async () => {
+  const { chain, record, registered, opts } = await signedSetup();
+  registered.dismiss = true;
+  await assert.rejects(runBirth(record, opts), /dismissed/);
+  registered.dismiss = false;
+  chain.earlier = 'lands';
+  await runBirth(record, opts);
+  assert.equal(registered.count, 1);
+  assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });

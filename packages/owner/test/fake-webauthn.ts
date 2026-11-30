@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { p256 } from '@noble/curves/nist.js';
 import {
+  CancelledError,
   webauthnChallenge,
   webauthnClientData,
   webauthnDigest,
   type Platform,
   type WebAuthn,
+  type WebAuthnGetOptions,
   type WebAuthnPrfValues,
 } from '@midnight-ntwrk/mn-passport-core';
 
@@ -30,7 +32,10 @@ export interface FakeAuthenticator {
   getClientData?: (json: Uint8Array) => Uint8Array;
   signingKey?: Uint8Array;
   prompts: number;
+  creates: number;
   lastUserId: Uint8Array | undefined;
+  /** A get that it gives `true` for rejects as a dismissed prompt. */
+  dismiss?: ((options: WebAuthnGetOptions) => boolean) | undefined;
 }
 
 /** The authenticator's PRF of an `eval` input. */
@@ -44,6 +49,7 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
   const authenticator: FakeAuthenticator = {
     secretKey,
     prompts: 0,
+    creates: 0,
     lastUserId: undefined,
     grease: false,
     flags: 5,
@@ -51,6 +57,7 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
   const webauthn: WebAuthn = {
     create(options) {
       authenticator.prompts++;
+      authenticator.creates++;
       authenticator.lastUserId = options.user.id;
       const fields = {
         type: 'webauthn.create',
@@ -76,6 +83,7 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
     },
     get(options) {
       authenticator.prompts++;
+      if (authenticator.dismiss?.(options)) return Promise.reject(new CancelledError('user'));
       const rpIdHash = createHash('sha256').update(options.rpId).digest();
       const authenticatorData = Uint8Array.from([...rpIdHash, authenticator.flags, 0, 0, 0, 0]);
       const plain = webauthnClientData(options.challenge, origin, authenticator.grease);
@@ -83,11 +91,11 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
       const digest = webauthnDigest(authenticatorData, clientDataJSON);
       const key = authenticator.signingKey ?? secretKey;
       return Promise.resolve({
-        credentialId: options.allowCredentialIds?.[0] ?? new Uint8Array(16),
+        credentialId: options.allowCredentialIds?.[0] ?? new Uint8Array(16).fill(1),
         clientDataJSON,
         authenticatorData,
         signature: p256.sign(digest, key, { prehash: false, format: 'der' }),
-        userHandle: undefined,
+        userHandle: authenticator.lastUserId,
         prf: options.prf && {
           first: prf(options.prf.first),
           ...(options.prf.second ? { second: prf(options.prf.second) } : {}),
