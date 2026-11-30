@@ -51,6 +51,25 @@ importers:
         specifier: 8.3.7
         version: 8.3.7(@types/node@22.20.1)(esbuild@0.28.2)
 
+  examples/passport-page:
+    dependencies:
+      '@midnight-ntwrk/mn-passport-contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@midnight-ntwrk/mn-passport-core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@midnight-ntwrk/mn-passport-owner':
+        specifier: workspace:*
+        version: link:../../packages/owner
+    devDependencies:
+      '@midnight-ntwrk/compact-runtime':
+        specifier: 0.21.0
+        version: 0.21.0
+      '@midnightntwrk/ledger-v9':
+        specifier: 1.0.2
+        version: 1.0.2
+
   packages/adapter-broadcast:
     dependencies:
       '@midnight-ntwrk/mn-passport-core':
