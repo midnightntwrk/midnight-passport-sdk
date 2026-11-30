@@ -5,11 +5,13 @@ export {
   AuthorityKey,
   AuthorityKeyMismatchError,
   createViewingKey,
+  DeviceKeyLostError,
   openViewingKey,
   prfInputs,
   PrfUnavailableError,
+  rewrapUnderPrf,
   takePrf,
 } from './account-keys.js';
-export type { PrfInputs, PrfResult, WrappedKey } from './account-keys.js';
+export type { BirthWraps, PrfInputs, PrfResult, WrapSource, WrappedKey } from './account-keys.js';
 export { TemporaryBootKey } from './boot-key.js';
 export type { BootApproval } from './boot-key.js';

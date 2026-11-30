@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
+import type { webcrypto } from 'node:crypto';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import {
   createSender,
   nodeRefusal,
   type Broadcast,
   type CallInputs,
+  type DeviceKeys,
   type Fees,
   type Indexer,
   type LocalStore,
@@ -48,6 +50,25 @@ export function memoryStore(entries = new Map<string, Uint8Array>()): LocalStore
     delete: async (key) => void entries.delete(key),
     keys: async () => [...entries.keys()],
     wipe: async () => entries.clear(),
+  };
+}
+
+/** Real non-extractable Web Crypto keys, kept in memory as IndexedDB would keep them. */
+export function memoryDeviceKeys(keys = new Map<string, webcrypto.CryptoKey>()): DeviceKeys & {
+  readonly keys: Map<string, webcrypto.CryptoKey>;
+} {
+  return {
+    keys,
+    async create(name) {
+      const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'encrypt',
+        'decrypt',
+      ]);
+      keys.set(name, key);
+      return key;
+    },
+    get: async (name) => keys.get(name),
+    delete: async (name) => void keys.delete(name),
   };
 }
 

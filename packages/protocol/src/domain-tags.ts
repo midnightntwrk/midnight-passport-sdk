@@ -10,6 +10,7 @@ const tags = {
   prfViewing: 'midnight:passport:prf:viewing:v1',
   authorityWrap: 'midnight:passport:authority:wrap:v1',
   viewingWrap: 'midnight:passport:viewing:wrap:v1',
+  temporaryWrap: 'midnight:passport:temporary:wrap:v1',
   inboxEntry: 'midnight:custody:inbox:v1',
 } as const;
 
