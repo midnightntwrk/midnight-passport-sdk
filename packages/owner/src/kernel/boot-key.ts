@@ -1,12 +1,17 @@
 import type { JubjubPoint } from '@midnight-ntwrk/compact-runtime';
 import {
+  be32,
+  type DeviceKey,
   grindJubjubChallenge,
   JUBJUB_ORDER,
   littleEndian,
   randomJubjubScalar,
 } from '@midnight-ntwrk/mn-passport-core';
+import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
 import type { SignedBootCircuits } from '../deploy/signed-boot.js';
+import { wrap, type WrappedKey } from './account-keys.js';
 import { randomBytes } from './web-crypto.js';
+import { zeroize } from './zeroize.js';
 
 type BootKeyCircuits = Pick<
   SignedBootCircuits,
@@ -52,6 +57,23 @@ export class TemporaryBootKey {
     );
     const sigS = (r + littleEndian(bytes) * this.#secret) % JUBJUB_ORDER;
     return { sigR, sigS, grindNonce };
+  }
+
+  /** The scalar under the device key, bound to `x ‖ y` of the public key. */
+  async wrap(device: DeviceKey): Promise<WrappedKey> {
+    if (this.#secret === undefined) throw new Error('The temporary boot key was disposed.');
+    const { x, y } = this.publicKey;
+    const secret = be32(this.#secret);
+    try {
+      return await wrap(
+        device,
+        DOMAIN_TAGS.temporaryWrap,
+        Uint8Array.of(...be32(x), ...be32(y)),
+        secret,
+      );
+    } finally {
+      zeroize(secret);
+    }
   }
 
   dispose(): void {

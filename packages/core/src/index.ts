@@ -21,6 +21,7 @@ export {
   type TranscriptRejectionCause,
 } from './send.js';
 export {
+  be32,
   deviceChallenge,
   envelopeDigest,
   grindJubjubChallenge,
