@@ -62,6 +62,10 @@ export interface AccountState {
   /** Keyed by the lowercase hex grant ID. */
   readonly grants: ReadonlyMap<string, AccGrant>;
   readonly grantGeneration: bigint;
+  /** 0 is the legacy activation, 1 the signed bootstrap. */
+  readonly bootstrapMode: 0 | 1;
+  /** 32 zero bytes in mode 0. */
+  readonly bootstrapNetwork: Uint8Array;
   readonly recovery: AccRecovery;
 }
 
@@ -133,6 +137,18 @@ function grantOf(value: unknown): AccGrant {
   });
 }
 
+function bootstrapOf(
+  mode: unknown,
+  network: unknown,
+): Pick<AccountState, 'bootstrapMode' | 'bootstrapNetwork'> {
+  const raw = bytes(network);
+  const value = int(mode);
+  return {
+    bootstrapMode: value === 0n ? 0 : value === 1n ? 1 : fail(),
+    bootstrapNetwork: raw.length === 32 ? raw : fail(),
+  };
+}
+
 function accountState(view: unknown): AccountState {
   const get = (name: string): unknown => field(view, name);
   // The contract keys the vector from 1 and stores 4 values, of which `recovery_phi_len` count.
@@ -146,6 +162,7 @@ function accountState(view: unknown): AccountState {
       new Map(pairs(get('grants')).map(([key, value]) => [id(key), grantOf(value)])),
     ),
     grantGeneration: int(get('grant_generation')),
+    ...bootstrapOf(get('bootstrap_mode'), get('bootstrap_network')),
     recovery: Object.freeze({
       publicKey: point(get('recovery_pk')),
       phi: Object.freeze(
