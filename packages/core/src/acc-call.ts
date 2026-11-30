@@ -32,6 +32,12 @@ export const NO_HELD_COIN: AccCallInput['witnesses'] = {
   },
 };
 
+/** `result` is the circuit's return value in the module's own shape. */
+export interface UnprovenAccCall {
+  readonly bytes: Uint8Array;
+  readonly result: unknown;
+}
+
 /**
  * No proof has happened. From `buildAccCall`, a signature in the call arguments already has, so
  * run `checkAccCircuits` before the prompt. `arm` is `undefined` when the build has no such circuit.
@@ -100,6 +106,11 @@ export async function checkAccCircuits(
  * before it loads midnight-js. A midnight-js failure is an `UpstreamError`.
  */
 export async function buildAccCall(input: AccCallInput): Promise<Uint8Array> {
+  return (await buildAccCallResult(input)).bytes;
+}
+
+/** As `buildAccCall`, and gives the circuit's return value too. */
+export async function buildAccCallResult(input: AccCallInput): Promise<UnprovenAccCall> {
   await checkAccCircuits(input.artifact, input.state.bytes, [input.circuit]);
   return Effect.runPromise(unprovenAccCall(input));
 }

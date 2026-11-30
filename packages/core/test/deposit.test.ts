@@ -102,6 +102,7 @@ test('a contract that is not an account is refused before any transaction', asyn
       ...input({ kind: 'shielded', color, value: 5n }, empty),
       ledger: () => ({
         enc_key: new Uint8Array(31),
+        auth_nonce: 0n,
         inbox_count: 0n,
         inbox: { member: () => false, lookup: () => new Uint8Array(192) },
       }),

@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import type { Contract } from '@midnight-ntwrk/compact-js';
 import type { VerifierKey } from '@midnight-ntwrk/midnight-js/types';
-import type { AccCallInput } from './acc-call.js';
+import type { AccCallInput, UnprovenAccCall } from './acc-call.js';
 import type { AbortSignalLike } from './seams/common.js';
 import { UpstreamError } from './upstream-error.js';
 
@@ -51,7 +51,9 @@ export const fromPromise = <A>(
 type Acc = Contract<undefined>;
 
 /** Builds the call from the given state only, with no check of the circuits. */
-export const unprovenAccCall = (input: AccCallInput): Effect.Effect<Uint8Array, UpstreamError> =>
+export const unprovenAccCall = (
+  input: AccCallInput,
+): Effect.Effect<UnprovenAccCall, UpstreamError> =>
   fromPromise(async () => {
     const [{ CompiledContract }, { createUnprovenCallTxFromInitialStates }, types] =
       await Promise.all([
@@ -102,5 +104,7 @@ export const unprovenAccCall = (input: AccCallInput): Effect.Effect<Uint8Array, 
       },
       input.encryptionPublicKey,
     );
-    return call.private.unprovenTx.serialize();
+    // The module's generated types own the shape, so it stays `unknown` here.
+    const result: unknown = call.private.result;
+    return { bytes: call.private.unprovenTx.serialize(), result };
   });
