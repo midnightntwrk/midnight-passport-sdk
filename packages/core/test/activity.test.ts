@@ -99,6 +99,23 @@ test('a birth and two deposits are three records, with both amounts', async () =
   assert.equal(page.next, undefined);
 });
 
+test('a signed-bootstrap birth folds into one record, and a late activation is an owner-key change', async () => {
+  const signed = [action('deploy'), action('call', 'activate_initial_passkey'), action('update')];
+  const page = await readActivity({
+    address,
+    indexer: indexerOf(signed),
+    store: createCoinStore(),
+  });
+  assert.deepEqual(summary(page), [['created', 'succeeded', undefined]]);
+  const late = [
+    action('deploy'),
+    action('call', 'deposit_unshielded', { unshieldedBalances: night(5n) }),
+    action('call', 'activate_initial_passkey'),
+  ];
+  const later = await readActivity({ address, indexer: indexerOf(late), store: createCoinStore() });
+  assert.equal(later.records[0]?.kind, 'owner-key');
+});
+
 const payments = (finished = true): PaymentsRead => ({
   pending: () =>
     Promise.resolve([

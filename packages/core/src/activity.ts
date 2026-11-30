@@ -96,7 +96,8 @@ export class AccountNotFoundError extends PassportError {
 const KINDS: readonly (readonly [string, ActivityKind])[] = [
   ['deposit_', 'deposit'],
   ['withdraw_', 'send'],
-  ['activate_initial_device_', 'owner-key'],
+  // Both bootstrap modes: `activate_initial_device_with_*` and `activate_initial_passkey`.
+  ['activate_initial_', 'owner-key'],
   ['add_device_', 'owner-key'],
   ['remove_device_', 'owner-key'],
   ['recover_finalise', 'owner-key'],
@@ -125,9 +126,9 @@ function hidden(action: ContractAction, older: ContractAction | undefined): bool
   const circuit = action.entryPoint ?? '';
   if (isAppend(action)) return true;
   if (older === undefined) return false;
-  if (circuit.startsWith('activate_initial_device_')) return older.kind === 'deploy';
+  if (circuit.startsWith('activate_initial_')) return older.kind === 'deploy';
   const birthLike =
-    older.kind !== 'call' || (older.entryPoint ?? '').startsWith('activate_initial_device_');
+    older.kind !== 'call' || (older.entryPoint ?? '').startsWith('activate_initial_');
   return action.kind === 'update' && birthLike;
 }
 
