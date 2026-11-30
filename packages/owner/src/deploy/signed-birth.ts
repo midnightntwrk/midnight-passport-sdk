@@ -1,4 +1,6 @@
 import {
+  checkP256Assertion,
+  p256SignatureFromDer,
   toHex,
   webauthnPolicy,
   type DeviceKeys,
@@ -159,7 +161,9 @@ export interface RegisterOptions {
 
 /**
  * Registers the passkey with the account address as `user.id`, and moves the three wraps under
- * its PRF. One prompt, or two where the create gives no PRF result.
+ * its PRF. Two prompts: the create, then one sign-in that reads the PRF. A passkey whose sign-in
+ * the contract would refuse rejects with `AssertionProfileError`, and nothing is saved, so the
+ * user can try another authenticator.
  */
 export async function registerPasskey(
   options: RegisterOptions,
@@ -174,13 +178,9 @@ export async function registerPasskey(
     throw new PasskeyError('origin');
   }
   const inputs = await prfInputs();
-  const created = await createPasskey({ ...site, userId: fromHex(record.address), prf: inputs });
-  const { passkey } = created;
-  let prf: PrfResult | undefined = created.prf;
-  if (prf?.second === undefined) {
-    prf?.first?.fill(0);
-    prf = await readPrf(site, passkey.credentialId, inputs);
-  }
+  const { passkey } = await createPasskey({ ...site, userId: fromHex(record.address) });
+  // Without this trial, a passkey outside the profile would leave the account dormant for good.
+  const prf = await trialPrf(site, passkey, inputs);
   const wraps: BirthWraps = await rewrapUnderPrf(device, prf, {
     authority: bytesOf(record.authority),
     viewing: bytesOf(record.viewing),
@@ -213,17 +213,38 @@ export async function dropStaleDeviceKey(
   return next;
 }
 
-async function readPrf(
+async function trialPrf(
   site: PasskeySite,
-  credentialId: Uint8Array,
+  passkey: Pick<Passkey, 'credentialId' | 'publicKey'>,
   inputs: PrfInputs,
 ): Promise<PrfResult> {
   if (!site.platform.webauthn) throw new PasskeyError('no-webauthn');
+  const challenge = site.platform.randomBytes(32);
   const asserted = await site.platform.webauthn.get({
     rpId: site.rpId,
-    challenge: site.platform.randomBytes(32),
-    allowCredentialIds: [credentialId],
+    challenge,
+    allowCredentialIds: [passkey.credentialId],
     prf: inputs,
   });
+  try {
+    checkP256Assertion(
+      {
+        scheme: 'p256',
+        signature: p256SignatureFromDer(asserted.signature),
+        authenticatorData: asserted.authenticatorData,
+        clientDataJSON: asserted.clientDataJSON,
+      },
+      {
+        challenge,
+        publicKey: passkey.publicKey,
+        policy: webauthnPolicy(site.rpId, site.origin),
+        originLength: site.originLength,
+      },
+    );
+  } catch (error) {
+    asserted.prf?.first.fill(0);
+    asserted.prf?.second?.fill(0);
+    throw error;
+  }
   return { ...asserted.prf, userVerified: asserted.userVerified };
 }
