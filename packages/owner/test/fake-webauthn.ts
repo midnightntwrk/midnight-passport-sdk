@@ -10,6 +10,7 @@ import {
   type WebAuthnGetOptions,
   type WebAuthnPrfValues,
 } from '@midnight-ntwrk/mn-passport-core';
+import type { PrfInputs, SessionPasskey } from '@midnight-ntwrk/mn-passport-owner';
 
 export const origin = 'https://passport.test';
 export const site = { rpId: 'passport.test', origin, originLength: origin.length };
@@ -105,6 +106,22 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
     },
   };
   return { authenticator, webauthn };
+}
+
+/** A session passkey with the PRF of the fake authenticator. It counts its reads. */
+export function prfPasskey(): { reads: number; readPrf: SessionPasskey['readPrf'] } {
+  const passkey = {
+    reads: 0,
+    readPrf: async (inputs: Partial<PrfInputs>) => {
+      passkey.reads++;
+      return {
+        ...(inputs.first && { first: prf(inputs.first) }),
+        ...(inputs.second && { second: prf(inputs.second) }),
+        userVerified: true,
+      };
+    },
+  };
+  return passkey;
 }
 
 let counter = 0;

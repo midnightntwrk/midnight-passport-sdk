@@ -10,7 +10,9 @@ import {
   discardPendingPasskey,
   Kernel,
   loadRecord,
+  openAuthority,
   openSignedBirth,
+  openViewing,
   prepareSignedBirth,
   registerPasskey,
   saveRecord,
@@ -18,7 +20,7 @@ import {
   type SignedBirthOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { memoryDeviceKeys, memoryStore, verifierKey } from './fake-chain.js';
-import { fakeAuthenticator, fakePlatform, prf, site } from './fake-webauthn.js';
+import { fakeAuthenticator, fakePlatform, prfPasskey, site } from './fake-webauthn.js';
 
 const fill = (byte: number): Uint8Array => new Uint8Array(32).fill(byte);
 const genesis = fill(9);
@@ -188,28 +190,35 @@ test('after a reload the birth keys open from the device key, then from one PRF 
   same(await openSignedBirth({ ledger, circuits, record, deviceKeys }), record);
 
   const { record: registered } = await run;
-  let reads = 0;
-  const passkey = {
-    readPrf: async (inputs: { first?: Uint8Array }) => {
-      reads++;
-      return { ...(inputs.first && { first: prf(inputs.first) }), userVerified: true };
-    },
-  };
+  const passkey = prfPasskey();
   same(
     await openSignedBirth({ ledger, circuits, record: registered, deviceKeys, passkey }),
     record,
   );
-  assert.equal(reads, 1);
+  assert.equal(passkey.reads, 1);
   const active = { ...registered, temporary: { ...registered.temporary, wrap: undefined } };
   await assert.rejects(
     openSignedBirth({ ledger, circuits, record: active, deviceKeys, passkey }),
     RangeError,
   );
-  assert.equal(reads, 1, 'an active account is refused before the prompt');
+  assert.equal(passkey.reads, 1, 'an active account is refused before the prompt');
   await assert.rejects(openSignedBirth({ ledger, circuits, record, deviceKeys }), {
     code: 'DEVICE_KEY_LOST',
   });
   assert.equal(deviceKeys.keys.has(name), false);
+});
+
+test('a registered mode 1 record opens its keys as a mode 0 one, and an unregistered one asks for no PRF', async () => {
+  const { record, run } = await register();
+  const passkey = prfPasskey();
+  await assert.rejects(openAuthority(ledger, passkey, record), RangeError);
+  await assert.rejects(openViewing(new Kernel(), passkey, record), RangeError);
+  assert.equal(passkey.reads, 0);
+  const { record: registered } = await run;
+  const authority = await openAuthority(ledger, passkey, registered);
+  assert.equal(authority.verifyingKey.value, registered.authority.publicKey);
+  await openViewing(new Kernel(), passkey, registered);
+  assert.equal(passkey.reads, 2);
 });
 
 /** A registration whose page closes after the create: the record with the passkey is never stored. */
