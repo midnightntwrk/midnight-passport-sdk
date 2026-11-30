@@ -15,7 +15,7 @@ import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 import { contractPoint, contractPolicy } from './deploy/birth.js';
 import { ACTIVATION_CIRCUIT } from './deploy/plan.js';
-import { loadRecord, writeRecord, type AnyBirthRecord } from './deploy/record.js';
+import { holdsBootSecret, loadRecord, writeRecord, type AnyBirthRecord } from './deploy/record.js';
 
 const POINTER = 'passport:account:v1';
 
@@ -144,7 +144,10 @@ export async function lookupWith(
   const other = ACTIVATION_CIRCUIT[record.version === 2 ? 0 : 1];
   const { missing } = binding;
   const lacking = [...missing.shared, ...missing.p256].filter((c) => c !== other);
-  if (lacking.length > 0) return { state: 'deploying', record, step: 'update' };
+  // A run drops the boot secret once the activation is final, so it is not done until then.
+  if (lacking.length > 0 || holdsBootSecret(record)) {
+    return { state: 'deploying', record, step: 'update' };
+  }
 
   const useCounter = liveUseCounter(
     options.module,
