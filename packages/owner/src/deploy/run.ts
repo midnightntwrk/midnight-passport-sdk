@@ -16,12 +16,18 @@ import { ACTIVATION_CIRCUIT } from './plan.js';
 import { dropStaleDeviceKey } from './signed-birth.js';
 import type { Ledger } from './price.js';
 import {
+  holdsBootSecret,
   loadRecord,
   writeRecord,
   type AnyBirthRecord,
   type BirthRecord,
   type SignedBirthRecord,
 } from './record.js';
+
+const withoutBootSecret = (record: AnyBirthRecord): AnyBirthRecord =>
+  record.version === 1
+    ? { ...record, salt: undefined }
+    : { ...record, temporary: { ...record.temporary, wrap: undefined } };
 
 export type DeployProgress =
   | { readonly kind: 'planned'; readonly waves: number }
@@ -191,10 +197,14 @@ export async function runBirth(
       'final',
     );
     // At `final`, the sender rejects a failed call with `CallFailedError`.
-    if (record.version === 1) await save({ ...record, salt: undefined });
+    await save(withoutBootSecret(record));
     options.onProgress?.({ kind: 'activated', status });
-  } else if (record.version === 1 && record.salt !== undefined) {
-    await save({ ...record, salt: undefined });
+  } else if (holdsBootSecret(record)) {
+    // A state from the node can show the activation before it is final. The indexer cannot.
+    const inputs = await indexer.callInputs(record.address);
+    if (inputs !== undefined && options.booted(inputs.state.bytes)) {
+      await save(withoutBootSecret(record));
+    }
   }
 
   const committee = ledger.ContractState.deserialize(state).maintenanceAuthority.committee;

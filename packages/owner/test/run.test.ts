@@ -281,6 +281,37 @@ test('a mode 1 birth registers the passkey on the deployed address, then activat
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
   assert.deepEqual(chain.proved, [['activate_initial_passkey']]);
   assert.equal(registered.count, 1);
+  const done = await loadRecord(opts.store, record.address);
+  assert.ok(done?.version === 2);
+  assert.deepEqual(
+    done.temporary,
+    { publicKey: stored.temporary.publicKey },
+    'a resume drops the wrap',
+  );
+});
+
+test('a resume keeps the temporary key while the indexer shows no final activation', async () => {
+  const { chain, record, opts } = await signedSetup();
+  chain.stopAfter = 'activation';
+  await assert.rejects(runBirth(record, opts));
+  chain.stopAfter = undefined;
+  chain.earlier = 'lands';
+  const stored = await loadRecord(opts.store, record.address);
+  assert.ok(stored?.version === 2);
+  // The node shows the activation. The final state of the indexer is from before it.
+  const before = Uint8Array.of(0);
+  const indexer = {
+    ...chain.indexer,
+    callInputs: async (address: string) => {
+      const inputs = await chain.indexer.callInputs(address);
+      return inputs && { ...inputs, state: { ...inputs.state, bytes: before } };
+    },
+  };
+  const booted = (bytes: Uint8Array) => chain.booted && bytes !== before;
+  await runBirth(stored, { ...opts, indexer, booted });
+  const kept = await loadRecord(opts.store, record.address);
+  assert.ok(kept?.version === 2);
+  assert.deepEqual(kept.temporary, stored.temporary);
 });
 
 test('a mode 1 run with no passkey and no register is refused before the deploy', async () => {
@@ -319,6 +350,11 @@ test('a retry with the record from before the registration keeps the stored pass
   assert.equal(registered.count, 1);
   const stored = await loadRecord(opts.store, record.address);
   assert.ok(stored?.version === 2 && stored.passkey, 'the PRF wraps stay stored');
+  assert.deepEqual(
+    stored.temporary,
+    { publicKey: record.temporary.publicKey },
+    'the wrap is dropped',
+  );
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });
 
