@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { CallFailedError, createSender } from '@midnight-ntwrk/mn-passport-core';
+import { CallFailedError, createSender, processLock } from '@midnight-ntwrk/mn-passport-core';
 import {
   loadRecord,
   runBirth,
@@ -119,7 +119,7 @@ test('a run stopped after wave 1 resumes without a second deploy', async () => {
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });
 
-function deployOf(record: BirthRecord): ledger.ContractDeploy {
+function deployOf(record: Pick<BirthRecord, 'deploy'>): ledger.ContractDeploy {
   const tx = ledger.Transaction.deserialize(
     'signature',
     'pre-proof',
@@ -386,6 +386,162 @@ test('a retry with the record from before the registration keeps the stored pass
     'the wrap is dropped',
   );
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
+});
+
+test('two runs on one record, as from two tabs, register one passkey and activate once', async () => {
+  const { chain, record: planned, registered, opts } = await signedSetup();
+  // The updates of two runs race on the counter, which a retry settles.
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  const lock = processLock();
+  await Promise.all([runBirth(record, { ...opts, lock }), runBirth(record, { ...opts, lock })]);
+  assert.equal(registered.count, 1);
+  assert.deepEqual(chain.sent, ['deploy', 'activation']);
+});
+
+test('two tabs do not pay for the same birth update twice', async () => {
+  const { chain, record: planned, options } = await setup();
+  const record = { ...planned, plan: { ...planned.plan, updates: [['new_circuit']] } };
+  const lock = processLock();
+  await Promise.allSettled([
+    runBirth(record, options({ lock })),
+    runBirth(record, options({ lock })),
+  ]);
+  const updates = chain.submits.filter((submit) => submit.kind.startsWith('update@'));
+  assert.equal(updates.length, 1);
+});
+
+test('a run that waits on the lock while another tab submits the activation and closes sends no second one', async () => {
+  const { chain, record: planned, options } = await setup();
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  const lock = processLock();
+  let atActivation = (): void => undefined;
+  const reached = new Promise<void>((resolve) => (atActivation = resolve));
+  let otherWaits = (): void => undefined;
+  const waiting = new Promise<void>((resolve) => (otherWaits = resolve));
+  const closing: RunOptions['sender'] = {
+    ...chain.sender,
+    send: async (build, sendOptions) => {
+      if (sendOptions.until === 'in-block') return chain.sender.send(build, sendOptions);
+      atActivation();
+      await waiting;
+      await sendOptions.onSubmitted?.('closed', undefined);
+      throw new Error('the page closed');
+    },
+  };
+  const first = runBirth(record, options({ lock, sender: closing }));
+  await reached;
+  chain.earlier = 'lands';
+  const sender: RunOptions['sender'] = {
+    ...chain.sender,
+    // The activation of the closed tab lands during this wait.
+    final: (id, finalOptions) => {
+      chain.landOutside(ACTIVATION);
+      return chain.sender.final(id, finalOptions);
+    },
+  };
+  const queued = <A>(name: string, fn: () => Promise<A>): Promise<A> => {
+    otherWaits();
+    return lock(name, fn);
+  };
+  const second = runBirth(record, options({ lock: queued, sender }));
+  await assert.rejects(first, /closed/);
+  await second;
+  assert.deepEqual(chain.sent, ['deploy']);
+});
+
+test('a run that loaded the record before another tab registered keeps that registration', async () => {
+  const { chain, record: planned, registered, opts } = await signedSetup();
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  const lock = processLock();
+  let loading = (): void => undefined;
+  const atLoad = new Promise<void>((resolve) => (loading = resolve));
+  let unblock = (): void => undefined;
+  const released = new Promise<void>((resolve) => (unblock = resolve));
+  let first = true;
+  const store: RunOptions['store'] = {
+    ...opts.store,
+    get: async (key) => {
+      const value = await opts.store.get(key);
+      if (first && key === `deploy:${record.address}`) {
+        first = false;
+        loading();
+        await released;
+      }
+      return value;
+    },
+  };
+  const waiting = runBirth(record, { ...opts, lock, store });
+  await atLoad;
+  const register = opts.register ?? assert.fail();
+  await assert.rejects(
+    runBirth(record, {
+      ...opts,
+      lock,
+      register: async (r) => {
+        await register(r);
+        throw new Error('closed after registration');
+      },
+    }),
+    /closed after registration/,
+  );
+  unblock();
+  await waiting;
+  assert.equal(registered.count, 1);
+  assert.deepEqual(chain.sent, ['deploy', 'activation']);
+});
+
+test('a run that waits on an old payment before the lock keeps the registration of another tab', async () => {
+  const { chain, record: planned, registered, opts } = await signedSetup();
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  await saveRecord(opts.store, {
+    ...record,
+    inFlight: { id: 'old', notAfter: Date.now() + 60_000 },
+  });
+  chain.earlier = 'lands';
+  chain.pendingDeploy = deployOf(record);
+  const lock = processLock();
+  let waiting = (): void => undefined;
+  const atFinal = new Promise<void>((resolve) => (waiting = resolve));
+  let unblock = (): void => undefined;
+  const released = new Promise<void>((resolve) => (unblock = resolve));
+  const sender: RunOptions['sender'] = {
+    ...chain.sender,
+    final: async (id, finalOptions) => {
+      waiting();
+      await released;
+      return chain.sender.final(id, finalOptions);
+    },
+  };
+  // When the other tab must wait on this run's lock, it lets the old payment finish.
+  let lateHolds = false;
+  const lateLock = <A>(name: string, fn: () => Promise<A>): Promise<A> =>
+    lock(name, async () => {
+      lateHolds = true;
+      try {
+        return await fn();
+      } finally {
+        lateHolds = false;
+      }
+    });
+  const otherLock = <A>(name: string, fn: () => Promise<A>): Promise<A> => {
+    if (lateHolds) unblock();
+    return lock(name, fn);
+  };
+  const late = runBirth(record, { ...opts, lock: lateLock, sender });
+  await atFinal;
+  const register = opts.register ?? assert.fail();
+  const other = runBirth(record, {
+    ...opts,
+    lock: otherLock,
+    register: async (r) => {
+      await register(r);
+      unblock();
+      throw new Error('closed after registration');
+    },
+  });
+  await late;
+  await other.catch(() => undefined);
+  assert.equal(registered.count, 1);
 });
 
 test('a run deletes the device key that a stopped registration left, then clears its name', async () => {

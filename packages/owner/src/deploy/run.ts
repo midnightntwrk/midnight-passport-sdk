@@ -5,6 +5,7 @@ import {
   type DeviceKeys,
   type Indexer,
   type LocalStore,
+  type PlatformLock,
   type Prover,
   type Sender,
   type TransactionStatus,
@@ -63,6 +64,11 @@ export interface RunOptions {
    * `registerPasskey` does. It prompts, so the app can wait for a tap before it starts.
    */
   readonly register?: (record: SignedBirthRecord) => Promise<SignedBirthRecord>;
+  /**
+   * `Platform.lock`. Without it, two tabs on one record can each register a passkey, and only
+   * one of them can activate.
+   */
+  readonly lock?: PlatformLock;
   /** Mode 1: deletes a device key that a stop after the registration left. */
   readonly deviceKeys?: DeviceKeys;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
@@ -98,18 +104,14 @@ export async function runBirth(
   // A retry can pass an older copy. The stored record holds the payment in flight, the mark, and
   // the PRF wraps of the run that stopped.
   let record: AnyBirthRecord = (await loadRecord(options.store, start.address)) ?? start;
-  // A second birth on this device stops here, before anything is paid.
-  await saveRecord(options.store, record);
-  if (record.version === 2 && options.deviceKeys !== undefined) {
-    record = await dropStaleDeviceKey(options.store, options.deviceKeys, record);
-  }
   const save = async (next: AnyBirthRecord): Promise<void> => {
     record = next;
     await writeRecord(options.store, next);
   };
   options.onProgress?.({ kind: 'planned', waves: of });
 
-  if (record.inFlight !== undefined) {
+  const settle = async (): Promise<void> => {
+    if (record.inFlight === undefined) return;
     const left = record.inFlight.notAfter - now();
     if (left > 0) {
       await sender.final(record.inFlight.id, { timeoutMs: left }).catch((e: unknown) => {
@@ -118,7 +120,7 @@ export async function runBirth(
       });
     }
     await save({ ...record, inFlight: undefined });
-  }
+  };
 
   const send = async (
     build: () => Promise<Uint8Array>,
@@ -165,52 +167,64 @@ export async function runBirth(
   if (record.version === 2 && record.passkey === undefined && register === undefined) {
     throw needsRegister();
   }
-  if (state === undefined) {
-    const status = await send(
-      () => Promise.resolve(deployTransaction(ledger, record, ttlMs)),
-      [],
-      'in-block',
-    );
-    options.onProgress?.({ kind: 'wave', n: 1, of, status });
-    state = await waitFor(readState);
-  } else {
-    options.onProgress?.({ kind: 'skipped', n: 1, of });
-  }
-
-  if (record.version === 2 && record.passkey === undefined) {
-    if (register === undefined) throw needsRegister();
-    // It saved the PRF wraps and dropped the device key, so every later save starts from it.
-    const registered = await register(record);
-    if (registered.address !== record.address || registered.passkey === undefined) {
-      throw new RangeError('The registration gave another record.');
+  const lock = options.lock ?? (<A>(_name: string, fn: () => Promise<A>): Promise<A> => fn());
+  state = await lock(`mn-passport:birth:${record.address}`, async () => {
+    // Another tab can deploy, register, or activate this account while this run waits.
+    record = (await loadRecord(options.store, record.address)) ?? record;
+    // A second birth on this device stops here, before anything is paid.
+    await saveRecord(options.store, record);
+    if (record.version === 2 && options.deviceKeys !== undefined) {
+      record = await dropStaleDeviceKey(options.store, options.deviceKeys, record);
     }
-    record = registered;
-    options.onProgress?.({ kind: 'registered' });
-  }
+    await settle();
+    let current = await readState();
+    if (current === undefined) {
+      const status = await send(
+        () => Promise.resolve(deployTransaction(ledger, record, ttlMs)),
+        [],
+        'in-block',
+      );
+      options.onProgress?.({ kind: 'wave', n: 1, of, status });
+      current = await waitFor(readState);
+    } else {
+      options.onProgress?.({ kind: 'skipped', n: 1, of });
+    }
+    if (record.version === 2 && record.passkey === undefined) {
+      if (register === undefined) throw needsRegister();
+      // It saved the PRF wraps and dropped the device key, so every later save starts from it.
+      const registered = await register(record);
+      if (registered.address !== record.address || registered.passkey === undefined) {
+        throw new RangeError('The registration gave another record.');
+      }
+      record = registered;
+      options.onProgress?.({ kind: 'registered' });
+    }
 
-  if (!options.booted(state)) {
-    if (activate === undefined) throw needsActivate();
-    // A call is built from the indexer's inputs, which see a new contract only at finality.
-    const status = await send(
-      async () =>
-        activate(
-          record,
-          await waitFor(() => indexer.callInputs(record.address)),
-          Math.floor(ttlMs / 1000),
-        ),
-      [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
-      'final',
-    );
-    // At `final`, the sender rejects a failed call with `CallFailedError`.
-    await save(withoutBootSecret(record));
-    options.onProgress?.({ kind: 'activated', status });
-  } else if (holdsBootSecret(record)) {
-    // A state from the node can show the activation before it is final. The indexer cannot.
-    const inputs = await indexer.callInputs(record.address);
-    if (inputs !== undefined && options.booted(inputs.state.bytes)) {
+    if (!options.booted(current)) {
+      if (activate === undefined) throw needsActivate();
+      // A call is built from the indexer's inputs, which see a new contract only at finality.
+      const status = await send(
+        async () =>
+          activate(
+            record,
+            await waitFor(() => indexer.callInputs(record.address)),
+            Math.floor(ttlMs / 1000),
+          ),
+        [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
+        'final',
+      );
+      // At `final`, the sender rejects a failed call with `CallFailedError`.
       await save(withoutBootSecret(record));
+      options.onProgress?.({ kind: 'activated', status });
+    } else if (holdsBootSecret(record)) {
+      // A state from the node can show the activation before it is final. The indexer cannot.
+      const inputs = await indexer.callInputs(record.address);
+      if (inputs !== undefined && options.booted(inputs.state.bytes)) {
+        await save(withoutBootSecret(record));
+      }
     }
-  }
+    return current;
+  });
 
   const committee = ledger.ContractState.deserialize(state).maintenanceAuthority.committee;
   options.authority.requireCommittee(committee);
@@ -219,23 +233,29 @@ export async function runBirth(
     const onChain = new Set(ledger.ContractState.deserialize(bytes).operations().map(String));
     return circuits.every((c) => onChain.has(c));
   };
-  for (const [i, circuits] of record.plan.updates.entries()) {
-    if (holds(state, circuits)) {
-      options.onProgress?.({ kind: 'skipped', n: i + 2, of });
-      continue;
+  await lock(`mn-passport:birth:${record.address}`, async () => {
+    record = (await loadRecord(options.store, record.address)) ?? record;
+    await settle();
+    let latest = (await readState()) ?? state;
+    for (const [i, circuits] of record.plan.updates.entries()) {
+      if (holds(latest, circuits)) {
+        options.onProgress?.({ kind: 'skipped', n: i + 2, of });
+        continue;
+      }
+      const at = counterOf(latest);
+      const status = await send(
+        () =>
+          updateTransaction(ledger, record, options.authority, i, at, options.verifierKey, ttlMs),
+        [],
+        'in-block',
+      );
+      options.onProgress?.({ kind: 'wave', n: i + 2, of, status });
+      latest = await waitFor(async () => {
+        const bytes = await readState();
+        return bytes !== undefined && holds(bytes, circuits) ? bytes : undefined;
+      });
     }
-    const at = counterOf(state);
-    const status = await send(
-      () => updateTransaction(ledger, record, options.authority, i, at, options.verifierKey, ttlMs),
-      [],
-      'in-block',
-    );
-    options.onProgress?.({ kind: 'wave', n: i + 2, of, status });
-    state = await waitFor(async () => {
-      const bytes = await readState();
-      return bytes !== undefined && holds(bytes, circuits) ? bytes : undefined;
-    });
-  }
+  });
   // Owner calls build from `callInputs`, which can be behind the state that `readState` gives.
   const deployed = record.plan.updates.flat();
   await waitFor(async () => {

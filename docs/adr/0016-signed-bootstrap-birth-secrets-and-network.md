@@ -68,6 +68,13 @@ The MIP-0013 amendment §5 (passport 110cdc9) sets rules for the client. On
   dismissal from a missing passkey. The SDK exports
   `discardPendingPasskey` for a "start again" action. The app calls it only
   after the user confirms.
+- **One registration across tabs.** The platform seam has an optional
+  `lock(name, fn)`. The browser adapter uses Web Locks, and the Node.js
+  adapter locks inside the process. `runBirth` holds the lock of the
+  account from the deploy through the activation submit. Inside the lock it
+  reads the record again, waits for a payment in flight, and then reads the
+  chain. A platform with no lock,
+  such as an insecure context, runs as before.
 
 ## How this refines ADR 0014 and ADR 0015
 
