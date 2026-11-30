@@ -1,4 +1,10 @@
-import { fetchHttp, loadOnce, randomBytes, type Platform } from '@midnight-ntwrk/mn-passport-core';
+import {
+  fetchHttp,
+  loadOnce,
+  processLock,
+  randomBytes,
+  type Platform,
+} from '@midnight-ntwrk/mn-passport-core';
 import { fileStore } from './store.js';
 
 export interface NodePlatformOptions {
@@ -21,5 +27,6 @@ export function nodePlatform(options: NodePlatformOptions): Platform {
     loadRuntimes: loadOnce(load),
     store: fileStore(options.storeDir),
     webauthn: undefined,
+    lock: processLock(),
   };
 }

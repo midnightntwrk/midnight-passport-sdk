@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { CallFailedError } from '@midnight-ntwrk/mn-passport-core';
+import { CallFailedError, processLock } from '@midnight-ntwrk/mn-passport-core';
 import {
   loadRecord,
   runBirth,
@@ -333,6 +333,20 @@ test('a retry with the record from before the registration keeps the stored pass
     'the wrap is dropped',
   );
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
+});
+
+test('two runs on one record, as from two tabs, register one passkey and activate once', async () => {
+  const { chain, record: planned, registered, opts } = await signedSetup();
+  // The updates of two runs race on the counter, which a retry settles.
+  const record = { ...planned, plan: { ...planned.plan, updates: [] } };
+  chain.stopAfter = 'deploy';
+  await assert.rejects(runBirth(record, opts));
+  chain.stopAfter = undefined;
+  chain.earlier = 'lands';
+  const lock = processLock();
+  await Promise.all([runBirth(record, { ...opts, lock }), runBirth(record, { ...opts, lock })]);
+  assert.equal(registered.count, 1);
+  assert.equal(chain.sent.filter((sent) => sent === 'activation').length, 1);
 });
 
 test('a run deletes the device key that a stopped registration left, then clears its name', async () => {

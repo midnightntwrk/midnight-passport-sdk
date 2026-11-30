@@ -1,5 +1,5 @@
 import { CancelledError, NetworkError } from './seams/errors.js';
-import type { HttpRequest, HttpResponse } from './seams/platform.js';
+import type { HttpRequest, HttpResponse, PlatformLock } from './seams/platform.js';
 
 interface FetchResponse {
   readonly status: number;
@@ -111,5 +111,23 @@ export function loadOnce(load: () => Promise<void>): () => Promise<void> {
       });
     }
     return loading;
+  };
+}
+
+/** A `Platform.lock` for the callers of one process. */
+export function processLock(): PlatformLock {
+  const tails = new Map<string, Promise<void>>();
+  return <A>(name: string, fn: () => Promise<A>): Promise<A> => {
+    const run = (tails.get(name) ?? Promise.resolve()).then(fn);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    tails.set(name, tail);
+    // The caller gets `run`. This only stops the map from growing with each name.
+    void tail.then(() => {
+      if (tails.get(name) === tail) tails.delete(name);
+    });
+    return run;
   };
 }

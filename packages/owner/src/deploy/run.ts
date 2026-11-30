@@ -5,6 +5,7 @@ import {
   type DeviceKeys,
   type Indexer,
   type LocalStore,
+  type PlatformLock,
   type Prover,
   type Sender,
   type TransactionStatus,
@@ -63,6 +64,11 @@ export interface RunOptions {
    * `registerPasskey` does. It prompts, so the app can wait for a tap before it starts.
    */
   readonly register?: (record: SignedBirthRecord) => Promise<SignedBirthRecord>;
+  /**
+   * `Platform.lock`. Without it, two tabs on one record can each register a passkey, and only
+   * one of them can activate.
+   */
+  readonly lock?: PlatformLock;
   /** Mode 1: deletes a device key that a stop after the registration left. */
   readonly deviceKeys?: DeviceKeys;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
@@ -190,40 +196,48 @@ export async function runBirth(
     options.onProgress?.({ kind: 'skipped', n: 1, of });
   }
 
-  if (record.version === 2 && record.passkey === undefined) {
-    if (register === undefined) throw needsRegister();
-    // It saved the PRF wraps and dropped the device key, so every later save starts from it.
-    const registered = await register(record);
-    if (registered.address !== record.address || registered.passkey === undefined) {
-      throw new RangeError('The registration gave another record.');
+  const deployed = state;
+  const lock = options.lock ?? (<A>(_name: string, fn: () => Promise<A>): Promise<A> => fn());
+  state = await lock(`mn-passport:birth:${record.address}`, async () => {
+    // Another tab can register or activate this account while this run waits.
+    record = (await loadRecord(options.store, record.address)) ?? record;
+    const current = (await readState()) ?? deployed;
+    if (record.version === 2 && record.passkey === undefined) {
+      if (register === undefined) throw needsRegister();
+      // It saved the PRF wraps and dropped the device key, so every later save starts from it.
+      const registered = await register(record);
+      if (registered.address !== record.address || registered.passkey === undefined) {
+        throw new RangeError('The registration gave another record.');
+      }
+      record = registered;
+      options.onProgress?.({ kind: 'registered' });
     }
-    record = registered;
-    options.onProgress?.({ kind: 'registered' });
-  }
 
-  if (!options.booted(state)) {
-    if (activate === undefined) throw needsActivate();
-    // A call is built from the indexer's inputs, which see a new contract only at finality.
-    const status = await send(
-      async () =>
-        activate(
-          record,
-          await waitFor(() => indexer.callInputs(record.address)),
-          Math.floor(ttlMs / 1000),
-        ),
-      [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
-      'final',
-    );
-    // At `final`, the sender rejects a failed call with `CallFailedError`.
-    await save(withoutBootSecret(record));
-    options.onProgress?.({ kind: 'activated', status });
-  } else if (holdsBootSecret(record)) {
-    // A state from the node can show the activation before it is final. The indexer cannot.
-    const inputs = await indexer.callInputs(record.address);
-    if (inputs !== undefined && options.booted(inputs.state.bytes)) {
+    if (!options.booted(current)) {
+      if (activate === undefined) throw needsActivate();
+      // A call is built from the indexer's inputs, which see a new contract only at finality.
+      const status = await send(
+        async () =>
+          activate(
+            record,
+            await waitFor(() => indexer.callInputs(record.address)),
+            Math.floor(ttlMs / 1000),
+          ),
+        [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
+        'final',
+      );
+      // At `final`, the sender rejects a failed call with `CallFailedError`.
       await save(withoutBootSecret(record));
+      options.onProgress?.({ kind: 'activated', status });
+    } else if (holdsBootSecret(record)) {
+      // A state from the node can show the activation before it is final. The indexer cannot.
+      const inputs = await indexer.callInputs(record.address);
+      if (inputs !== undefined && options.booted(inputs.state.bytes)) {
+        await save(withoutBootSecret(record));
+      }
     }
-  }
+    return current;
+  });
 
   const committee = ledger.ContractState.deserialize(state).maintenanceAuthority.committee;
   options.authority.requireCommittee(committee);

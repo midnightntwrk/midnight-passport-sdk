@@ -99,6 +99,9 @@ export interface DeviceKeys {
   delete(name: string): Promise<void>;
 }
 
+/** Gives the result of `fn`. A throw from `fn` releases the name. */
+export type PlatformLock = <A>(name: string, fn: () => Promise<A>) => Promise<A>;
+
 export interface Platform {
   /**
    * Does not follow a redirect. A redirect or a network failure rejects with
@@ -114,4 +117,9 @@ export interface Platform {
   readonly webauthn: WebAuthn | undefined;
   /** Absent where the platform cannot keep a key out of reach of the app. */
   readonly deviceKeys?: DeviceKeys;
+  /**
+   * Runs one holder of a name at a time, in every tab of the origin or every caller of the
+   * process. Absent where the platform cannot lock.
+   */
+  readonly lock?: PlatformLock;
 }
