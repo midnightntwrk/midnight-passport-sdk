@@ -24,7 +24,13 @@ export {
   type PasskeySite,
 } from './passkey.js';
 export { packWaves, planBirth, WaveTooLargeError } from './deploy/plan.js';
-export type { BirthPlan, BirthPlanOptions, WaveKind, WavePrice } from './deploy/plan.js';
+export type {
+  BirthPlan,
+  BirthPlanOptions,
+  BootstrapMode,
+  WaveKind,
+  WavePrice,
+} from './deploy/plan.js';
 export { createWavePrice } from './deploy/price.js';
 export type { Ledger, WavePriceOptions } from './deploy/price.js';
 export {
@@ -61,8 +67,8 @@ export type {
   SignedBirthOptions,
 } from './deploy/signed-birth.js';
 export type { BootstrapNetwork } from './deploy/signed-boot.js';
-export { activationCall } from './deploy/activate.js';
-export type { ActivationOptions } from './deploy/activate.js';
+export { activationCall, signedActivationCall } from './deploy/activate.js';
+export type { ActivationOptions, SignedActivationOptions } from './deploy/activate.js';
 export { runBirth } from './deploy/run.js';
 export type { DeployProgress, RunOptions } from './deploy/run.js';
 export {
