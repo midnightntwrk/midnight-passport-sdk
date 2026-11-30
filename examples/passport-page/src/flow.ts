@@ -15,6 +15,7 @@ import {
   accountConsentRecord,
   assertNoAccount,
   AccountExistsError,
+  discardPendingPasskey,
   Kernel,
   loadRecord,
   lookupAccount,
@@ -96,6 +97,11 @@ export interface Flow {
    * `RangeError` while a run is open.
    */
   wipe(): Promise<void>;
+  /**
+   * After a resume could not find the pending passkey, lets the next resume create a new one. Ask
+   * the person first: the passkey of the stopped run stays unusable. Rejects while a run is open.
+   */
+  discard(found: AccountLookup & { readonly state: 'deploying' }): Promise<void>;
   /** Each WebAuthn create and get, from the page load. */
   prompts(): number;
 }
@@ -311,6 +317,12 @@ export function createFlow(options: FlowOptions): Flow {
       } finally {
         runs--;
       }
+    },
+
+    async discard(found) {
+      // The open run holds the record, and would write the mark again.
+      if (runs > 0) throw new RangeError('A birth run is open. Discard after it ends.');
+      await discardPendingPasskey(store, found.record);
     },
 
     async wipe() {
