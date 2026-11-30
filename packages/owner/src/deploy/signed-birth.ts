@@ -1,11 +1,14 @@
 import {
   checkP256Assertion,
   p256SignatureFromDer,
+  recoverP256Key,
   toHex,
   webauthnPolicy,
   type DeviceKey,
   type DeviceKeys,
   type LocalStore,
+  type P256Assertion,
+  type WebAuthnAssertion,
 } from '@midnight-ntwrk/mn-passport-core';
 import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
 import { saveRecord } from '../account.js';
@@ -42,7 +45,7 @@ import {
   type SessionPasskey,
 } from './birth.js';
 import { requireActivation } from './plan.js';
-import type { SignedBirthRecord } from './record.js';
+import { loadRecord, type SignedBirthRecord } from './record.js';
 import {
   bootstrapNetwork,
   signedBootCommitment,
@@ -150,6 +153,7 @@ export async function prepareSignedBirth(options: SignedBirthOptions): Promise<S
       viewing: hexOf(viewing),
       temporary: hexOf(await temporary.wrap(device)),
       passkey: undefined,
+      registering: undefined,
       inFlight: undefined,
     },
   };
@@ -167,9 +171,10 @@ export interface RegisterOptions {
 
 /**
  * Registers the passkey with the account address as `user.id`, and moves the three wraps under
- * its PRF. Two prompts: the create, then one sign-in that reads the PRF. A passkey whose sign-in
- * the contract would refuse rejects with `AssertionProfileError`, and nothing is saved, so the
- * user can try another authenticator.
+ * its PRF. Two prompts: the create, then one sign-in that reads the PRF. After a stop between the
+ * create and the save, it finds that passkey instead, also with two prompts. A passkey whose
+ * sign-in the contract would refuse rejects with `AssertionProfileError`, and its mark is cleared,
+ * so the user can try another authenticator.
  */
 export async function registerPasskey(
   options: RegisterOptions,
@@ -184,9 +189,28 @@ export async function registerPasskey(
     throw new PasskeyError('origin');
   }
   const inputs = await prfInputs();
-  const { passkey } = await createPasskey({ ...site, userId: fromHex(record.address) });
-  // Without this trial, a passkey outside the profile would leave the account dormant for good.
-  const prf = await trialPrf(site, passkey, inputs);
+  const stored = await loadRecord(options.store, record.address);
+  const unmark = async (error: unknown): Promise<never> => {
+    await saveRecord(options.store, { ...record, registering: undefined });
+    throw error;
+  };
+  let passkey: Passkey;
+  let trial: SignIn;
+  if (stored?.version === 2 && stored.registering === true) {
+    ({ passkey, trial } = await findPasskey(site, record.address, inputs));
+  } else {
+    // A stop after the create and before the save would leave a passkey that no record names.
+    await saveRecord(options.store, { ...record, registering: true });
+    ({ passkey } = await createPasskey({ ...site, userId: fromHex(record.address) }).catch(unmark));
+    trial = await signIn(site, passkey.credentialId, inputs);
+  }
+  let prf: PrfResult;
+  try {
+    // Without this check, a passkey outside the profile would leave the account dormant for good.
+    prf = checkSignIn(site, passkey.publicKey, trial);
+  } catch (error) {
+    return unmark(error);
+  }
   const wraps: BirthWraps = await rewrapUnderPrf(device, prf, {
     authority: bytesOf(record.authority),
     viewing: bytesOf(record.viewing),
@@ -200,10 +224,29 @@ export async function registerPasskey(
     viewing: hexOf(wraps.viewing),
     temporary: hexOf(wraps.temporary),
     passkey: { credentialId: toHex(passkey.credentialId), publicKey: toHex(passkey.publicKey) },
+    registering: undefined,
   };
   // Only a stored PRF wrap makes the device wrap safe to lose.
   await saveRecord(options.store, next);
   return { record: await dropStaleDeviceKey(options.store, options.deviceKeys, next), passkey };
+}
+
+/**
+ * Lets the next registration create a new passkey, after a sign-in could not find the pending one.
+ * Call it only after the user confirms: a passkey that the create made stays unusable.
+ */
+export async function discardPendingPasskey(
+  store: LocalStore,
+  record: SignedBirthRecord,
+): Promise<SignedBirthRecord> {
+  // A stale copy must not replace a record that holds the PRF wraps of a saved passkey.
+  const stored = (await loadRecord(store, record.address)) ?? record;
+  if (stored.version !== 2 || stored.passkey !== undefined) {
+    throw new RangeError('The record has its passkey already.');
+  }
+  const next = { ...stored, registering: undefined };
+  await saveRecord(store, next);
+  return next;
 }
 
 /** Deletes the device key that the PRF wraps replaced, then clears its name. */
@@ -219,40 +262,81 @@ export async function dropStaleDeviceKey(
   return next;
 }
 
-async function trialPrf(
+interface SignIn {
+  readonly challenge: Uint8Array;
+  readonly asserted: WebAuthnAssertion;
+}
+
+async function signIn(
   site: PasskeySite,
-  passkey: Pick<Passkey, 'credentialId' | 'publicKey'>,
+  credentialId: Uint8Array,
   inputs: PrfInputs,
-): Promise<PrfResult> {
+): Promise<SignIn> {
   if (!site.platform.webauthn) throw new PasskeyError('no-webauthn');
   const challenge = site.platform.randomBytes(32);
   const asserted = await site.platform.webauthn.get({
     rpId: site.rpId,
     challenge,
-    allowCredentialIds: [passkey.credentialId],
+    allowCredentialIds: [credentialId],
     prf: inputs,
   });
+  return { challenge, asserted };
+}
+
+const p256Of = (asserted: WebAuthnAssertion): P256Assertion => ({
+  scheme: 'p256',
+  signature: p256SignatureFromDer(asserted.signature),
+  authenticatorData: asserted.authenticatorData,
+  clientDataJSON: asserted.clientDataJSON,
+});
+
+const zeroPrf = (asserted: WebAuthnAssertion): void => {
+  asserted.prf?.first.fill(0);
+  asserted.prf?.second?.fill(0);
+};
+
+/** The PRF of a sign-in that the contract profile accepts. Zeros the PRF on a refusal. */
+function checkSignIn(site: PasskeySite, publicKey: Uint8Array, trial: SignIn): PrfResult {
+  const { challenge, asserted } = trial;
   try {
-    checkP256Assertion(
-      {
-        scheme: 'p256',
-        signature: p256SignatureFromDer(asserted.signature),
-        authenticatorData: asserted.authenticatorData,
-        clientDataJSON: asserted.clientDataJSON,
-      },
-      {
-        challenge,
-        publicKey: passkey.publicKey,
-        policy: webauthnPolicy(site.rpId, site.origin),
-        originLength: site.originLength,
-      },
-    );
+    checkP256Assertion(p256Of(asserted), {
+      challenge,
+      publicKey,
+      policy: webauthnPolicy(site.rpId, site.origin),
+      originLength: site.originLength,
+    });
   } catch (error) {
-    asserted.prf?.first.fill(0);
-    asserted.prf?.second?.fill(0);
+    zeroPrf(asserted);
     throw error;
   }
   return { ...asserted.prf, userVerified: asserted.userVerified };
+}
+
+/** Two prompts: a sign-in with no credential ID, then the sign-in that recovers the key. */
+async function findPasskey(
+  site: PasskeySite,
+  address: string,
+  inputs: PrfInputs,
+): Promise<{ readonly passkey: Passkey; readonly trial: SignIn }> {
+  if (!site.platform.webauthn) throw new PasskeyError('no-webauthn');
+  // WebAuthn tells no dismissal from no passkey. Only `discardPendingPasskey` allows a new create.
+  const found = await site.platform.webauthn.get({
+    rpId: site.rpId,
+    challenge: site.platform.randomBytes(32),
+  });
+  if (found.userHandle === undefined || toHex(found.userHandle) !== address) {
+    throw new PasskeyError('user-handle');
+  }
+  const trial = await signIn(site, found.credentialId, inputs);
+  const publicKey = recoverP256Key([found, trial.asserted].map(p256Of));
+  if (publicKey === undefined) {
+    zeroPrf(trial.asserted);
+    throw new PasskeyError('public-key');
+  }
+  return {
+    passkey: { credentialId: found.credentialId, publicKey, userId: found.userHandle },
+    trial,
+  };
 }
 
 export interface OpenSignedBirthOptions {
