@@ -8,7 +8,6 @@ import {
   saveRecord,
   updateTransaction,
   type ActivationApproval,
-  type BirthRecord,
   type DeployProgress,
   type RunOptions,
   type SignedBirthRecord,
@@ -20,7 +19,7 @@ import {
   memoryDeviceKeys,
   memoryStore,
   testRecord,
-  testSignedRecord,
+  testUnregisteredRecord,
   verifierKey,
 } from './fake-chain.js';
 
@@ -28,7 +27,7 @@ const prf = (): Uint8Array => Uint8Array.from({ length: 32 }, (_, i) => i);
 
 async function setup(otherSigner = false): Promise<{
   chain: FakeChain;
-  record: BirthRecord;
+  record: SignedBirthRecord;
   authority: AuthorityKey;
   options: (over?: Partial<RunOptions>) => RunOptions;
   progress: DeployProgress[];
@@ -67,13 +66,13 @@ test('a birth sends wave 1, the activation, and each update once, in counter ord
   const done = await runBirth(record, options());
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
   assert.equal(chain.state?.maintenanceAuthority.counter, 2n);
-  assert.equal(done.salt, undefined);
+  assert.equal(done.temporary.wrap, undefined);
   assert.equal(done.inFlight, undefined);
   assert.deepEqual(
     progress.map((p) => p.kind),
     ['planned', 'wave', 'proving', 'proved', 'submitted', 'activated', 'wave', 'wave', 'done'],
   );
-  assert.deepEqual(progress[2], { kind: 'proving', circuit: 'activate_initial_device_with_p256' });
+  assert.deepEqual(progress[2], { kind: 'proving', circuit: 'activate_initial_passkey' });
 });
 
 test('a run with no activation builder pays for nothing on an account that is not active', async () => {
@@ -91,16 +90,13 @@ test('a run stopped after wave 1 resumes without a second deploy', async () => {
   await assert.rejects(runBirth(record, opts));
   chain.stopAfter = undefined;
   const stored = await loadRecord(opts.store, record.address);
-  assert.ok(
-    stored?.version === 1 && stored.inFlight,
-    'the paid deploy is in the record before the stop',
-  );
+  assert.ok(stored?.inFlight, 'the paid deploy is in the record before the stop');
   chain.earlier = 'lands';
   await runBirth(stored, opts);
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });
 
-function deployOf(record: BirthRecord): ledger.ContractDeploy {
+function deployOf(record: SignedBirthRecord): ledger.ContractDeploy {
   const tx = ledger.Transaction.deserialize(
     'signature',
     'pre-proof',
@@ -199,7 +195,7 @@ test('a resumed run skips the updates that the chain already has', async () => {
   chain.stopAfter = undefined;
   chain.earlier = 'lands';
   const stored = await loadRecord(opts.store, record.address);
-  assert.ok(stored?.version === 1);
+  assert.ok(stored);
   await runBirth(stored, opts);
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });
@@ -243,7 +239,7 @@ test('an update outside the plan does not make the run skip a planned update', a
     await updateTransaction(ledger, outside, authority, 0, 0n, verifierKey, 60_000),
   );
   const stored = await loadRecord(opts.store, record.address);
-  assert.ok(stored?.version === 1);
+  assert.ok(stored);
   await runBirth(stored, opts);
   const ops = chain.state?.operations().map(String) ?? [];
   for (const circuit of record.plan.updates.flat()) assert.ok(ops.includes(circuit), circuit);
@@ -252,14 +248,14 @@ test('an update outside the plan does not make the run skip a planned update', a
 /** A mode 1 run whose registration saves its record as `registerPasskey` does. */
 async function signedSetup() {
   const base = await setup();
-  const record = testSignedRecord(base.record);
+  const record = testUnregisteredRecord(base.record);
   const registered = { count: 0, stop: false, dismiss: false };
   const opts = base.options();
   const register = async (r: SignedBirthRecord): Promise<SignedBirthRecord> => {
     assert.ok(base.chain.state, 'the account is on chain before the passkey exists');
     // As `registerPasskey`: a stored mark means a passkey exists already, so it is found.
     const stored = await loadRecord(opts.store, r.address);
-    if (stored?.version !== 2 || stored.registering !== true) {
+    if (stored?.registering !== true) {
       await saveRecord(opts.store, { ...r, registering: true });
       registered.count++;
       if (registered.dismiss) throw new Error('the PRF prompt was dismissed');

@@ -16,31 +16,22 @@ import {
 import { fakeAuthenticator, fakePlatform, site, type FakeAuthenticator } from './fake-webauthn.js';
 
 const user = { name: 'alice', displayName: 'Alice' };
+const userId = new Uint8Array(32).fill(9);
 const refusal = (reason: PasskeyReason) => (error: unknown) =>
   error instanceof PasskeyError && error.reason === reason;
 
 describe('createPasskey', () => {
-  test('gives the credential key, and a random user id', async () => {
+  test('gives the credential key and sends the user id, and refuses an id of another length before any prompt', async () => {
     const { authenticator, webauthn } = fakeAuthenticator();
     const platform = fakePlatform(webauthn);
-    const { passkey, prf } = await createPasskey({ ...site, platform, rpName: 'Passport', user });
-    const { passkey: again } = await createPasskey({ ...site, platform, rpName: 'Passport', user });
-    const key = p256.getPublicKey(authenticator.secretKey, false).slice(1);
-    assert.deepEqual(passkey.publicKey, key);
-    assert.deepEqual(again.userId, authenticator.lastUserId);
-    assert.equal(passkey.userId.length, 32);
-    assert.notDeepEqual(passkey.userId, again.userId);
-    assert.equal(authenticator.prompts, 2);
-    assert.equal(prf, undefined);
-  });
-
-  test('sends the given user id, and refuses one of another length before any prompt', async () => {
-    const { authenticator, webauthn } = fakeAuthenticator();
-    const platform = fakePlatform(webauthn);
-    const userId = new Uint8Array(32).fill(9);
     const created = await createPasskey({ ...site, platform, rpName: 'P', user, userId });
+    assert.deepEqual(
+      created.passkey.publicKey,
+      p256.getPublicKey(authenticator.secretKey, false).slice(1),
+    );
     assert.deepEqual(authenticator.lastUserId, userId);
     assert.deepEqual(created.passkey.userId, userId);
+    assert.equal(created.prf, undefined);
     const short = { ...site, platform, rpName: 'P', user, userId: new Uint8Array(31) };
     await assert.rejects(createPasskey(short), RangeError);
     assert.equal(authenticator.prompts, 1);
@@ -51,7 +42,14 @@ describe('createPasskey', () => {
     authenticator.prfAtCreate = true;
     const inputs = { first: new Uint8Array(32).fill(1), second: new Uint8Array(32).fill(2) };
     const platform = fakePlatform(webauthn);
-    const { prf } = await createPasskey({ ...site, platform, rpName: 'P', user, prf: inputs });
+    const { prf } = await createPasskey({
+      ...site,
+      platform,
+      rpName: 'P',
+      user,
+      userId,
+      prf: inputs,
+    });
     const expected = {
       first: new Uint8Array(32).fill(0x5b),
       second: new Uint8Array(32).fill(0x58),
@@ -67,14 +65,20 @@ describe('createPasskey', () => {
     test(`refuses an origin with ${name} before any prompt`, async () => {
       const { authenticator, webauthn } = fakeAuthenticator();
       const platform = fakePlatform(webauthn);
-      const options = { ...site, origin, platform, rpName: 'Passport', user };
+      const options = { ...site, origin, platform, rpName: 'Passport', user, userId };
       await assert.rejects(createPasskey(options), refusal('origin-rule'));
       assert.equal(authenticator.prompts, 0);
     });
   }
 
   test('refuses a platform with no WebAuthn', async () => {
-    const options = { ...site, platform: fakePlatform(undefined), rpName: 'Passport', user };
+    const options = {
+      ...site,
+      platform: fakePlatform(undefined),
+      rpName: 'Passport',
+      user,
+      userId,
+    };
     await assert.rejects(createPasskey(options), refusal('no-webauthn'));
   });
 
@@ -109,7 +113,14 @@ describe('createPasskey', () => {
       change(authenticator);
       authenticator.prfAtCreate = true;
       const prf = { first: new Uint8Array(32).fill(1) };
-      const options = { ...site, platform: fakePlatform(webauthn), rpName: 'Passport', user, prf };
+      const options = {
+        ...site,
+        platform: fakePlatform(webauthn),
+        rpName: 'Passport',
+        user,
+        userId,
+        prf,
+      };
       await assert.rejects(createPasskey(options), refusal(reason));
       // A refused create keeps no PRF secret.
       assert.deepEqual(authenticator.createdPrf?.first, new Uint8Array(32));
@@ -121,7 +132,13 @@ describe('passkeyProvider', () => {
   const enroll = async () => {
     const { authenticator, webauthn } = fakeAuthenticator();
     const platform = fakePlatform(webauthn);
-    const { passkey } = await createPasskey({ ...site, platform, rpName: 'Passport', user });
+    const { passkey } = await createPasskey({
+      ...site,
+      platform,
+      rpName: 'Passport',
+      user,
+      userId,
+    });
     return { authenticator, provider: passkeyProvider({ ...site, platform, ...passkey }), passkey };
   };
   const challenge = new Uint8Array(32).fill(8);

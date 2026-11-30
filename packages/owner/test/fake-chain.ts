@@ -14,11 +14,7 @@ import {
   type Sender,
   type TransactionResult,
 } from '@midnight-ntwrk/mn-passport-core';
-import type {
-  AccLookupModule,
-  BirthRecord,
-  SignedBirthRecord,
-} from '@midnight-ntwrk/mn-passport-owner';
+import type { AccLookupModule, SignedBirthRecord } from '@midnight-ntwrk/mn-passport-owner';
 import { VERIFIER_KEY_HEX } from './fixtures/verifier-key.js';
 
 export const verifierKey = async (): Promise<Uint8Array> => Buffer.from(VERIFIER_KEY_HEX, 'hex');
@@ -236,13 +232,19 @@ export class FakeChain {
   }
 }
 
-/** A record for a deploy with no constructor data: the run never reads the data. */
-export function testRecord(committee: ledger.SignatureVerifyingKey, wrap = '00'): BirthRecord {
+/**
+ * A record for a deploy with no constructor data: the run never reads the data. Its passkey is
+ * registered, and its temporary wrap waits for the activation.
+ */
+export function testRecord(
+  committee: ledger.SignatureVerifyingKey,
+  wrap = '00',
+): SignedBirthRecord {
   const state = new ledger.ContractState();
   state.maintenanceAuthority = new ledger.ContractMaintenanceAuthority([committee], 1, 0n);
   const op = new ledger.ContractOperation();
   op.verifierKey = Buffer.from(VERIFIER_KEY_HEX, 'hex');
-  state.setOperation('activate_initial_device_with_p256', op);
+  state.setOperation('activate_initial_passkey', op);
   const deploy = new ledger.ContractDeploy(state);
   const tx = ledger.Transaction.fromParts(
     'undeployed',
@@ -251,41 +253,30 @@ export function testRecord(committee: ledger.SignatureVerifyingKey, wrap = '00')
     ledger.Intent.new(new Date(Date.now() + 60_000)).addDeploy(deploy),
   );
   return {
-    version: 1,
+    version: 2,
     networkId: 'undeployed',
     address: deploy.address,
     deploy: Buffer.from(tx.serialize()).toString('hex'),
     plan: {
-      waveOne: ['activate_initial_device_with_p256'],
+      waveOne: ['activate_initial_passkey'],
       updates: [['add_device_with_p256'], ['remove_device_with_p256', 'issue_grant_with_p256']],
     },
+    network: '01'.repeat(32),
+    boot: '02'.repeat(32),
+    policy: { rpIdHash: '00'.repeat(32), origin: '' },
+    deviceKey: undefined,
+    staleDeviceKey: undefined,
     authority: { publicKey: committee.value, wrap },
-    passkey: {
-      credentialId: '07',
-      publicKey: '00'.repeat(64),
-      rpIdHash: '00'.repeat(32),
-      origin: '',
-    },
-    salt: '11'.repeat(32),
     viewing: { publicKey: '00'.repeat(32), wrap: '00' },
+    temporary: { publicKey: '00'.repeat(64), wrap: '00' },
+    passkey: { credentialId: '07', publicKey: '00'.repeat(64) },
+    registering: undefined,
+    approval: undefined,
     inFlight: undefined,
   };
 }
 
-/** The mode 1 record of the same deploy, before its passkey is registered. */
-export function testSignedRecord(record: BirthRecord): SignedBirthRecord {
-  return {
-    ...record,
-    version: 2,
-    plan: { ...record.plan, waveOne: ['activate_initial_passkey'] },
-    network: '01'.repeat(32),
-    boot: '02'.repeat(32),
-    policy: { rpIdHash: '00'.repeat(32), origin: '' },
-    deviceKey: 'birth:00',
-    staleDeviceKey: undefined,
-    temporary: { publicKey: '00'.repeat(64), wrap: '00' },
-    passkey: undefined,
-    registering: undefined,
-    approval: undefined,
-  };
+/** The same record before its passkey is registered: its wraps are under a device key. */
+export function testUnregisteredRecord(record: SignedBirthRecord): SignedBirthRecord {
+  return { ...record, deviceKey: 'birth:00', passkey: undefined };
 }

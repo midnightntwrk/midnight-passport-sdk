@@ -9,31 +9,23 @@ import { createIndexer } from '../packages/adapter-indexer/dist/index.js';
 import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
 import { remoteProver } from '../packages/adapter-prover-remote/dist/index.js';
 import { MANIFEST_FILE, openAccArtifact } from '../packages/contract/dist/index.js';
+import { createSender, proverDisclosure, storeConsentRecord } from '../packages/core/dist/index.js';
 import {
-  createSender,
-  deviceChallenge,
-  p256AuthArgument,
-  proverDisclosure,
-  storeConsentRecord,
-  webauthnPolicy,
-} from '../packages/core/dist/index.js';
-import { buildAccCall } from '../packages/core/dist/chain.js';
-import { createSoftwareP256Provider } from '../packages/dev/dist/index.js';
-import {
-  activationCall,
   createWavePrice,
   Kernel,
-  liveUseCounter,
   planBirth,
-  prepareBirth,
+  prepareSignedBirth,
+  registerPasskey,
   runBirth,
+  signedActivationCall,
 } from '../packages/owner/dist/index.js';
+import { memoryDeviceKeys } from '../packages/owner/dist-test/fake-chain.js';
+import { fakeAuthenticator, site as fakeSite } from '../packages/owner/dist-test/fake-webauthn.js';
 
 /**
  * @typedef {typeof import('../packages/owner/node_modules/@midnightntwrk/ledger-v9/ledger-v9.js')} Ledger
  * @typedef {import('../packages/core/dist/index.js').ContractAddress} ContractAddress
  * @typedef {import('../packages/core/dist/index.js').TransactionStatus} TransactionStatus
- * @typedef {import('../packages/owner/dist/index.js').BirthRecord} BirthRecord
  * @typedef {import('../packages/owner/dist/index.js').DeployProgress} DeployProgress
  * @typedef {{
  *   booted: boolean,
@@ -44,8 +36,7 @@ import {
  * }} AccountState
  * @typedef {{
  *   Contract: new (witnesses: object) => import('../packages/owner/dist/index.js').AccBirthModule['contract'],
- *   pureCircuits: import('../packages/owner/dist/index.js').AccBirthModule['pureCircuits'] &
- *     import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'] &
+ *   pureCircuits: import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'] &
  *     import('../packages/owner/dist/index.js').AccSignedBirthModule['pureCircuits'] &
  *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'],
  *   ledger(data: unknown): AccountState & { enc_key: Uint8Array },
@@ -81,9 +72,6 @@ export function localSkip(extra = []) {
 }
 
 export const NETWORK_ID = 'undeployed';
-// The pinned build accepts only an origin of 21 characters.
-const ORIGIN = 'http://localhost:5173';
-const POLICY = webauthnPolicy('localhost', ORIGIN);
 const NO_COIN = {
   held_coin: () => {
     throw new Error('This call reads no coin.');
@@ -209,139 +197,119 @@ export async function indexed(local, address, ready) {
   throw new Error(`the indexer never showed the wanted state of ${address}`);
 }
 
+/** The hash of block 0, which the boot of a mode 1 account commits to. */
+async function genesisHash() {
+  const answer = await fetch(env.MN_LOCAL_NODE_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'chain_getBlockHash', params: [0] }),
+  });
+  const { result } = /** @type {{ result: string }} */ (await answer.json());
+  return new Uint8Array(Buffer.from(result.replace(/^0x/, ''), 'hex'));
+}
+
 /**
- * Runs one full p256 birth with a software key. Each account has its own store, as each device
+ * Runs one full mode 1 birth with a fake passkey. Each account has its own store, as each device
  * holds one account.
  * @param {Local} local
  * @param {(progress: DeployProgress) => void} [onProgress]
  */
 export async function birth(local, onProgress) {
   const { ledger, artifact, acc, verifierKey } = local;
-  const manifest = artifact.manifest;
-  const birthSet = [...manifest.circuits.shared, ...manifest.circuits.p256];
+  const { manifest } = artifact;
+  const { authenticator, webauthn } = fakeAuthenticator(randomBytes(32));
+  authenticator.prfAtCreate = true;
+  const platform = {
+    ...nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-local-')) }),
+    webauthn,
+  };
+  const { store } = platform;
+  const deviceKeys = memoryDeviceKeys();
+  const site = {
+    platform,
+    rpId: fakeSite.rpId,
+    origin: fakeSite.origin,
+    originLength: manifest.originLength,
+    rpName: 'Passport',
+    user: { name: 'local', displayName: 'Local' },
+  };
   const params = await local.indexer.ledgerParameters();
   const keys = new Map();
-  for (const circuit of birthSet) keys.set(circuit, await verifierKey(circuit));
+  for (const circuit of [...manifest.circuits.shared, ...manifest.circuits.p256]) {
+    keys.set(circuit, await verifierKey(circuit));
+  }
   const price = createWavePrice(ledger, {
     ledgerParameters: params.bytes,
     networkId: NETWORK_ID,
     verifierKeys: keys,
   });
   const plan = planBirth({ manifest, arm: 'p256', price });
-  // A scalar from 1 to n - 1: a random 32 bytes is out of range with odds of about 2^-32.
-  const key = createSoftwareP256Provider({ secretKey: randomBytes(32), policy: POLICY });
-  const prf = { first: randomBytes(32), second: randomBytes(32), userVerified: true };
   const kernel = new Kernel();
-  const born = await prepareBirth({
+  const born = await prepareSignedBirth({
     ledger,
     kernel,
     module: { contract: new acc.Contract(NO_COIN), pureCircuits: acc.pureCircuits },
-    passkey: {
-      credentialId: randomBytes(16),
-      publicKey: await key.publicKey(),
-      policy: POLICY,
-      created: prf,
-      readPrf: async () => prf,
-    },
     plan,
     verifierKey,
     networkId: NETWORK_ID,
+    network: { genesisHash: await genesisHash() },
+    allowUnregistered: true,
+    site,
+    deviceKeys,
     randomBytes: (n) => randomBytes(n),
   });
-  const platform = nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-local-')) });
-  const record = await runBirth(born.record, {
-    ledger,
-    store: platform.store,
-    sender: local.sender,
-    prover: local.prover,
-    indexer: local.indexer,
-    authority: born.authority,
-    booted: (bytes) => local.stateOf(bytes).booted,
-    activate: activationCall({ artifact, contract: acc.Contract, networkId: NETWORK_ID }),
-    verifierKey,
-    timeoutMs: TIMEOUT_MS,
-    sleep,
-    ...(onProgress ? { onProgress } : {}),
-  });
-  return { record, plan, key, kernel, viewing: born.viewing, address: record.address };
+  try {
+    const record = await runBirth(born.record, {
+      ledger,
+      store,
+      sender: local.sender,
+      prover: local.prover,
+      indexer: local.indexer,
+      authority: born.authority,
+      booted: (bytes) => local.stateOf(bytes).booted,
+      activate: signedActivationCall({
+        artifact,
+        contract: acc.Contract,
+        networkId: NETWORK_ID,
+        circuits: acc.pureCircuits,
+        temporary: born.temporary,
+        site,
+      }),
+      register: async (start) =>
+        (
+          await registerPasskey({
+            record: start,
+            circuits: acc.pureCircuits,
+            store,
+            deviceKeys,
+            site,
+          })
+        ).record,
+      deviceKeys,
+      verifierKey,
+      timeoutMs: TIMEOUT_MS,
+      sleep,
+      ...(onProgress ? { onProgress } : {}),
+    });
+    const { address } = record;
+    return {
+      record,
+      plan,
+      kernel,
+      viewing: born.viewing,
+      address,
+      store,
+      site,
+      deviceKeys,
+      authenticator,
+    };
+  } finally {
+    born.authority.dispose();
+    born.temporary.dispose();
+  }
 }
 
 /** @typedef {Awaited<ReturnType<typeof birth>>} Account */
-
-/**
- * Builds, proves, pays, and sends one call, and follows it to `final`.
- * @param {Local} local
- * @param {ContractAddress} address
- * @param {string} circuit
- * @param {(inputs: import('../packages/core/dist/index.js').CallInputs) => Promise<readonly unknown[]>} args
- * @param {import('../packages/core/dist/chain.js').AccCallInput['witnesses']} [witnesses]
- */
-export async function call(local, address, circuit, args, witnesses = NO_COIN) {
-  const started = Date.now();
-  /** @type {number[]} */
-  const proofs = [];
-  const status = await local.sender.send(
-    async () => {
-      const inputs = await local.indexer.callInputs(address);
-      if (inputs === undefined) throw new Error(`no account ${address}`);
-      const bytes = await buildAccCall({
-        artifact: local.artifact,
-        contract: local.acc.Contract,
-        witnesses,
-        state: inputs.state,
-        ledgerParameters: inputs.ledgerParameters,
-        zswapChainState: inputs.zswapChainState,
-        circuit,
-        args: await args(inputs),
-        coinPublicKey: '00'.repeat(32),
-        encryptionPublicKey: '00'.repeat(32),
-        networkId: NETWORK_ID,
-        ttlSeconds: 600,
-      });
-      const proving = Date.now();
-      const proven = await local.prover.prove({ stage: 'unproven', bytes }, [circuit]);
-      proofs.push(Date.now() - proving);
-      return proven;
-    },
-    { account: address, until: 'final', timeoutMs: TIMEOUT_MS },
-  );
-  return { status, ms: Date.now() - started, proofMs: proofs };
-}
-
-/**
- * The `P256Auth` of one owner call, signed by the account's key over the state that `inputs` read.
- * @template {import('../packages/core/dist/index.js').DeviceOperation} K
- * @param {Local} local
- * @param {Account} account
- * @param {import('../packages/core/dist/index.js').CallInputs} inputs
- * @param {K} operation
- * @param {import('../packages/core/dist/index.js').DeviceOperationArgs[K]} operationArgs
- */
-export async function ownerAuth(local, account, inputs, operation, operationArgs) {
-  const state = local.stateOf(inputs.state.bytes);
-  const { auth_nonce } = state;
-  const publicKey = await account.key.publicKey();
-  const useCounter = liveUseCounter(
-    local.acc,
-    { address: account.address, publicKey, policy: POLICY },
-    { authNonce: auth_nonce, deviceEpoch: state.device_epoch, devices: state.devices },
-  );
-  if (useCounter === undefined) throw new Error('the key has no live device entry');
-  const challenge = deviceChallenge('p256', operation, operationArgs, {
-    address: account.address,
-    publicKey,
-    authNonce: auth_nonce,
-  });
-  const assertion = await account.key.sign(challenge.bytes);
-  if (assertion.scheme !== 'p256') throw new Error('the key is not a p256 key');
-  return p256AuthArgument(assertion, {
-    challenge: challenge.bytes,
-    publicKey,
-    policy: POLICY,
-    originLength: ORIGIN.length,
-    useCounter,
-  });
-}
 
 /**
  * Pays `proven` through `MN_LOCAL_FUNDER_URL`, whose tokens balance a test deposit, and follows it
