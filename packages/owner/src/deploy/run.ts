@@ -52,8 +52,8 @@ export interface RunOptions {
   readonly authority: AuthorityKey;
   /** `true` once the account's initial device is active. The compiled module reads it. */
   readonly booted: (stateBytes: Uint8Array) => boolean;
-  /** Builds the unproven activation (see `activationCall`). */
-  readonly activate: (
+  /** Builds the unproven activation (see `activationCall`). A booted account needs none. */
+  readonly activate?: (
     record: AnyBirthRecord,
     inputs: CallInputs,
     ttlSeconds: number,
@@ -154,9 +154,14 @@ export async function runBirth(
     ledger.ContractState.deserialize(bytes).maintenanceAuthority.counter;
 
   let state = await readState();
-  const { register } = options;
+  const { activate, register } = options;
+  const needsActivate = (): RangeError =>
+    new RangeError('The account is not active, so the run needs `activate`.');
   const needsRegister = (): RangeError => new RangeError('A mode 1 birth needs `register`.');
-  // Before any send: a run that cannot register must not pay for the deploy.
+  // Before any send: a run that cannot activate or register must not pay for the deploy.
+  if (activate === undefined && (state === undefined || !options.booted(state))) {
+    throw needsActivate();
+  }
   if (record.version === 2 && record.passkey === undefined && register === undefined) {
     throw needsRegister();
   }
@@ -184,10 +189,11 @@ export async function runBirth(
   }
 
   if (!options.booted(state)) {
+    if (activate === undefined) throw needsActivate();
     // A call is built from the indexer's inputs, which see a new contract only at finality.
     const status = await send(
       async () =>
-        options.activate(
+        activate(
           record,
           await waitFor(() => indexer.callInputs(record.address)),
           Math.floor(ttlMs / 1000),
