@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChargedState } from '@midnight-ntwrk/compact-runtime';
+import * as ledger from '@midnightntwrk/ledger-v9';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import { createCoinStore, deviceChallenge, webauthnPolicy } from '@midnight-ntwrk/mn-passport-core';
 import {
@@ -15,10 +16,17 @@ import {
 import {
   AccountMismatchError,
   createPasskey,
+  Kernel,
   passkeySigner,
+  planBirth,
+  prepareSignedBirth,
+  registerPasskey,
+  type AccSignedBirthModule,
+  type SignedActivationOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
+import { signedActivationArguments } from '../dist/deploy/activate.js';
 import { contractPoint, contractPolicy } from '../dist/deploy/birth.js';
-import { fakeEntry, fakePureCircuits } from './fake-chain.js';
+import { fakeEntry, fakePureCircuits, memoryDeviceKeys, memoryStore } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 
 const MANIFEST = new URL('../../contract/generated/passport-manifest.json', import.meta.url);
@@ -30,32 +38,29 @@ interface CallResult {
     readonly callContext: {
       readonly currentQueryContext: { readonly state: ChargedState };
       readonly currentZswapLocalState: {
+        readonly inputs: unknown[];
         readonly outputs: { readonly coinInfo: { readonly value: bigint } }[];
       };
     };
   };
 }
 interface Compiled {
-  Contract: new (witnesses: object) => {
-    initialState(
-      context: unknown,
-      ...args: unknown[]
-    ): Promise<{ currentContractState: { readonly data: ChargedState } }>;
+  Contract: new (witnesses: object) => AccSignedBirthModule['contract'] & {
     readonly impureCircuits: Record<
       string,
       (context: unknown, ...args: unknown[]) => Promise<CallResult>
     >;
   };
-  pureCircuits: {
-    derive_boot_commitment_with_p256(salt: Uint8Array, pk: object, policy: object): Uint8Array;
-    derive_device_entry_with_p256(
-      self: { readonly bytes: Uint8Array },
-      pk: object,
-      policy: object,
-      epoch: bigint,
-      counter: bigint,
-    ): Uint8Array;
-  };
+  pureCircuits: AccSignedBirthModule['pureCircuits'] &
+    SignedActivationOptions['circuits'] & {
+      derive_device_entry_with_p256(
+        self: { readonly bytes: Uint8Array },
+        pk: object,
+        policy: object,
+        epoch: bigint,
+        counter: bigint,
+      ): Uint8Array;
+    };
   ledger(state: ChargedState): {
     readonly auth_nonce: bigint;
     readonly inbox_count: bigint;
@@ -71,6 +76,7 @@ async function newPasskey(secretKey?: Uint8Array<ArrayBuffer>) {
     ...passkeySite,
     rpName: 'Passport',
     user: { name: 'a', displayName: 'A' },
+    userId: new Uint8Array(32).fill(0xab),
   });
   return { authenticator, passkey, passkeySite };
 }
@@ -123,25 +129,44 @@ test(
     const compiled = (await import(copy.href)) as Compiled;
     const runtime = await import('@midnight-ntwrk/compact-runtime');
 
-    const { authenticator, passkey, passkeySite } = await newPasskey();
-    const signer = passkeySigner({ ...passkeySite, ...passkey, module: compiled });
-    const pk = contractPoint(passkey.publicKey);
-    const policy = contractPolicy(webauthnPolicy(site.rpId, site.origin));
-    const salt = new Uint8Array(randomBytes(32));
-    const coinPublicKey = { bytes: new Uint8Array(randomBytes(32)) };
-    const address = runtime.sampleContractAddress();
     const noCoin = { held_coin: () => assert.fail('no coin read') };
-    const born = await new compiled.Contract(noCoin).initialState(
-      runtime.createConstructorContext(undefined, coinPublicKey),
-      compiled.pureCircuits.derive_boot_commitment_with_p256(salt, pk, policy),
-      new Uint8Array(32),
-      { x: 0n, y: 1n },
-      new Uint8Array(64),
-      1n,
-      0n,
-      new Uint8Array(32),
+    const { authenticator, webauthn } = fakeAuthenticator();
+    const passkeySite = { ...site, platform: fakePlatform(webauthn) };
+    const deviceKeys = memoryDeviceKeys();
+    const birth = await prepareSignedBirth({
+      ledger,
+      kernel: new Kernel(),
+      module: { contract: new compiled.Contract(noCoin), pureCircuits: compiled.pureCircuits },
+      plan: planBirth({ manifest: artifact.manifest, price: () => 0 }),
+      verifierKey: (circuit) => artifact.read(`keys/${circuit}.verifier`),
+      networkId: 'undeployed',
+      network: { caip2Id: 'midnight:undeployed', genesisHash: new Uint8Array(32).fill(9) },
+      allowUnregistered: true,
+      site: passkeySite,
+      deviceKeys,
+      randomBytes: (n) => new Uint8Array(randomBytes(n)),
+    });
+    const { record, passkey } = await registerPasskey({
+      record: birth.record,
+      circuits: compiled.pureCircuits,
+      store: memoryStore(),
+      deviceKeys,
+      site: { ...passkeySite, rpName: 'Passport', user: { name: 'a', displayName: 'A' } },
+    });
+    const signer = passkeySigner({ ...passkeySite, ...passkey, module: compiled });
+    const policy = contractPolicy(webauthnPolicy(site.rpId, site.origin));
+    const coinPublicKey = { bytes: new Uint8Array(randomBytes(32)) };
+    const { address } = record;
+    const tx = ledger.Transaction.deserialize(
+      'signature',
+      'pre-proof',
+      'pre-binding',
+      Buffer.from(record.deploy, 'hex'),
     );
-    let state = born.currentContractState.data;
+    const deploy = [...(tx.intents?.values() ?? [])].flatMap((i) => i.actions)[0];
+    assert.ok(deploy instanceof ledger.ContractDeploy);
+    // The module reads state through compact-runtime, a different WASM instance from the ledger's.
+    let state = runtime.ContractState.deserialize(deploy.initialState.serialize()).data;
     const run = async (witnesses: object, circuit: string, args: readonly unknown[]) => {
       const context = runtime.createCircuitContext({
         circuitId: circuit,
@@ -166,7 +191,9 @@ test(
       );
       return run(witnesses, `${call.circuit}_with_p256`, ownerCallArguments(call, auth));
     };
-    await run(noCoin, 'activate_initial_device_with_p256', [pk, salt, policy]);
+    const temporary = birth.temporary;
+    const activation = { circuits: compiled.pureCircuits, temporary, site: passkeySite };
+    await run(noCoin, 'activate_initial_passkey', signedActivationArguments(record, activation));
     const prompts = authenticator.prompts;
 
     const color = new Uint8Array(32).fill(4);
@@ -185,7 +212,9 @@ test(
       { circuit: 'withdraw_shielded', color, amount: 20n, recipient, coin, store },
       heldCoinWitness(store, coin),
     );
-    const outputs = spent.context.callContext.currentZswapLocalState.outputs;
+    const zswap = spent.context.callContext.currentZswapLocalState;
+    assert.deepEqual(zswap.inputs, [{ nonce: coin.nonce, color, value: 50n, mt_index: 9n }]);
+    const outputs = zswap.outputs;
     assert.deepEqual(
       outputs.map((o) => o.coinInfo.value),
       [20n, 30n],

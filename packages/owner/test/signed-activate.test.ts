@@ -154,7 +154,7 @@ test(
       ledger,
       kernel: new Kernel(),
       module: { contract: new compiled.Contract(noCoin), pureCircuits: compiled.pureCircuits },
-      plan: planBirth({ manifest: artifact.manifest, arm: 'p256', price: () => 0, mode: 1 }),
+      plan: planBirth({ manifest: artifact.manifest, price: () => 0 }),
       verifierKey: (circuit) => artifact.read(`keys/${circuit}.verifier`),
       networkId: 'undeployed',
       network: { caip2Id: 'midnight:undeployed', genesisHash: new Uint8Array(32).fill(9) },

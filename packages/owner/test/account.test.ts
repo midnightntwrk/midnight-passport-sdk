@@ -23,7 +23,7 @@ import {
   saveRecord,
   type AccLookupModule,
   type AccountLedger,
-  type BirthRecord,
+  type SignedBirthRecord,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { lookupWith } from '../dist/account.js';
 import { contractPoint } from '../dist/deploy/birth.js';
@@ -35,7 +35,7 @@ import {
   fakePureCircuits,
   memoryStore,
   testRecord,
-  testSignedRecord,
+  testUnregisteredRecord,
   verifierKey,
 } from './fake-chain.js';
 
@@ -80,7 +80,8 @@ const identify = async (onChain: ReadonlyMap<string, string>): Promise<Identifie
   ...armsOf(manifest, onChain),
 });
 
-const ALL = ['deposit_a', 'recover_a', 'activate_initial_device_with_p256', 'add_device_with_p256'];
+// The legacy activation stays missing: no birth deploys it.
+const ALL = ['deposit_a', 'recover_a', 'activate_initial_passkey', 'add_device_with_p256'];
 
 function moduleFor(view: {
   booted: boolean;
@@ -123,21 +124,22 @@ async function setup(): Promise<{
   chain: FakeChain;
   lookup: (view: View, indexer?: Indexer) => ReturnType<typeof lookupWith>;
   store: LocalStore;
-  record: BirthRecord;
+  record: SignedBirthRecord;
   address: string;
   pk: ReturnType<typeof contractPoint>;
 }> {
   const chain = new FakeChain();
   const store = memoryStore();
-  // A run drops the salt once the activation is final.
-  const record = { ...newRecord(), salt: undefined };
+  // A run drops the temporary wrap once the activation is final.
+  const fresh = newRecord();
+  const record = { ...fresh, temporary: { ...fresh.temporary, wrap: undefined } };
   await saveRecord(store, record);
   return {
     chain,
     store,
     record,
     address: record.address,
-    pk: contractPoint(Buffer.from(record.passkey.publicKey, 'hex')),
+    pk: contractPoint(Buffer.from(record.passkey?.publicKey ?? '', 'hex')),
     lookup: (view, indexer = chain.indexer) => lookup(store, view, indexer),
   };
 }
@@ -193,13 +195,13 @@ test('an account that is not on chain, not active, or not complete is still depl
   const { chain, lookup } = await setup();
   const view = { booted: true, nonce: 0n, entries: new Set<string>() };
   assert.equal((await lookup(view)).state, 'deploying');
-  chain.state = await onChain(['deposit_a', 'activate_initial_device_with_p256']);
+  chain.state = await onChain(['deposit_a', 'activate_initial_passkey']);
   assert.equal((await lookup(view)).state, 'deploying');
   chain.state = await onChain(ALL);
   assert.equal((await lookup({ ...view, booted: false })).state, 'deploying');
 });
 
-test('a complete account is ready with the live use counter of this passkey, once its salt is dropped', async () => {
+test('a complete account is ready with the live use counter of this passkey, once its temporary key is dropped', async () => {
   const { chain, lookup, store, record, address, pk } = await setup();
   chain.state = await onChain(ALL);
   const view = {
@@ -214,15 +216,15 @@ test('a complete account is ready with the live use counter of this passkey, onc
   await assert.rejects(lookup({ booted: true, nonce: 3n, entries: new Set() }), {
     code: 'ACCOUNT_MISMATCH',
   });
-  await saveRecord(store, { ...record, salt: '11'.repeat(32) });
+  await saveRecord(store, { ...record, temporary: { ...record.temporary, wrap: '00' } });
   const held = await lookup(view);
   assert.equal(held.state === 'deploying' && held.step, 'update');
 });
 
-test('a mode 1 account shows each step from the record and the chain, then is ready at its passkey entry once the temporary key is dropped', async () => {
+test('an account shows each step from the record and the chain, then is ready at its passkey entry once the temporary key is dropped', async () => {
   const chain = new FakeChain();
   const store = memoryStore();
-  const record = testSignedRecord(newRecord());
+  const record = testUnregisteredRecord(newRecord());
   await saveRecord(store, record);
   const step = async (view: View): Promise<string> => {
     const found = await lookup(store, view, chain.indexer);
@@ -254,7 +256,7 @@ test('a mode 1 account shows each step from the record and the chain, then is re
 
 test('an account of an unknown build, or an unreachable indexer, is an error, never "none"', async () => {
   const { chain, store } = await setup();
-  chain.state = await onChain(['deposit_a', 'activate_initial_device_with_p256']);
+  chain.state = await onChain(['deposit_a', 'activate_initial_passkey']);
   const options = {
     store,
     indexer: chain.indexer,

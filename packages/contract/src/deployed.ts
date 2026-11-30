@@ -61,7 +61,7 @@ export function armsOf(manifest: AccManifest, onChain: ReadonlyMap<string, strin
   };
   return {
     arms: perGroup((group): ArmState => {
-      const all = manifest.circuits[group];
+      const all = manifest.circuits[group].filter((c) => c !== 'activate_initial_device_with_p256');
       const count = all.filter(usable).length;
       if (count === all.length) return 'complete';
       return count === 0 ? 'absent' : 'partial';

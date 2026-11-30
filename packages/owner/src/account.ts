@@ -14,8 +14,13 @@ import {
 import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 import { contractPoint, contractPolicy } from './deploy/birth.js';
-import { ACTIVATION_CIRCUIT } from './deploy/plan.js';
-import { holdsBootSecret, loadRecord, writeRecord, type AnyBirthRecord } from './deploy/record.js';
+import { LEGACY_ACTIVATION_CIRCUIT } from './deploy/plan.js';
+import {
+  holdsBootSecret,
+  loadRecord,
+  writeRecord,
+  type SignedBirthRecord,
+} from './deploy/record.js';
 
 const POINTER = 'passport:account:v1';
 
@@ -45,13 +50,13 @@ export type AccountLookup =
   | { readonly state: 'none' }
   | {
       readonly state: 'deploying';
-      readonly record: AnyBirthRecord;
+      readonly record: SignedBirthRecord;
       /** What a resume does next. `register` and `activate` each need a tap. */
       readonly step: 'deploy' | 'register' | 'activate' | 'update';
     }
   | {
       readonly state: 'ready';
-      readonly record: AnyBirthRecord;
+      readonly record: SignedBirthRecord;
       /** With status `unsupported`, build no call for this account. */
       readonly binding: Identified;
       /** The use counter of this passkey's device entry, for its next signature. */
@@ -97,7 +102,7 @@ export async function assertNoAccount(store: LocalStore): Promise<void> {
  * Saves the record and claims its account for this device, so a reload keeps the birth. A record
  * of another claimed account rejects. A stored record of the same account is replaced.
  */
-export async function saveRecord(store: LocalStore, record: AnyBirthRecord): Promise<void> {
+export async function saveRecord(store: LocalStore, record: SignedBirthRecord): Promise<void> {
   const address = await pointer(store);
   if (address !== undefined && address !== record.address) throw new AccountExistsError(address);
   // The record goes first, so a pointer always has a record.
@@ -140,10 +145,11 @@ export async function lookupWith(
   if (passkey === undefined) return { state: 'deploying', record, step: 'register' };
   const ledger = options.module.ledger(state.bytes);
   if (!ledger.booted) return { state: 'deploying', record, step: 'activate' };
-  // The p256 arm holds the activation of both modes, and a birth deploys only its own.
-  const other = ACTIVATION_CIRCUIT[record.version === 2 ? 0 : 1];
+  // The p256 arm also holds the legacy activation, which no birth deploys.
   const { missing } = binding;
-  const lacking = [...missing.shared, ...missing.p256].filter((c) => c !== other);
+  const lacking = [...missing.shared, ...missing.p256].filter(
+    (c) => c !== LEGACY_ACTIVATION_CIRCUIT,
+  );
   // A run drops the boot secret once the activation is final, so it is not done until then.
   if (lacking.length > 0 || holdsBootSecret(record)) {
     return { state: 'deploying', record, step: 'update' };
@@ -154,10 +160,7 @@ export async function lookupWith(
     {
       address,
       publicKey: fromHex(passkey.publicKey),
-      policy:
-        record.version === 2
-          ? { rpIdHash: fromHex(record.policy.rpIdHash), origin: record.policy.origin }
-          : { rpIdHash: fromHex(record.passkey.rpIdHash), origin: record.passkey.origin },
+      policy: { rpIdHash: fromHex(record.policy.rpIdHash), origin: record.policy.origin },
     },
     { authNonce: ledger.auth_nonce, deviceEpoch: ledger.device_epoch, devices: ledger.devices },
   );

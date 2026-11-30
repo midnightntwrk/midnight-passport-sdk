@@ -68,7 +68,7 @@ export interface AccSignedBirthModule {
   >;
 }
 
-export interface SignedBirthOptions extends Omit<BirthOptions, 'module' | 'passkey'> {
+export interface SignedBirthOptions extends BirthOptions {
   readonly module: AccSignedBirthModule;
   /**
    * From the SDK config of the network. The CAIP-2 ID, when given, must be `midnight:<networkId>`.
@@ -106,7 +106,7 @@ const bytesOf = (key: { readonly publicKey: string; readonly wrap: string }): Wr
  */
 export async function prepareSignedBirth(options: SignedBirthOptions): Promise<SignedBirth> {
   const { ledger, module, site } = options;
-  requireActivation(options.plan, 1);
+  requireActivation(options.plan);
   // Before the key: a bad config must leave no device key behind.
   // A site that cannot register a passkey would pay for a deploy that it cannot finish.
   passkeyWebAuthn(site);
@@ -133,7 +133,6 @@ export async function prepareSignedBirth(options: SignedBirthOptions): Promise<S
     options.randomBytes,
     boot,
     viewing.publicKey,
-    1n,
     network,
   );
   const deploy = await deployOf(options, constructed, authority);
@@ -206,7 +205,7 @@ export async function registerPasskey(
   let passkey: Passkey;
   let trial: SignIn;
   let approving: SignedBirthRecord | undefined;
-  if (stored?.version === 2 && stored.registering === true) {
+  if (stored?.registering === true) {
     // The key comes only from this sign-in, so it cannot sign the activation challenge.
     ({ passkey, trial } = await findPasskey(site, record.address, inputs));
   } else {
@@ -264,7 +263,7 @@ export async function discardPendingPasskey(
 ): Promise<SignedBirthRecord> {
   // A stale copy must not replace a record that holds the PRF wraps of a saved passkey.
   const stored = (await loadRecord(store, record.address)) ?? record;
-  if (stored.version !== 2 || stored.passkey !== undefined) {
+  if (stored.passkey !== undefined) {
     throw new RangeError('The record has its passkey already.');
   }
   const next = { ...stored, registering: undefined };
