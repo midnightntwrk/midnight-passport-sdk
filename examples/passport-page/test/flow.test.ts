@@ -198,6 +198,69 @@ test('a reload after a stop before the deploy resumes it, with one deploy, conse
   assert.equal(d.asked.length, 1, 'the stored consent covers the resume');
 });
 
+test('a wipe after a reload leaves no account and no device key', async () => {
+  const d = device();
+  await d.stopBeforeDeploy();
+  const { flow } = d.page();
+  assert.equal((await flow.start()).state, 'deploying');
+  assert.equal(d.keys.keys.size, 1);
+  await flow.wipe();
+  assert.equal((await d.page().flow.start()).state, 'none');
+  assert.deepEqual([d.entries.size, d.keys.keys.size], [0, 0]);
+});
+
+test('a wipe after a reload whose ACC load fails still deletes the device key', async () => {
+  const d = device();
+  await d.stopBeforeDeploy();
+  const down = new Error('the ACC build is not reachable');
+  const { flow } = d.page({ acc: () => Promise.reject(down) });
+  await assert.rejects(flow.start(), down);
+  await flow.wipe();
+  assert.deepEqual([d.entries.size, d.keys.keys.size], [0, 0]);
+});
+
+test('a wipe while a run is open is refused, and the run keeps its record', async () => {
+  const d = device();
+  const wipes: Promise<void>[] = [];
+  const wipe = async () => {
+    const wiped = flow.wipe();
+    wipes.push(wiped);
+    await wiped.catch(() => undefined);
+  };
+  // One wipe while the ACC build loads, before any key, and one at the passkey tap.
+  const { flow } = d.page({
+    acc: async () => (await wipe(), stubAcc()),
+    tap: async () => {
+      await wipe();
+      throw closed;
+    },
+  });
+  await assert.rejects(flow.create(), closed);
+  assert.equal(wipes.length, 2);
+  for (const wiped of wipes) await assert.rejects(wiped, RangeError);
+  assert.ok(d.entries.size > 0);
+  assert.equal(d.keys.keys.size, 1);
+  await flow.wipe();
+  assert.deepEqual([d.entries.size, d.keys.keys.size], [0, 0]);
+});
+
+test(
+  'with the compiled ACC, a wipe after a stop between the registration save and the key delete leaves no device key',
+  { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
+  async () => {
+    const d = device(compiledAcc);
+    const remove = d.keys.delete;
+    d.keys.delete = () => Promise.reject(closed);
+    await assert.rejects(d.page().flow.create(), closed);
+    d.keys.delete = remove;
+    const { flow } = d.page();
+    assert.equal((await flow.start()).state, 'deploying');
+    assert.equal(d.keys.keys.size, 1);
+    await flow.wipe();
+    assert.deepEqual([d.entries.size, d.keys.keys.size], [0, 0]);
+  },
+);
+
 test(
   'with the compiled ACC, a reload after the registration finds the account at its activation',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
