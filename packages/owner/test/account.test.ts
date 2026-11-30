@@ -34,6 +34,7 @@ import {
   fakePureCircuits,
   memoryStore,
   testRecord,
+  testSignedRecord,
   verifierKey,
 } from './fake-chain.js';
 
@@ -208,6 +209,34 @@ test('a complete account is ready with the live use counter of this passkey', as
   await assert.rejects(lookup({ booted: true, nonce: 3n, entries: new Set() }), {
     code: 'ACCOUNT_MISMATCH',
   });
+});
+
+test('a mode 1 account shows each step from the record and the chain, then is ready at its passkey entry', async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const record = testSignedRecord(newRecord());
+  await saveRecord(store, record);
+  const step = async (view: View): Promise<string> => {
+    const found = await lookup(store, view, chain.indexer);
+    return found.state === 'deploying' ? found.step : found.state;
+  };
+  const passkey = { credentialId: '07', publicKey: '00'.repeat(64) };
+  const entry = fakeEntry(record.address, contractPoint(new Uint8Array(64)), 0n, 1n);
+  const booted = { booted: true, nonce: 1n, entries: new Set([entry]) };
+  assert.equal(await step(NO_VIEW), 'deploy');
+  chain.state = await onChain(['deposit_a', 'activate_initial_passkey']);
+  assert.equal(await step(NO_VIEW), 'register');
+  await saveRecord(store, { ...record, deviceKey: undefined, passkey });
+  assert.equal(await step(NO_VIEW), 'activate');
+  assert.equal(await step(booted), 'update');
+  chain.state = await onChain([
+    'deposit_a',
+    'recover_a',
+    'activate_initial_passkey',
+    'add_device_with_p256',
+  ]);
+  const found = await lookup(store, booted, chain.indexer);
+  assert.equal(found.state === 'ready' && found.useCounter, 1n);
 });
 
 test('an account of an unknown build, or an unreachable indexer, is an error, never "none"', async () => {
