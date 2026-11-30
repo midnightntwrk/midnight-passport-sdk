@@ -84,6 +84,21 @@ export interface WebAuthn {
   get(options: WebAuthnGetOptions): Promise<WebAuthnAssertion>;
 }
 
+/** A Web Crypto AES-256-GCM key. Only the owner kernel encrypts with it. */
+export interface DeviceKey {
+  readonly type: string;
+  /** Always `false`: the key never leaves Web Crypto. */
+  readonly extractable: boolean;
+}
+
+/** Keys that stay on this device across reloads. A wipe of the store deletes them. */
+export interface DeviceKeys {
+  /** Replaces any key of the same name. */
+  create(name: string): Promise<DeviceKey>;
+  get(name: string): Promise<DeviceKey | undefined>;
+  delete(name: string): Promise<void>;
+}
+
 /** Gives the result of `fn`. A throw from `fn` releases the name. */
 export type PlatformLock = <A>(name: string, fn: () => Promise<A>) => Promise<A>;
 
@@ -100,4 +115,6 @@ export interface Platform {
   readonly store: LocalStore;
   /** `undefined` where the platform has no WebAuthn. */
   readonly webauthn: WebAuthn | undefined;
+  /** Absent where the platform cannot keep a key out of reach of the app. */
+  readonly deviceKeys?: DeviceKeys;
 }

@@ -32,6 +32,8 @@ export {
   type Lookup,
 } from './indexer.js';
 export type {
+  DeviceKey,
+  DeviceKeys,
   HttpRequest,
   HttpResponse,
   LocalStore,
