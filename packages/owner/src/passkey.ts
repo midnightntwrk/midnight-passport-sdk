@@ -52,7 +52,7 @@ export interface Passkey {
   readonly credentialId: Uint8Array;
   /** 64 bytes, `x` then `y`, big-endian. */
   readonly publicKey: Uint8Array;
-  /** The WebAuthn `user.id`, which the SDK draws at random. */
+  /** The WebAuthn `user.id`. */
   readonly userId: Uint8Array;
 }
 
@@ -112,13 +112,18 @@ export async function createPasskey(
     readonly user: { readonly name: string; readonly displayName: string };
     /** The PRF `eval` inputs, read in the same prompt where the authenticator allows it. */
     readonly prf?: WebAuthnPrfValues;
+    /** 32 bytes: a mode 1 birth gives the account address. Default: random. */
+    readonly userId?: Uint8Array;
   },
   options?: CallOptions,
 ): Promise<CreatedPasskey> {
+  if (site.userId !== undefined && site.userId.length !== 32) {
+    throw new RangeError('userId must be 32 bytes.');
+  }
   const webauthn = passkeyWebAuthn(site);
   const challenge = site.platform.randomBytes(32);
-  // A random id, so a new passkey never replaces another passkey of the same user.
-  const userId = site.platform.randomBytes(32);
+  // Random with no address, so a new passkey never replaces another passkey of the same user.
+  const userId = site.userId?.slice() ?? site.platform.randomBytes(32);
   const created = await webauthn.create({
     rp: { id: site.rpId, name: site.rpName },
     user: { ...site.user, id: userId },
