@@ -211,15 +211,17 @@ The workspace lint and the manifest test enforce these rules on each change.
 
 The kernel in `owner` is the only code that holds these secrets in plaintext:
 
-- the PRF output of the passkey, only to derive the keys of the two wraps;
+- the PRF output of the passkey, only to derive the keys of the wraps;
 - the maintenance authority key, during a birth or a maintenance update
   (provisional, [ADR 0014](./adr/0014-account-secrets-and-deploy-inputs.md));
-- the temporary JubJub key of a signed-bootstrap birth, until it approves the
-  first passkey (provisional: where it is kept before the PRF exists is open);
+- the temporary JubJub key of a signed-bootstrap birth, until activation. Before
+  the passkey exists, it and the other two keys wait under a non-extractable
+  device key ([ADR 0016](./adr/0016-signed-bootstrap-birth-secrets-and-network.md));
 - the WPP account key, and the package keys derived from it, before the
   handoff;
 - the viewing key;
-- the keys of the authority wrap and the viewing-key wrap, for one operation;
+- the keys of the authority, viewing-key, and temporary-key wraps, for one
+  operation;
 - the recovery secret `s`, only during a session or a recovery (section
   "Recovery");
 - the guardian secret, when this user acts as a guardian, only during one
