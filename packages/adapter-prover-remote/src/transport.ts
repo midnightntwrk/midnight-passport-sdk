@@ -1,5 +1,6 @@
 import {
   CancelledError,
+  checkServiceUrl,
   NetworkError,
   PassportError,
   header,
@@ -32,16 +33,8 @@ function sleep(call: Call, ms: number, clock: Clock): Promise<void> {
   );
 }
 
-const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?(\/|$)/;
-const SECURE = /^https:\/\/[^/?#@\s]+(\/|$)/;
-
-/** Throws on a URL that is not `https:` or loopback `http:`, or has a query, fragment, or user. */
-export function serviceUrl(url: string): string {
-  if (/[?#@\s]/.test(url) || !(SECURE.test(url) || LOOPBACK.test(url))) {
-    throw new TypeError('The prover URL must be https, or http on a loopback host.');
-  }
-  return url.replace(/\/+$/, '');
-}
+/** Throws as `checkServiceUrl` does. */
+export const serviceUrl = (url: string): string => checkServiceUrl('url', url).replace(/\/+$/, '');
 
 export interface Query {
   readonly key: string;

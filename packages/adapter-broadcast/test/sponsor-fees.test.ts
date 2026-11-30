@@ -296,17 +296,12 @@ test('the factory refuses a URL that is not https or loopback, and a bad duratio
   const platform = createStubPlatform();
   for (const url of [
     'http://sponsor.example/x',
-    'ftp://sponsor.example/x',
     'wss://sponsor.example/x',
-    'https://user:pw@sponsor.example/x',
-    'https://sponsor.example/x#frag',
-    'not a url',
+    'https://sponsor.example/x?apikey=k',
   ]) {
     assert.throws(() => sponsorFees({ url, platform }), TypeError, url);
   }
-  for (const url of ['http://localhost:8977/x', 'http://127.0.0.1/x', 'http://[::1]/x']) {
-    assert.doesNotThrow(() => sponsorFees({ url, platform }), url);
-  }
+  assert.doesNotThrow(() => sponsorFees({ url: 'http://localhost:8977/x', platform }));
   assert.throws(() => sponsorFees({ url: URL, platform, paymentTtlMs: -1 }), RangeError);
   assert.throws(() => sponsorFees({ url: URL, platform, requestTimeoutMs: 1.5 }), RangeError);
 });

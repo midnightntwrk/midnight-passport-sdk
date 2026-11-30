@@ -36,6 +36,7 @@ test('the factory refuses a bad URL with TypeError and a bad default timeout wit
       ...(defaultTimeoutMs === undefined ? {} : { defaultTimeoutMs }),
     });
   assert.throws(make('http://prover.example'), TypeError);
+  assert.throws(make('https://prover.example/?apikey=k'), TypeError);
   assert.throws(make('https://prover.example', Infinity), RangeError);
   assert.doesNotThrow(make('https://prover.example', 1000));
 });

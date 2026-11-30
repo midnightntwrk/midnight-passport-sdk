@@ -28,6 +28,13 @@
 
 Each service sits behind a seam, and each one is replaceable.
 
+`adapter-prover-remote`, `adapter-broadcast`, and `adapter-indexer` check each
+service URL when they are made. An HTTP URL must be `https:`, or `http:` on a
+loopback host. A socket URL (`indexerWsUrl`) must be `wss:`, or `ws:` on a
+loopback host. The node URL of `nodeBroadcast` can be either kind. The
+adapter refuses a URL with user info, a query, or a fragment, so no API key
+can go in the query or the user info.
+
 | Service | What it does | What it can see or do | Called through |
 |---|---|---|---|
 | WaaS provider (optional) | Holds the backup owner key of the user, signs ACC challenges, and keeps account metadata | It holds a full-authority key, isolated to the Passport app. It reads the public metadata. | `adapter-waas` |

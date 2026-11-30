@@ -1,5 +1,6 @@
 import {
   CancelledError,
+  checkServiceUrl,
   PaymentExpiredError,
   checkTimerMs,
   clearTimer,
@@ -19,7 +20,7 @@ import {
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
 import { checkCallIndex, extrinsicHex, type CallIndex } from './extrinsic.js';
-import { checkUrl, hostWebSocket, isSocketUrl } from './host.js';
+import { hostWebSocket, isSocketUrl } from './host.js';
 import { earliestTtl, loadLedger } from './ledger.js';
 import {
   createNodeClient,
@@ -65,7 +66,7 @@ const REFUSAL_LOOKBACK = 64;
  * `TypeError` or `RangeError`.
  */
 export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
-  const url = checkUrl('url', options.url, 'either');
+  const url = checkServiceUrl('url', options.url, 'either');
   const socket = isSocketUrl(url) ? (options.webSocket ?? hostWebSocket()) : undefined;
   if (isSocketUrl(url) && !socket) throw new TypeError('url needs a WebSocket, and none is here.');
   const callIndex = checkCallIndex(options.callIndex ?? DEFAULT_CALL_INDEX);

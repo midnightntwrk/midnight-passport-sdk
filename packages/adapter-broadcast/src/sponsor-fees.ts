@@ -9,6 +9,7 @@ import type {
 } from '@midnightntwrk/ledger-v9';
 import {
   CancelledError,
+  checkServiceUrl,
   ProofExpiredError,
   RefusalError,
   SponsorUnavailableError,
@@ -20,7 +21,6 @@ import {
   type Platform,
   type SponsorAnswer,
 } from '@midnight-ntwrk/mn-passport-core';
-import { checkUrl } from './host.js';
 import { earliestTtl, loadLedger, type Ledger } from './ledger.js';
 import { field, fromHex, json, send, toHex } from './request.js';
 
@@ -60,7 +60,7 @@ export class SponsorAlteredError extends RefusalError {
  * throws `RangeError`.
  */
 export function sponsorFees(options: SponsorFeesOptions): Fees {
-  const url = checkUrl('url', options.url);
+  const url = checkServiceUrl('url', options.url);
   const { platform } = options;
   const paymentTtlMs = checkTimerMs('paymentTtlMs', options.paymentTtlMs ?? DEFAULT_PAYMENT_TTL_MS);
   const requestTimeoutMs = checkTimerMs(
