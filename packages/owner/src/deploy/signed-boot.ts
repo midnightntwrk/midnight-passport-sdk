@@ -4,6 +4,7 @@ import {
   type ContractAddress,
   type WebAuthnPolicy,
 } from '@midnight-ntwrk/mn-passport-core';
+import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
 import { ascii, fromHex } from '../bytes.js';
 import { contractPoint, contractPolicy, type ContractPolicy } from './birth.js';
 
@@ -57,10 +58,9 @@ export function bootstrapNetwork(
   network: BootstrapNetwork,
 ): Uint8Array {
   const { caip2Id, genesisHash, anchorHeight = 0n, anchorHash = genesisHash } = network;
-  // One spelling per network, else two configs of one chain give two domains.
-  if (!/^midnight:[a-z0-9_-]{1,32}$/.test(caip2Id)) {
-    throw new RangeError('caip2Id must be a lowercase Midnight CAIP-2 ID.');
-  }
+  // One spelling per network, else two configs of one chain give two domains. The caller checks
+  // the registry.
+  midnightChainId(caip2Id, { allowUnregistered: true });
   if (isZero(genesisHash) || isZero(anchorHash)) {
     throw new RangeError('The genesis and anchor hashes must not be zero.');
   }
