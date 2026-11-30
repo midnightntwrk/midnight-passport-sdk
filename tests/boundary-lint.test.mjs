@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCOPE } from '../scripts/dependency-graph.mjs';
-import { lintWorkspace } from '../scripts/lint-boundaries.mjs';
+import { lintExamples, lintWorkspace } from '../scripts/lint-boundaries.mjs';
 
 /** @type {string[]} */
 const fixtures = [];
@@ -127,4 +127,28 @@ test('a scaffolded package with no src fails', () => {
   const root = workspace({ core: null });
   const { violations } = lintWorkspace(root);
   assert.ok(violations.some((v) => v.includes('"core" has no src/')));
+});
+
+test('an example imports only published entry points, and no path outside it', () => {
+  assert.deepEqual(lintExamples(fileURLToPath(new URL('..', import.meta.url))), []);
+  const root = workspace({ core: { 'index.ts': 'export {};\n' } });
+  writeFileSync(
+    join(root, 'packages/core/package.json'),
+    JSON.stringify({ exports: { '.': './dist/index.js', './chain': './dist/chain.js' } }),
+  );
+  const src = join(root, 'examples/page/src');
+  mkdirSync(src, { recursive: true });
+  const allowed = imp('core') + imp('core/chain') + "import './flow.js';\n";
+  writeFileSync(join(src, 'ok.ts'), allowed);
+  writeFileSync(
+    join(src, 'deep.ts'),
+    imp('core/dist/hex.js') +
+      "import '../../../packages/core/src/hex.js';\n" +
+      `import '../node_modules/${SCOPE}core/dist/hex.js';\n`,
+  );
+  assert.deepEqual(lintExamples(root), [
+    `examples/page/src/deep.ts: "${SCOPE}core/dist/hex.js" is not a published entry point.`,
+    'examples/page/src/deep.ts: "../../../packages/core/src/hex.js" leaves the example.',
+    `examples/page/src/deep.ts: "../node_modules/${SCOPE}core/dist/hex.js" leaves the example.`,
+  ]);
 });
