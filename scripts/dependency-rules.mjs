@@ -1,6 +1,3 @@
-// Manifest- and project-reference-level check of the dependency graph
-// (docs/architecture.md, "Dependency rules"). The import-level twin is
-// scripts/lint-boundaries.mjs; both consume scripts/dependency-graph.mjs.
 // An empty workspace passes, and each package added later is checked:
 // - its directory is in the graph, and its name is the scoped package name;
 // - each @midnight-ntwrk/mn-passport-* dependency is a permitted edge;

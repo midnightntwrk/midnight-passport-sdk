@@ -101,15 +101,20 @@ test('an adapter importing outside its allowed list fails', () => {
   );
 });
 
-test('a platform-neutral package importing a Node built-in fails', () => {
+test('a platform-neutral package importing a Node built-in fails, with or without node:', () => {
   const root = workspace({
-    core: { 'index.ts': "import { readFileSync } from 'node:fs';\nexport {};\n" },
+    core: {
+      'index.ts':
+        "import { readFileSync } from 'node:fs';\nimport { randomBytes } from 'crypto';\nexport {};\n",
+      'later.ts': "export const load = () => import('fs/promises');\n",
+    },
   });
   const { violations } = lintWorkspace(root);
-  assert.ok(
-    violations.some((v) => v.includes('"core" must not import "node:fs"')),
-    violations.join('\n'),
-  );
+  for (const name of ['node:fs', 'crypto', 'fs/promises'])
+    assert.ok(
+      violations.some((v) => v.includes(`"core" must not import "${name}"`)),
+      violations.join('\n'),
+    );
 });
 
 test('a package that is not in the graph fails', () => {
