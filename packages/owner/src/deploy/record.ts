@@ -43,8 +43,8 @@ export interface SignedBirthRecord {
   readonly staleDeviceKey: string | undefined;
   readonly authority: { readonly publicKey: string; readonly wrap: string };
   readonly viewing: { readonly publicKey: string; readonly wrap: string };
-  /** The public key is hex of `x ‖ y`. */
-  readonly temporary: { readonly publicKey: string; readonly wrap: string };
+  /** The public key is hex of `x ‖ y`. The wrap is dropped once the activation is final. */
+  readonly temporary: { readonly publicKey: string; readonly wrap: string | undefined };
   /** `undefined` until the passkey is registered. */
   readonly passkey: { readonly credentialId: string; readonly publicKey: string } | undefined;
   /** `true` from just before the passkey create until its record is saved. */
@@ -53,6 +53,10 @@ export interface SignedBirthRecord {
 }
 
 export type AnyBirthRecord = BirthRecord | SignedBirthRecord;
+
+// The boot secret activates the account once. A reorg can undo an activation that is not final.
+export const holdsBootSecret = (record: AnyBirthRecord): boolean =>
+  record.version === 1 ? record.salt !== undefined : record.temporary.wrap !== undefined;
 
 export class DeployRecordInvalidError extends PassportError {
   readonly _tag = 'DeployRecordInvalidError';
@@ -116,7 +120,9 @@ function isRecord(value: unknown): value is AnyBirthRecord {
     isPolicy(value.policy) &&
     (value.deviceKey === undefined || typeof value.deviceKey === 'string') &&
     (value.staleDeviceKey === undefined || typeof value.staleDeviceKey === 'string') &&
-    isWrapped(value.temporary) &&
+    isObject(value.temporary) &&
+    isHex(value.temporary.publicKey) &&
+    (value.temporary.wrap === undefined || isHex(value.temporary.wrap)) &&
     (value.registering === undefined || value.registering === true) &&
     (passkey === undefined ||
       (isObject(passkey) && isHex(passkey.credentialId) && isHex(passkey.publicKey)))

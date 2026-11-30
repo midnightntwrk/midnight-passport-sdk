@@ -23,6 +23,7 @@ import {
   saveRecord,
   type AccLookupModule,
   type AccountLedger,
+  type BirthRecord,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { lookupWith } from '../dist/account.js';
 import { contractPoint } from '../dist/deploy/birth.js';
@@ -122,16 +123,19 @@ async function setup(): Promise<{
   chain: FakeChain;
   lookup: (view: View, indexer?: Indexer) => ReturnType<typeof lookupWith>;
   store: LocalStore;
+  record: BirthRecord;
   address: string;
   pk: ReturnType<typeof contractPoint>;
 }> {
   const chain = new FakeChain();
   const store = memoryStore();
-  const record = newRecord();
+  // A run drops the salt once the activation is final.
+  const record = { ...newRecord(), salt: undefined };
   await saveRecord(store, record);
   return {
     chain,
     store,
+    record,
     address: record.address,
     pk: contractPoint(Buffer.from(record.passkey.publicKey, 'hex')),
     lookup: (view, indexer = chain.indexer) => lookup(store, view, indexer),
@@ -195,23 +199,27 @@ test('an account that is not on chain, not active, or not complete is still depl
   assert.equal((await lookup({ ...view, booted: false })).state, 'deploying');
 });
 
-test('a complete account is ready with the live use counter of this passkey', async () => {
-  const { chain, lookup, address, pk } = await setup();
+test('a complete account is ready with the live use counter of this passkey, once its salt is dropped', async () => {
+  const { chain, lookup, store, record, address, pk } = await setup();
   chain.state = await onChain(ALL);
-  const found = await lookup({
+  const view = {
     booted: true,
     nonce: 3n,
     epoch: 1n,
     entries: new Set([fakeEntry(address, pk, 1n, 2n)]),
-  });
+  };
+  const found = await lookup(view);
   assert.equal(found.state, 'ready');
   assert.equal(found.state === 'ready' && found.useCounter, 2n);
   await assert.rejects(lookup({ booted: true, nonce: 3n, entries: new Set() }), {
     code: 'ACCOUNT_MISMATCH',
   });
+  await saveRecord(store, { ...record, salt: '11'.repeat(32) });
+  const held = await lookup(view);
+  assert.equal(held.state === 'deploying' && held.step, 'update');
 });
 
-test('a mode 1 account shows each step from the record and the chain, then is ready at its passkey entry', async () => {
+test('a mode 1 account shows each step from the record and the chain, then is ready at its passkey entry once the temporary key is dropped', async () => {
   const chain = new FakeChain();
   const store = memoryStore();
   const record = testSignedRecord(newRecord());
@@ -226,7 +234,8 @@ test('a mode 1 account shows each step from the record and the chain, then is re
   assert.equal(await step(NO_VIEW), 'deploy');
   chain.state = await onChain(['deposit_a', 'activate_initial_passkey']);
   assert.equal(await step(NO_VIEW), 'register');
-  await saveRecord(store, { ...record, deviceKey: undefined, passkey });
+  const registered = { ...record, deviceKey: undefined, passkey };
+  await saveRecord(store, registered);
   assert.equal(await step(NO_VIEW), 'activate');
   assert.equal(await step(booted), 'update');
   chain.state = await onChain([
@@ -235,6 +244,10 @@ test('a mode 1 account shows each step from the record and the chain, then is re
     'activate_initial_passkey',
     'add_device_with_p256',
   ]);
+  // A run that stopped before the activation was final kept the wrap. Only a run drops it.
+  assert.equal(await step(booted), 'update');
+  const temporary = { ...record.temporary, wrap: undefined };
+  await saveRecord(store, { ...registered, temporary });
   const found = await lookup(store, booted, chain.indexer);
   assert.equal(found.state === 'ready' && found.useCounter, 1n);
 });

@@ -200,6 +200,12 @@ test('after a reload the birth keys open from the device key, then from one PRF 
     record,
   );
   assert.equal(reads, 1);
+  const active = { ...registered, temporary: { ...registered.temporary, wrap: undefined } };
+  await assert.rejects(
+    openSignedBirth({ ledger, circuits, record: active, deviceKeys, passkey }),
+    RangeError,
+  );
+  assert.equal(reads, 1, 'an active account is refused before the prompt');
   await assert.rejects(openSignedBirth({ ledger, circuits, record, deviceKeys }), {
     code: 'DEVICE_KEY_LOST',
   });

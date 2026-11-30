@@ -180,7 +180,10 @@ export async function registerPasskey(
   options: RegisterOptions,
 ): Promise<{ readonly record: SignedBirthRecord; readonly passkey: Passkey }> {
   const { record, site } = options;
-  if (record.deviceKey === undefined) throw new RangeError('The record has its passkey already.');
+  const temporary = record.temporary.wrap;
+  if (record.deviceKey === undefined || temporary === undefined) {
+    throw new RangeError('The record has its passkey already.');
+  }
   const device = await options.deviceKeys.get(record.deviceKey);
   if (device === undefined) throw new DeviceKeyLostError();
   // The boot commits to the policy, so a passkey of another site can never activate.
@@ -214,7 +217,7 @@ export async function registerPasskey(
   const wraps: BirthWraps = await rewrapUnderPrf(device, prf, {
     authority: bytesOf(record.authority),
     viewing: bytesOf(record.viewing),
-    temporary: bytesOf(record.temporary),
+    temporary: bytesOf({ publicKey: record.temporary.publicKey, wrap: temporary }),
   });
   const next: SignedBirthRecord = {
     ...record,
@@ -348,11 +351,16 @@ export interface OpenSignedBirthOptions {
   readonly passkey?: SessionPasskey;
 }
 
-/** The keys that a resumed mode 1 run needs. Before registration it needs no prompt. */
+/**
+ * The keys that a resumed mode 1 run needs. Before registration it needs no prompt. An active
+ * account has no temporary key, so it rejects: use `openAuthority`.
+ */
 export async function openSignedBirth(
   options: OpenSignedBirthOptions,
 ): Promise<{ readonly authority: AuthorityKey; readonly temporary: TemporaryBootKey }> {
   const { record } = options;
+  const temporaryWrap = record.temporary.wrap;
+  if (temporaryWrap === undefined) throw new RangeError('The account is active already.');
   let first: Uint8Array | DeviceKey;
   let again: Uint8Array | DeviceKey;
   if (record.deviceKey !== undefined) {
@@ -374,7 +382,14 @@ export async function openSignedBirth(
     zeroSource(again);
     throw lost();
   }
-  const temporary = await TemporaryBootKey.open(options.circuits, again, bytesOf(record.temporary));
+  const temporary = await TemporaryBootKey.open(
+    options.circuits,
+    again,
+    bytesOf({
+      publicKey: record.temporary.publicKey,
+      wrap: temporaryWrap,
+    }),
+  );
   if (temporary === undefined) {
     authority.dispose();
     throw lost();
