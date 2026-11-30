@@ -2,7 +2,7 @@ import type { AccManifest } from '@midnight-ntwrk/mn-passport-contract';
 import { PassportError } from '@midnight-ntwrk/mn-passport-core';
 import { packWaves, type WavePrice } from './plan.js';
 import type { Ledger } from './price.js';
-import type { AnyBirthRecord } from './record.js';
+import type { SignedBirthRecord } from './record.js';
 
 /** The circuits that let a dApp's JubJub grant key spend under its grant. */
 export function grantSpendCircuits(manifest: AccManifest): readonly string[] {
@@ -40,7 +40,7 @@ export interface AdditionOptions {
  * Appends updates for the circuits that neither the chain nor the plan has. Save the record, then
  * `runBirth` sends each update whose circuits the chain lacks.
  */
-export function planAddition<R extends AnyBirthRecord>(record: R, options: AdditionOptions): R {
+export function planAddition<R extends SignedBirthRecord>(record: R, options: AdditionOptions): R {
   if (!canAddCircuits(options.ledger, options.state)) throw new AuthorityRetiredError();
   const onChain = new Set(
     options.ledger.ContractState.deserialize(options.state).operations().map(String),

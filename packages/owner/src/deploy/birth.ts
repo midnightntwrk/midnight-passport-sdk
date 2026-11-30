@@ -21,24 +21,15 @@ import {
   type WrappedKey,
   type WrapSource,
 } from '../kernel/index.js';
-import { requireActivation, type BirthPlan } from './plan.js';
+import type { BirthPlan } from './plan.js';
 import { VERIFIER_KEY_VERSION, type Ledger } from './price.js';
-import type { AnyBirthRecord, BirthRecord } from './record.js';
+import type { SignedBirthRecord } from './record.js';
 
-/** The caller's passkey. Its PRF reads live in the platform adapter. */
-export interface BirthPasskey {
-  readonly credentialId: Uint8Array;
-  /** `x ‖ y`, 64 bytes, big-endian. */
-  readonly publicKey: Uint8Array;
-  readonly policy: WebAuthnPolicy;
-  /** The PRF results of the create, when the platform gave them. */
-  readonly created?: PrfResult | undefined;
-  /** One prompt. A birth asks for both inputs only when the create gave no PRF result. */
+/** A session's passkey: the record names its key and policy. The adapter reads its PRF. */
+export interface SessionPasskey {
+  /** One prompt. */
   readPrf(inputs: Partial<PrfInputs>): Promise<PrfResult>;
 }
-
-/** A session's passkey: the record names its key and policy. */
-export type SessionPasskey = Pick<BirthPasskey, 'readPrf'>;
 
 export class ViewingWrapError extends PassportError {
   readonly _tag = 'ViewingWrapError';
@@ -50,13 +41,13 @@ export class ViewingWrapError extends PassportError {
   }
 }
 
-/** One prompt. Refuses a mode 1 record whose secrets are still under the device key. */
+/** One prompt. Refuses a record whose secrets are still under the device key. */
 export async function readSessionPrf(
   passkey: SessionPasskey,
-  record: AnyBirthRecord,
+  record: SignedBirthRecord,
   which: 'first' | 'second',
 ): Promise<Uint8Array> {
-  if (record.version === 2 && record.deviceKey !== undefined) {
+  if (record.deviceKey !== undefined) {
     throw new RangeError('The record has no passkey yet.');
   }
   const { first, second } = await prfInputs();
@@ -68,7 +59,7 @@ export async function readSessionPrf(
 export async function openAuthority(
   ledger: Ledger,
   passkey: SessionPasskey,
-  record: AnyBirthRecord,
+  record: SignedBirthRecord,
 ): Promise<AuthorityKey> {
   const key = await AuthorityKey.open(ledger, await readSessionPrf(passkey, record, 'first'), {
     publicKey: fromHex(record.authority.publicKey),
@@ -82,7 +73,7 @@ export async function openAuthority(
 export async function openViewing(
   kernel: Kernel,
   passkey: SessionPasskey,
-  record: AnyBirthRecord,
+  record: SignedBirthRecord,
 ): Promise<SecretHandle> {
   const secret = await openViewingKey(await readSessionPrf(passkey, record, 'second'), {
     publicKey: fromHex(record.viewing.publicKey),
@@ -97,7 +88,7 @@ export interface ContractPolicy {
   readonly origin: Uint8Array;
 }
 
-/** The parts of the compiled ACC module that a birth runs. The app bundles the module. */
+/** The constructor of the compiled ACC module. The app bundles the module. */
 export interface AccBirthModule {
   readonly contract: {
     initialState(
@@ -111,32 +102,15 @@ export interface AccBirthModule {
       bootstrapNetwork: Uint8Array,
     ): Promise<{ readonly currentContractState: { serialize(): Uint8Array } }>;
   };
-  readonly pureCircuits: {
-    derive_boot_commitment_with_p256(
-      salt: Uint8Array,
-      pk: Secp256r1Point,
-      policy: ContractPolicy,
-    ): Uint8Array;
-  };
 }
 
 export interface BirthOptions {
   readonly ledger: Ledger;
   readonly kernel: Kernel;
-  readonly module: AccBirthModule;
-  readonly passkey: BirthPasskey;
   readonly plan: BirthPlan;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
   readonly networkId: string;
   readonly randomBytes: (length: number) => Uint8Array;
-}
-
-export interface Birth {
-  readonly record: BirthRecord;
-  /** Signs the updates of this birth. The caller disposes it after the last one lands. */
-  readonly authority: AuthorityKey;
-  /** The kernel's copy of the viewing secret. */
-  readonly viewing: SecretHandle;
 }
 
 const big = (bytes: Uint8Array): bigint => BigInt(`0x${toHex(bytes)}`);
@@ -148,59 +122,6 @@ export function contractPoint(publicKey: Uint8Array): Secp256r1Point {
 
 export function contractPolicy(policy: WebAuthnPolicy): ContractPolicy {
   return { rp_id_hash: policy.rpIdHash, origin: ascii(policy.origin) };
-}
-
-/**
- * Makes the keys, runs the constructor, and builds the deploy. Nothing is sent.
- * Save the record before the first send.
- */
-export async function prepareBirth(options: BirthOptions): Promise<Birth> {
-  const { ledger, kernel, module, passkey, plan } = options;
-  requireActivation(plan, 0);
-  const created = passkey.created;
-  const prf =
-    created?.first !== undefined && created.second !== undefined
-      ? created
-      : await passkey.readPrf(await prfInputs());
-  const { key: authority, wrapped } = await AuthorityKey.create(ledger, takePrf(prf, 'first'));
-  const { viewing, handle } = await holdViewing(kernel, takePrf(prf, 'second'));
-
-  const salt = options.randomBytes(32);
-  const pk = contractPoint(passkey.publicKey);
-  const policy = contractPolicy(passkey.policy);
-  // TODO: drop the mode 0 birth once the SDK activates a mode 1 birth.
-  const boot = module.pureCircuits.derive_boot_commitment_with_p256(salt, pk, policy);
-  // Mode 0 is the legacy boot commitment. It requires a zero network.
-  const constructed = await construct(
-    module.contract,
-    options.randomBytes,
-    boot,
-    viewing.publicKey,
-    0n,
-    new Uint8Array(32),
-  );
-  const deploy = await deployOf(options, constructed, authority);
-  return {
-    authority,
-    viewing: handle,
-    record: {
-      version: 1,
-      networkId: options.networkId,
-      address: deploy.address,
-      deploy: toHex(deploy.tx),
-      plan,
-      authority: { publicKey: toHex(wrapped.publicKey), wrap: toHex(wrapped.wrap) },
-      passkey: {
-        credentialId: toHex(passkey.credentialId),
-        publicKey: toHex(passkey.publicKey),
-        rpIdHash: toHex(passkey.policy.rpIdHash),
-        origin: passkey.policy.origin,
-      },
-      salt: toHex(salt),
-      viewing: { publicKey: toHex(viewing.publicKey), wrap: toHex(viewing.wrap) },
-      inFlight: undefined,
-    },
-  };
 }
 
 export async function holdViewing(
@@ -220,7 +141,6 @@ export async function construct(
   randomBytes: (length: number) => Uint8Array,
   boot: Uint8Array,
   encryptionKey: Uint8Array,
-  mode: bigint,
   network: Uint8Array,
 ): Promise<{ readonly currentContractState: { serialize(): Uint8Array } }> {
   const runtime = await import('@midnight-ntwrk/compact-runtime');
@@ -232,7 +152,8 @@ export async function construct(
     { x: 0n, y: 1n },
     new Uint8Array(64),
     VETO_WINDOW_SECONDS,
-    mode,
+    // The signed bootstrap: the deploy needs no passkey.
+    1n,
     network,
   );
 }
@@ -270,7 +191,7 @@ export async function deployOf(
 /** The record's deploy in a new intent. The nonce and so the address stay. */
 export function deployTransaction(
   ledger: Ledger,
-  record: AnyBirthRecord,
+  record: SignedBirthRecord,
   ttlMs: number,
 ): Uint8Array {
   const old = ledger.Transaction.deserialize(
@@ -296,7 +217,7 @@ export function deployTransaction(
 /** Signs update `index` of the plan at `counter`, the chain's current authority counter. */
 export async function updateTransaction(
   ledger: Ledger,
-  record: AnyBirthRecord,
+  record: SignedBirthRecord,
   authority: AuthorityKey,
   index: number,
   counter: bigint,

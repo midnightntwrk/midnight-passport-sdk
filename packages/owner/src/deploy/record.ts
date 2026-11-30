@@ -2,35 +2,15 @@ import { PassportError, type LocalStore } from '@midnight-ntwrk/mn-passport-core
 import { ascii, fromAscii } from '../bytes.js';
 import type { BirthPlan } from './plan.js';
 
-/** Everything a resume needs. It holds public data and ciphertext only. */
-export interface BirthRecord {
-  readonly version: 1;
-  readonly networkId: string;
-  readonly address: string;
-  /** Hex of an unproven transaction that holds the deploy. The deploy keeps its nonce, so the address holds. */
-  readonly deploy: string;
-  readonly plan: BirthPlan;
-  /** The BIP-340 committee key and its PRF wrap. */
-  readonly authority: { readonly publicKey: string; readonly wrap: string };
-  readonly passkey: {
-    readonly credentialId: string;
-    /** Hex of `x ‖ y`. */
-    readonly publicKey: string;
-    readonly rpIdHash: string;
-    readonly origin: string;
-  };
-  /** Hex. Dropped once activation lands. */
-  readonly salt: string | undefined;
-  readonly viewing: { readonly publicKey: string; readonly wrap: string };
-  /** The last paid transaction, until it lands or its TTL passes. */
-  readonly inFlight: { readonly id: string; readonly notAfter: number } | undefined;
-}
-
-/** A mode 1 birth. Each wrap is under the device key until the passkey exists, then under its PRF. */
+/**
+ * Everything a resume needs. It holds public data and ciphertext only. Each wrap is under the
+ * device key until the passkey exists, then under its PRF.
+ */
 export interface SignedBirthRecord {
   readonly version: 2;
   readonly networkId: string;
   readonly address: string;
+  /** Hex of an unproven transaction that holds the deploy. The deploy keeps its nonce, so the address holds. */
   readonly deploy: string;
   readonly plan: BirthPlan;
   /** Hex of the network domain that the constructor sealed. */
@@ -75,11 +55,9 @@ export interface ActivationApproval {
   };
 }
 
-export type AnyBirthRecord = BirthRecord | SignedBirthRecord;
-
 // The boot secret activates the account once. A reorg can undo an activation that is not final.
-export const holdsBootSecret = (record: AnyBirthRecord): boolean =>
-  record.version === 1 ? record.salt !== undefined : record.temporary.wrap !== undefined;
+export const holdsBootSecret = (record: SignedBirthRecord): boolean =>
+  record.temporary.wrap !== undefined;
 
 export class DeployRecordInvalidError extends PassportError {
   readonly _tag = 'DeployRecordInvalidError';
@@ -124,10 +102,11 @@ function isApproval(value: unknown): boolean {
 const isPolicy = (value: unknown): boolean =>
   isObject(value) && isHex(value.rpIdHash) && typeof value.origin === 'string';
 
-// The fields that both versions share.
-function isBase(value: Record<string, unknown>): boolean {
-  const { plan, authority, viewing, inFlight } = value;
+function isRecord(value: unknown): value is SignedBirthRecord {
+  if (!isObject(value)) return false;
+  const { plan, authority, viewing, inFlight, passkey } = value;
   return (
+    value.version === 2 &&
     typeof value.networkId === 'string' &&
     isHex(value.address) &&
     isHex(value.deploy) &&
@@ -140,24 +119,7 @@ function isBase(value: Record<string, unknown>): boolean {
     (inFlight === undefined ||
       (isObject(inFlight) &&
         typeof inFlight.id === 'string' &&
-        typeof inFlight.notAfter === 'number'))
-  );
-}
-
-function isRecord(value: unknown): value is AnyBirthRecord {
-  if (!isObject(value) || !isBase(value)) return false;
-  const { passkey } = value;
-  if (value.version === 1) {
-    return (
-      (value.salt === undefined || isHex(value.salt)) &&
-      isPolicy(passkey) &&
-      isObject(passkey) &&
-      isHex(passkey.credentialId) &&
-      isHex(passkey.publicKey)
-    );
-  }
-  return (
-    value.version === 2 &&
+        typeof inFlight.notAfter === 'number')) &&
     isHex(value.network) &&
     isHex(value.boot) &&
     isPolicy(value.policy) &&
@@ -176,7 +138,7 @@ function isRecord(value: unknown): value is AnyBirthRecord {
 const storeKey = (address: string): string => `deploy:${address}`;
 
 /** Claims no account. `saveRecord` does. */
-export async function writeRecord(store: LocalStore, record: AnyBirthRecord): Promise<void> {
+export async function writeRecord(store: LocalStore, record: SignedBirthRecord): Promise<void> {
   await store.set(storeKey(record.address), ascii(JSON.stringify(record)));
 }
 
@@ -184,7 +146,7 @@ export async function writeRecord(store: LocalStore, record: AnyBirthRecord): Pr
 export async function loadRecord(
   store: LocalStore,
   address: string,
-): Promise<AnyBirthRecord | undefined> {
+): Promise<SignedBirthRecord | undefined> {
   const bytes = await store.get(storeKey(address));
   if (bytes === undefined) return undefined;
   let value: unknown;

@@ -13,26 +13,17 @@ test('a stored record that is changed or holds another address is refused', asyn
   assert.equal(await loadRecord(store, 'cd'.repeat(32)), undefined);
 });
 
-test('each record version reads as itself, and a record with the other version number is refused', async () => {
+test('a record reads as itself, and a mode 0 record of version 1 is refused', async () => {
   const address = 'ab'.repeat(32);
   const wrapped = { publicKey: '01', wrap: '02' };
-  const base = {
+  const record = {
+    version: 2,
     networkId: 'undeployed',
     address,
     deploy: '00',
     plan: { waveOne: [], updates: [] },
     authority: wrapped,
     viewing: wrapped,
-  };
-  const v1 = {
-    ...base,
-    version: 1,
-    salt: '03',
-    passkey: { credentialId: '04', publicKey: '05', rpIdHash: '06', origin: 'https://a.test' },
-  };
-  const v2 = {
-    ...base,
-    version: 2,
     network: '07',
     boot: '08',
     policy: { rpIdHash: '06', origin: 'https://a.test' },
@@ -40,12 +31,16 @@ test('each record version reads as itself, and a record with the other version n
     temporary: wrapped,
   };
   const store = memoryStore();
-  const load = async (record: object) => {
-    await store.set(`deploy:${address}`, Buffer.from(JSON.stringify(record)));
+  const load = async (value: object) => {
+    await store.set(`deploy:${address}`, Buffer.from(JSON.stringify(value)));
     return loadRecord(store, address);
   };
-  assert.deepEqual(await load(v1), v1);
-  assert.deepEqual(await load(v2), v2);
-  await assert.rejects(load({ ...v1, version: 2 }), { code: 'DEPLOY_RECORD_INVALID' });
-  await assert.rejects(load({ ...v2, version: 1 }), { code: 'DEPLOY_RECORD_INVALID' });
+  assert.deepEqual(await load(record), record);
+  const v1 = {
+    ...record,
+    version: 1,
+    salt: '03',
+    passkey: { credentialId: '04', publicKey: '05', rpIdHash: '06', origin: 'https://a.test' },
+  };
+  await assert.rejects(load(v1), { code: 'DEPLOY_RECORD_INVALID' });
 });

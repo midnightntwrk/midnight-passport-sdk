@@ -13,18 +13,11 @@ import {
   runBirth,
   saveRecord,
   prfInputs,
-  type AnyBirthRecord,
+  type SignedBirthRecord,
   type WavePrice,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { AuthorityKey } from '../dist/kernel/account-keys.js';
-import {
-  ACTIVATION,
-  FakeChain,
-  memoryStore,
-  testRecord,
-  testSignedRecord,
-  verifierKey,
-} from './fake-chain.js';
+import { ACTIVATION, FakeChain, memoryStore, testRecord, verifierKey } from './fake-chain.js';
 import { prf, prfPasskey } from './fake-webauthn.js';
 
 const oneEach: WavePrice = (_kind, circuits) => (circuits.length === 1 ? 0.4 : 0.8);
@@ -49,27 +42,19 @@ test('the grant-spend set of the pinned build is the three JubJub grant withdraw
   assert.deepEqual(plan.updates.at(-1), grantSpendCircuits(manifest));
 });
 
-/** A booted account of either mode, with its authority under the PRF of `prfPasskey`. */
-async function liveAccount(version: 1 | 2 = 1): Promise<{
+/** A booted account, with its authority under the PRF of `prfPasskey`. */
+async function liveAccount(): Promise<{
   chain: FakeChain;
-  run: (record: AnyBirthRecord | undefined) => Promise<AnyBirthRecord>;
+  run: (record: SignedBirthRecord | undefined) => Promise<SignedBirthRecord>;
   store: ReturnType<typeof memoryStore>;
-  done: AnyBirthRecord;
+  done: SignedBirthRecord;
 }> {
   const chain = new FakeChain();
   const store = memoryStore();
   const { first } = await prfInputs();
   const { key: authority, wrapped } = await AuthorityKey.create(ledger, prf(first));
-  const v1 = testRecord(authority.verifyingKey, Buffer.from(wrapped.wrap).toString('hex'));
-  const record: AnyBirthRecord =
-    version === 1
-      ? v1
-      : {
-          ...testSignedRecord(v1),
-          deviceKey: undefined,
-          passkey: { credentialId: '07', publicKey: '00'.repeat(64) },
-        };
-  const run = async (r: AnyBirthRecord | undefined) => {
+  const record = testRecord(authority.verifyingKey, Buffer.from(wrapped.wrap).toString('hex'));
+  const run = async (r: SignedBirthRecord | undefined) => {
     assert.ok(r);
     // A later session opens the key again from the stored wrap.
     const again = await openAuthority(ledger, prfPasskey(), r);
@@ -92,25 +77,24 @@ async function liveAccount(version: 1 | 2 = 1): Promise<{
   return { chain, run, store, done };
 }
 
-for (const version of [1, 2] as const)
-  test(`a live account of record version ${String(version)} gains new circuits after its birth updates, once each`, async () => {
-    const { chain, run, store, done } = await liveAccount(version);
-    const state = chain.state?.serialize();
-    assert.ok(state);
-    const added = planAddition(done, { ledger, state, circuits: GRANT, price: oneEach });
-    assert.deepEqual(added.plan.updates.slice(2), [[GRANT[0]], [GRANT[1]]]);
-    assert.equal(planAddition(added, { ledger, state, circuits: GRANT, price: oneEach }), added);
-    await saveRecord(store, added);
+test('a live account gains new circuits after its birth updates, once each', async () => {
+  const { chain, run, store, done } = await liveAccount();
+  const state = chain.state?.serialize();
+  assert.ok(state);
+  const added = planAddition(done, { ledger, state, circuits: GRANT, price: oneEach });
+  assert.deepEqual(added.plan.updates.slice(2), [[GRANT[0]], [GRANT[1]]]);
+  assert.equal(planAddition(added, { ledger, state, circuits: GRANT, price: oneEach }), added);
+  await saveRecord(store, added);
 
-    chain.stopAfter = 'update@2';
-    await assert.rejects(run(added));
-    chain.stopAfter = undefined;
-    chain.earlier = 'lands';
-    await run(await loadRecord(store, added.address));
-    assert.deepEqual(chain.sent.slice(4), ['update@2', 'update@3']);
-    const ops = chain.state?.operations().map(String) ?? [];
-    assert.ok(GRANT.every((c) => ops.includes(c)));
-  });
+  chain.stopAfter = 'update@2';
+  await assert.rejects(run(added));
+  chain.stopAfter = undefined;
+  chain.earlier = 'lands';
+  await run(await loadRecord(store, added.address));
+  assert.deepEqual(chain.sent.slice(4), ['update@2', 'update@3']);
+  const ops = chain.state?.operations().map(String) ?? [];
+  assert.ok(GRANT.every((c) => ops.includes(c)));
+});
 
 test('an account with a retired authority cannot plan an addition', async () => {
   const { chain, done } = await liveAccount();

@@ -7,6 +7,7 @@ import { p256 } from '@noble/curves/nist.js';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import {
+  deployTransaction,
   discardPendingPasskey,
   Kernel,
   loadRecord,
@@ -14,13 +15,15 @@ import {
   openSignedBirth,
   openViewing,
   prepareSignedBirth,
+  prfInputs,
   registerPasskey,
   saveRecord,
   type AccSignedBirthModule,
   type SignedBirthOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
+import { openViewingKey } from '../dist/kernel/index.js';
 import { memoryDeviceKeys, memoryStore, verifierKey } from './fake-chain.js';
-import { fakeAuthenticator, fakePlatform, prfPasskey, site } from './fake-webauthn.js';
+import { fakeAuthenticator, fakePlatform, prf, prfPasskey, site } from './fake-webauthn.js';
 
 const fill = (byte: number): Uint8Array => new Uint8Array(32).fill(byte);
 const genesis = fill(9);
@@ -208,7 +211,7 @@ test('after a reload the birth keys open from the device key, then from one PRF 
   assert.equal(deviceKeys.keys.has(name), false);
 });
 
-test('a registered mode 1 record opens its keys as a mode 0 one, and an unregistered one asks for no PRF', async () => {
+test('a registered record opens each key with one PRF read and refuses a changed PRF, and an unregistered one asks for no PRF', async () => {
   const { record, run } = await register();
   const passkey = prfPasskey();
   await assert.rejects(openAuthority(ledger, passkey, record), RangeError);
@@ -219,6 +222,43 @@ test('a registered mode 1 record opens its keys as a mode 0 one, and an unregist
   assert.equal(authority.verifyingKey.value, registered.authority.publicKey);
   await openViewing(new Kernel(), passkey, registered);
   assert.equal(passkey.reads, 2);
+  const changed = {
+    readPrf: async () => ({ first: fill(5), second: fill(5), userVerified: true }),
+  };
+  await assert.rejects(openAuthority(ledger, changed, registered), {
+    code: 'AUTHORITY_KEY_MISMATCH',
+  });
+  await assert.rejects(openViewing(new Kernel(), changed, registered), {
+    code: 'VIEWING_WRAP_MISMATCH',
+  });
+});
+
+test('a registered record holds no PRF output or viewing secret, and a resend of its deploy keeps the address and the authority', async () => {
+  const { run } = await register();
+  const { record } = await run;
+  const { first, second } = await prfInputs();
+  const viewing = await openViewingKey(prf(second), {
+    publicKey: Buffer.from(record.viewing.publicKey, 'hex'),
+    wrap: Buffer.from(record.viewing.wrap, 'hex'),
+  });
+  assert.ok(viewing);
+  const text = JSON.stringify(record);
+  for (const output of [prf(first), prf(second), viewing]) {
+    assert.ok(!text.includes(Buffer.from(output).toString('hex')));
+  }
+  const tx = ledger.Transaction.deserialize(
+    'signature',
+    'pre-proof',
+    'pre-binding',
+    deployTransaction(ledger, record, 120_000),
+  );
+  const deploy = [...(tx.intents?.values() ?? [])].flatMap((i) => i.actions)[0];
+  assert.ok(deploy instanceof ledger.ContractDeploy);
+  assert.equal(deploy.address, record.address);
+  assert.deepEqual(
+    deploy.initialState.maintenanceAuthority.committee.map((key) => key.value),
+    [record.authority.publicKey],
+  );
 });
 
 /** A registration whose page closes after the create: the record with the passkey is never stored. */
@@ -324,7 +364,7 @@ const MANIFEST = new URL('../../contract/generated/passport-manifest.json', impo
 const dir = process.env.ACC_ARTIFACT_DIR;
 
 test(
-  'with the compiled module, the deploy holds mode 1, the record network, and the record boot',
+  'with the compiled module, the deploy holds only wave 1, mode 1, the record network, and the record boot',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const artifact = await openAccArtifact(
@@ -349,6 +389,7 @@ test(
           contract: new compiled.Contract({ held_coin: () => assert.fail('no coin read') }),
           pureCircuits: compiled.pureCircuits,
         },
+        plan: { waveOne: ['deposit_unshielded', 'activate_initial_passkey'], updates: [] },
         verifierKey: (circuit) => artifact.read(`keys/${circuit}.verifier`),
       }),
     );
@@ -360,6 +401,11 @@ test(
     );
     const deploy = [...(tx.intents?.values() ?? [])].flatMap((i) => i.actions)[0];
     assert.ok(deploy instanceof ledger.ContractDeploy);
+    // The constructor's state lists every circuit with no key; none of those may ship.
+    assert.deepEqual(deploy.initialState.operations().map(String).sort(), [
+      'activate_initial_passkey',
+      'deposit_unshielded',
+    ]);
     // The module reads state through compact-runtime, a different WASM instance from the ledger's.
     const runtime = await import('@midnight-ntwrk/compact-runtime');
     const state = compiled.ledger(
