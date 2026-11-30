@@ -24,7 +24,13 @@ export {
   type PasskeySite,
 } from './passkey.js';
 export { planBirth, WaveTooLargeError } from './deploy/plan.js';
-export type { BirthPlan, BirthPlanOptions, WaveKind, WavePrice } from './deploy/plan.js';
+export type {
+  BirthPlan,
+  BirthPlanOptions,
+  BootstrapMode,
+  WaveKind,
+  WavePrice,
+} from './deploy/plan.js';
 export { createWavePrice } from './deploy/price.js';
 export type { Ledger, WavePriceOptions } from './deploy/price.js';
 export {

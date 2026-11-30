@@ -48,10 +48,28 @@ export function packWaves(
   return waves;
 }
 
+/** 0: the legacy boot commitment. 1: the signed bootstrap, with no passkey at the deploy. */
+export type BootstrapMode = 0 | 1;
+
+/** The p256 activation of each mode. The contract refuses it in the other mode. */
+export const ACTIVATION_CIRCUIT: Readonly<Record<BootstrapMode, string>> = {
+  0: 'activate_initial_device_with_p256',
+  1: 'activate_initial_passkey',
+};
+
+/** Refuses a plan whose wave 1 cannot activate in `mode`, before anything is paid. */
+export function requireActivation(plan: BirthPlan, mode: BootstrapMode): void {
+  if (!plan.waveOne.includes(ACTIVATION_CIRCUIT[mode])) {
+    throw new RangeError(`Wave 1 of the plan has no ${ACTIVATION_CIRCUIT[mode]}.`);
+  }
+}
+
 export interface BirthPlanOptions {
   readonly manifest: Pick<AccManifest, 'circuits' | 'waveOne'>;
   readonly arm: AccArm;
   readonly price: WavePrice;
+  /** Default: 0. Mode 1 needs the p256 arm. */
+  readonly mode?: BootstrapMode;
 }
 
 /** The birth set is the shared circuits and the circuits of one arm. */
@@ -59,9 +77,13 @@ export function planBirth(options: BirthPlanOptions): BirthPlan {
   const { manifest, arm, price } = options;
   // The rest of each block stays free for the sponsor's fee and other transactions.
   const headroom = 0.5;
-  const waveOne = manifest.waveOne[arm];
+  const mode = options.mode ?? 0;
+  if (mode === 1 && arm !== 'p256') throw new RangeError('A mode 1 birth needs the p256 arm.');
+  const other = ACTIVATION_CIRCUIT[mode === 1 ? 0 : 1];
+  // The manifest's wave 1 has the mode 0 activation.
+  const waveOne = manifest.waveOne[arm].map((c) => (c === other ? ACTIVATION_CIRCUIT[mode] : c));
   if (price('deploy', waveOne) > headroom) throw new WaveTooLargeError(waveOne);
-  const birth = [...manifest.circuits.shared, ...manifest.circuits[arm]];
+  const birth = [...manifest.circuits.shared, ...manifest.circuits[arm]].filter((c) => c !== other);
   const rest = birth.filter(
     (circuit, i, all) => !waveOne.includes(circuit) && all.indexOf(circuit) === i,
   );

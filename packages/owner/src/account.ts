@@ -14,6 +14,7 @@ import {
 import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 import { contractPoint, contractPolicy } from './deploy/birth.js';
+import { ACTIVATION_CIRCUIT } from './deploy/plan.js';
 import { loadRecord, writeRecord, type AnyBirthRecord } from './deploy/record.js';
 
 const POINTER = 'passport:account:v1';
@@ -129,10 +130,12 @@ export async function lookupWith(
   if (state === undefined) return { state: 'deploying', record };
 
   const binding = await identify(await readDeployedCircuits(state.bytes));
-  const { arms } = binding;
-  if (arms.p256 === 'absent') throw new AccountMismatchError();
+  if (binding.arms.p256 === 'absent') throw new AccountMismatchError();
   const ledger = options.module.ledger(state.bytes);
-  const birthDone = arms.shared === 'complete' && arms.p256 === 'complete';
+  // The p256 arm holds the activation of both modes, and a birth deploys only its own.
+  const other = ACTIVATION_CIRCUIT[record.version === 2 ? 0 : 1];
+  const { missing } = binding;
+  const birthDone = [...missing.shared, ...missing.p256].every((c) => c === other);
   if (!ledger.booted || !birthDone) return { state: 'deploying', record };
   // TODO: find the device entry of a mode 1 record when the SDK activates one.
   if (record.version === 2) return { state: 'deploying', record };
