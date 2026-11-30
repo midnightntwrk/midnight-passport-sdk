@@ -11,6 +11,7 @@ export {
   PrfUnavailableError,
   rewrapUnderPrf,
   takePrf,
+  zeroSource,
 } from './account-keys.js';
 export type { BirthWraps, PrfInputs, PrfResult, WrapSource, WrappedKey } from './account-keys.js';
 export { TemporaryBootKey } from './boot-key.js';
