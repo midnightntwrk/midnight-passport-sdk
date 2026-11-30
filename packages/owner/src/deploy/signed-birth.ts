@@ -4,6 +4,7 @@ import {
   type DeviceKeys,
   type LocalStore,
 } from '@midnight-ntwrk/mn-passport-core';
+import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
 import { saveRecord } from '../account.js';
 import { fromHex } from '../bytes.js';
 import {
@@ -54,8 +55,13 @@ export interface AccSignedBirthModule {
 
 export interface SignedBirthOptions extends Omit<BirthOptions, 'module' | 'passkey'> {
   readonly module: AccSignedBirthModule;
-  /** From the SDK config of the network. The CAIP-2 ID, when given, must be `midnight:<networkId>`. */
+  /**
+   * From the SDK config of the network. The CAIP-2 ID, when given, must be `midnight:<networkId>`.
+   * For a network in the MIP-0008 registry, the genesis hash must be the registry hash.
+   */
   readonly network: Omit<BootstrapNetwork, 'caip2Id'> & { readonly caip2Id?: string };
+  /** Takes a network outside the MIP-0008 registry, such as `undeployed`. For a local chain only. */
+  readonly allowUnregistered?: boolean;
   /** The site of the passkey that the birth registers after the deploy. */
   readonly site: PasskeySite;
   readonly deviceKeys: DeviceKeys;
@@ -90,9 +96,13 @@ export async function prepareSignedBirth(options: SignedBirthOptions): Promise<S
   passkeyWebAuthn(site);
   const policy = webauthnPolicy(site.rpId, site.origin);
   // The deploy goes to `networkId`, so a sealed ID of another chain would be wrong.
-  const caip2Id = `midnight:${options.networkId}`;
+  const chain = midnightChainId(`midnight:${options.networkId}`, options);
+  const { caip2Id } = chain;
   if ((options.network.caip2Id ?? caip2Id) !== caip2Id) {
     throw new RangeError(`The network config is not the one of ${caip2Id}.`);
+  }
+  if (chain.genesisHash !== undefined && toHex(options.network.genesisHash) !== chain.genesisHash) {
+    throw new RangeError(`The genesis hash is not the one of ${caip2Id} in MIP-0008.`);
   }
   const network = bootstrapNetwork(module.pureCircuits, { ...options.network, caip2Id });
   // A new name for each birth, so a second birth cannot replace the key of a saved one.
