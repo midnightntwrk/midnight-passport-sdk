@@ -1,0 +1,21 @@
+{
+  "name": "passport-page",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The example page: create a Passport account with a passkey. Never published.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b tsconfig.test.json",
+    "test": "node --test \"dist-test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@midnight-ntwrk/mn-passport-contract": "workspace:*",
+    "@midnight-ntwrk/mn-passport-core": "workspace:*",
+    "@midnight-ntwrk/mn-passport-owner": "workspace:*"
+  },
+  "devDependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnightntwrk/ledger-v9": "1.0.2"
+  }
+}

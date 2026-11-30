@@ -18,7 +18,13 @@ export default defineConfig(
     languageOptions: {
       parserOptions: {
         // The project service finds only tsconfig.json. Package tests and plugins use other names.
-        project: ['tsconfig.json', 'packages/*/tsconfig.json', 'packages/*/tsconfig.*.json'],
+        project: [
+          'tsconfig.json',
+          'packages/*/tsconfig.json',
+          'packages/*/tsconfig.*.json',
+          'examples/*/tsconfig.json',
+          'examples/*/tsconfig.*.json',
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -52,7 +58,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['packages/*/test/**', 'tests/**', 'packages/dev/**'],
+    files: ['packages/*/test/**', 'examples/*/test/**', 'tests/**', 'packages/dev/**'],
     rules: { '@typescript-eslint/no-empty-function': 'off' },
   },
   {
