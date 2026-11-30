@@ -6,10 +6,11 @@ import {
   JUBJUB_ORDER,
   littleEndian,
   randomJubjubScalar,
+  toHex,
 } from '@midnight-ntwrk/mn-passport-core';
 import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
 import type { SignedBootCircuits } from '../deploy/signed-boot.js';
-import { wrap, type WrappedKey } from './account-keys.js';
+import { unwrap, wrap, zeroSource, type WrappedKey, type WrapSource } from './account-keys.js';
 import { randomBytes } from './web-crypto.js';
 import { zeroize } from './zeroize.js';
 
@@ -32,11 +33,15 @@ export class TemporaryBootKey {
   readonly #circuits: BootKeyCircuits;
   readonly #random: (length: number) => Uint8Array;
 
-  private constructor(circuits: BootKeyCircuits, random: (length: number) => Uint8Array) {
+  private constructor(
+    circuits: BootKeyCircuits,
+    random: (length: number) => Uint8Array,
+    secret: bigint = randomJubjubScalar(random),
+  ) {
     this.#circuits = circuits;
     this.#random = random;
-    this.#secret = randomJubjubScalar(random);
-    this.publicKey = circuits.compute_public_point_with_jubjub(this.#secret);
+    this.#secret = secret;
+    this.publicKey = circuits.compute_public_point_with_jubjub(secret);
   }
 
   /** Only a test replaces `random`. */
@@ -45,6 +50,27 @@ export class TemporaryBootKey {
     random: (length: number) => Uint8Array = randomBytes,
   ): TemporaryBootKey {
     return new TemporaryBootKey(circuits, random);
+  }
+
+  /** `undefined` for a wrap that this source and public key do not open. Zeros a PRF output. */
+  static async open(
+    circuits: BootKeyCircuits,
+    source: WrapSource,
+    wrapped: WrappedKey,
+  ): Promise<TemporaryBootKey | undefined> {
+    let secret: Uint8Array | undefined;
+    try {
+      secret = await unwrap(source, DOMAIN_TAGS.temporaryWrap, wrapped);
+      if (secret === undefined) return undefined;
+      const key = new TemporaryBootKey(circuits, randomBytes, BigInt(`0x${toHex(secret)}`));
+      const { x, y } = key.publicKey;
+      return toHex(Uint8Array.of(...be32(x), ...be32(y))) === toHex(wrapped.publicKey)
+        ? key
+        : undefined;
+    } finally {
+      if (secret !== undefined) zeroize(secret);
+      zeroSource(source);
+    }
   }
 
   /** A Schnorr signature over `intent`, the output of `signedBootIntent`. */

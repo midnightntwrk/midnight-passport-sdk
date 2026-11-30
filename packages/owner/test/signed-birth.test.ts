@@ -8,13 +8,14 @@ import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-cont
 import {
   Kernel,
   loadRecord,
+  openSignedBirth,
   prepareSignedBirth,
   registerPasskey,
   type AccSignedBirthModule,
   type SignedBirthOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { memoryDeviceKeys, memoryStore, verifierKey } from './fake-chain.js';
-import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
+import { fakeAuthenticator, fakePlatform, prf, site } from './fake-webauthn.js';
 
 const fill = (byte: number): Uint8Array => new Uint8Array(32).fill(byte);
 const genesis = fill(9);
@@ -167,6 +168,36 @@ test('a registration that stops before the device key is deleted keeps its name 
   assert.ok(stored?.version === 2 && stored.passkey, 'the PRF wraps are stored');
   assert.equal(stored.staleDeviceKey, name);
   assert.equal(deviceKeys.keys.has(name), true);
+});
+
+test('after a reload the birth keys open from the device key, then from one PRF read once registered', async () => {
+  const { record, name, deviceKeys, run } = await register();
+  const circuits = stubModule({ args: [], bootKey: undefined }).pureCircuits;
+  const same = (keys: Awaited<ReturnType<typeof openSignedBirth>>, r: typeof record) => {
+    assert.equal(keys.authority.verifyingKey.value, r.authority.publicKey);
+    const { x, y } = keys.temporary.publicKey;
+    const hex = (n: bigint) => n.toString(16).padStart(64, '0');
+    assert.equal(hex(x) + hex(y), r.temporary.publicKey);
+  };
+  same(await openSignedBirth({ ledger, circuits, record, deviceKeys }), record);
+
+  const { record: registered } = await run;
+  let reads = 0;
+  const passkey = {
+    readPrf: async (inputs: { first?: Uint8Array }) => {
+      reads++;
+      return { ...(inputs.first && { first: prf(inputs.first) }), userVerified: true };
+    },
+  };
+  same(
+    await openSignedBirth({ ledger, circuits, record: registered, deviceKeys, passkey }),
+    record,
+  );
+  assert.equal(reads, 1);
+  await assert.rejects(openSignedBirth({ ledger, circuits, record, deviceKeys }), {
+    code: 'DEVICE_KEY_LOST',
+  });
+  assert.equal(deviceKeys.keys.has(name), false);
 });
 
 test('a registration whose record is not stored keeps the device key', async () => {

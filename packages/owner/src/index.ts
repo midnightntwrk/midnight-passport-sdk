@@ -59,9 +59,10 @@ export { Kernel, SecretHandle } from './kernel/index.js';
 export type { AuthorityKey } from './kernel/index.js';
 export { DeployRecordInvalidError, loadRecord } from './deploy/record.js';
 export type { AnyBirthRecord, BirthRecord, SignedBirthRecord } from './deploy/record.js';
-export { prepareSignedBirth, registerPasskey } from './deploy/signed-birth.js';
+export { openSignedBirth, prepareSignedBirth, registerPasskey } from './deploy/signed-birth.js';
 export type {
   AccSignedBirthModule,
+  OpenSignedBirthOptions,
   RegisterOptions,
   SignedBirth,
   SignedBirthOptions,
