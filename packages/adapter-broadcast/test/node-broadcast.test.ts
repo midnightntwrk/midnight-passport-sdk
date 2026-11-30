@@ -6,7 +6,10 @@ import {
   type PaidTransaction,
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
-import { nodeBroadcast } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
+import {
+  nodeBroadcast,
+  type NodeSocketConstructor,
+} from '@midnight-ntwrk/mn-passport-adapter-broadcast';
 import { createStubChain, createStubIndexer } from '@midnight-ntwrk/mn-passport-dev';
 import { extrinsicHex } from '../dist/extrinsic.js';
 import { fakeNode, hashOf, paymentId, provenTx, sponsorPays } from './support.js';
@@ -205,6 +208,10 @@ test('the factory refuses a bad URL, call index, or duration', () => {
   const indexer = createStubIndexer(createStubChain());
   const base = { url: 'https://node.example', platform, indexer };
   assert.throws(() => nodeBroadcast({ ...base, url: 'http://node.example' }), TypeError);
+  assert.throws(() => nodeBroadcast({ ...base, url: 'ws://node.example' }), TypeError);
+  // The runtime WebSocket is the default.
+  assert.equal(typeof (WebSocket satisfies NodeSocketConstructor), 'function');
+  assert.doesNotThrow(() => nodeBroadcast({ ...base, url: 'wss://node.example' }));
   assert.throws(() => nodeBroadcast({ ...base, callIndex: [0x105, 0] }), RangeError);
   assert.throws(() => nodeBroadcast({ ...base, callIndex: [1.5, 0] }), RangeError);
   const short = [5] as unknown as [number, number];
@@ -361,4 +368,36 @@ test('a later call sends again when no node took the bytes, until submitBy', asy
   const landed = await broadcast.submit(paid, { until: 'in-block', timeoutMs: 1_000 });
   assert.equal(landed.block.height, 1);
   assert.equal(node.submitTimes.length, failed + 1);
+});
+
+function overSocket() {
+  const { node, platform } = fakeNode();
+  const indexer = createStubIndexer(createStubChain());
+  const broadcast = nodeBroadcast({
+    url: 'wss://node.example',
+    platform,
+    indexer,
+    pollMs: 2,
+    webSocket: node.WebSocket,
+  });
+  // Every HTTP request is refused, so only the socket can reach the node.
+  node.httpBodyLimit = 0;
+  node.onSubmit = (extrinsic) => node.add(hashOf(node.best().height + 1), [extrinsic]);
+  return { node, broadcast };
+}
+
+test('over a WebSocket, a body that a gateway refuses over HTTP lands', async () => {
+  const { node, broadcast } = overSocket();
+  const large: PaidTransaction = { ...tx, bytes: new Uint8Array(20_000).fill(3) };
+  const status = await broadcast.submit(large, { until: 'in-block', timeoutMs: 1_000 });
+  assert.equal(status.block.height, 1);
+  assert.equal(node.submitTimes.length, 1);
+});
+
+test('a socket that closes before the answer is a network failure, so the send is retried', async () => {
+  const { node, broadcast } = overSocket();
+  node.drops.author_submitExtrinsic = 1;
+  const status = await broadcast.submit(tx, { until: 'in-block', timeoutMs: 1_000 });
+  assert.equal(status.block.height, 1);
+  assert.equal(node.submitTimes.length, 2);
 });

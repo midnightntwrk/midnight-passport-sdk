@@ -59,9 +59,9 @@ export function header(response: HttpResponse, name: string): string | undefined
 
 // A body comes from the network, so callers check its shape field by field.
 /** `undefined` when the body is not UTF-8 JSON. */
-export function json(body: Uint8Array): unknown {
+export function json(body: Uint8Array | string): unknown {
   try {
-    return JSON.parse(decodeUtf8(body)) as unknown;
+    return JSON.parse(typeof body === 'string' ? body : decodeUtf8(body)) as unknown;
   } catch {
     return undefined;
   }

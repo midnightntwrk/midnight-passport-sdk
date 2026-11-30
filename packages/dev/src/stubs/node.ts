@@ -8,6 +8,14 @@ export type RpcAnswer =
 
 export type RpcMethod = (params: readonly unknown[]) => RpcAnswer | Promise<RpcAnswer>;
 
+/** The members of a browser WebSocket that a JSON-RPC client uses. */
+export interface StubSocket {
+  send(data: string): void;
+  close(): void;
+  addEventListener(type: 'open' | 'close' | 'error', listener: () => void): void;
+  addEventListener(type: 'message', listener: (event: { readonly data: unknown }) => void): void;
+}
+
 /**
  * A node over JSON-RPC that knows `chain_getBlockHash`, `chain_getHeader`, `chain_getBlock`, and
  * `author_submitExtrinsic`. On the wire a hash has a `0x` prefix and a block number is hex, as on
@@ -16,6 +24,8 @@ export type RpcMethod = (params: readonly unknown[]) => RpcAnswer | Promise<RpcA
 export interface StubNode {
   /** Give it to `createStubPlatform` as `http`, or to `answer`. */
   readonly http: (request: HttpRequest) => Promise<HttpResponse>;
+  /** Each socket reaches this node, at any URL. A dropped call closes it before the answer. */
+  readonly WebSocket: new (url: string) => StubSocket;
   /** Adds an empty block on top of the best block, and makes it the best block. */
   addBlock(): BlockRef;
   /**
@@ -90,25 +100,42 @@ export function createStubNode(): StubNode {
           body: new TextEncoder().encode('<html><h1>403 Forbidden</h1></html>'),
         };
       }
-      const { id = null, method, params } = body(sent);
-      if (method === 'author_submitExtrinsic') node.submitTimes.push(Date.now());
-      for (const key of ['*', method]) {
-        if (typeof key !== 'string' || (node.drops[key] ?? 0) <= 0) continue;
-        node.drops[key] = (node.drops[key] ?? 0) - 1;
-        throw new Error('connection reset');
-      }
-      const call = typeof method === 'string' ? methods.get(method) : undefined;
-      const answer: RpcAnswer =
-        typeof method !== 'string'
-          ? { error: { code: PARSE_ERROR } }
-          : call
-            ? await call(Array.isArray(params) ? params : [])
-            : { error: { code: METHOD_NOT_FOUND, message: `${method} is not found` } };
       return {
         status: 200,
         headers: { 'content-type': 'application/json' },
-        body: new TextEncoder().encode(JSON.stringify({ jsonrpc: '2.0', id, ...answer })),
+        body: new TextEncoder().encode(await rpc(sent)),
       };
+    },
+    WebSocket: class implements StubSocket {
+      readonly #listeners: [string, (event: { readonly data: unknown }) => void][] = [];
+      #open = true;
+
+      constructor() {
+        setTimeout(() => this.#emit('open', undefined), 0);
+      }
+
+      addEventListener(type: string, listener: (event: { readonly data: unknown }) => void): void {
+        this.#listeners.push([type, listener]);
+      }
+
+      send(data: string): void {
+        // A rejection is a dropped call, which ends in the close.
+        void rpc(data).then(
+          (reply) => this.#emit('message', reply),
+          () => this.close(),
+        );
+      }
+
+      close(): void {
+        if (!this.#open) return;
+        this.#emit('close', undefined);
+        this.#open = false;
+      }
+
+      #emit(type: string, data: unknown): void {
+        if (!this.#open) return;
+        for (const [name, listener] of this.#listeners) if (name === type) listener({ data });
+      }
     },
     addBlock() {
       const height = best().height + 1;
@@ -133,6 +160,25 @@ export function createStubNode(): StubNode {
     onSubmit: undefined,
     httpBodyLimit: undefined,
   };
+
+  // Throws on a dropped call, as a reset connection does.
+  async function rpc(sent: string): Promise<string> {
+    const { id = null, method, params } = body(sent);
+    if (method === 'author_submitExtrinsic') node.submitTimes.push(Date.now());
+    for (const key of ['*', method]) {
+      if (typeof key !== 'string' || (node.drops[key] ?? 0) <= 0) continue;
+      node.drops[key] = (node.drops[key] ?? 0) - 1;
+      throw new Error('connection reset');
+    }
+    const call = typeof method === 'string' ? methods.get(method) : undefined;
+    const answer: RpcAnswer =
+      typeof method !== 'string'
+        ? { error: { code: PARSE_ERROR } }
+        : call
+          ? await call(Array.isArray(params) ? params : [])
+          : { error: { code: METHOD_NOT_FOUND, message: `${method} is not found` } };
+    return JSON.stringify({ jsonrpc: '2.0', id, ...answer });
+  }
 
   methods.set('chain_getBlockHash', ([height]) => {
     if (height === undefined || height === null) return { result: wire(best().hash) };

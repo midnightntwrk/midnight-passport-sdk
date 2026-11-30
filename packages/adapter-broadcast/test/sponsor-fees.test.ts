@@ -248,6 +248,7 @@ test('the factory refuses a URL that is not https or loopback, and a bad duratio
   for (const url of [
     'http://sponsor.example/x',
     'ftp://sponsor.example/x',
+    'wss://sponsor.example/x',
     'https://user:pw@sponsor.example/x',
     'https://sponsor.example/x#frag',
     'not a url',

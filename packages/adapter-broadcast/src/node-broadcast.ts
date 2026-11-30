@@ -14,15 +14,33 @@ import {
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
 import { checkCallIndex, extrinsicHex, type CallIndex } from './extrinsic.js';
-import { checkMs, checkUrl, clearTimer, newAbortController, setTimer } from './host.js';
+import {
+  checkMs,
+  checkUrl,
+  clearTimer,
+  hostWebSocket,
+  isSocketUrl,
+  newAbortController,
+  setTimer,
+} from './host.js';
 import { earliestTtl, loadLedger } from './ledger.js';
-import { createNodeClient, submitOnce, type NodeClient } from './node.js';
+import {
+  createNodeClient,
+  submitOnce,
+  type NodeClient,
+  type NodeSocketConstructor,
+} from './node.js';
 import { field } from './request.js';
 
 export interface NodeBroadcastOptions {
-  /** The node's JSON-RPC endpoint over HTTP. `https:`, or `http:` on a loopback host. */
+  /**
+   * The node's JSON-RPC endpoint: `wss:` or `https:`, or `ws:` or `http:` on a loopback host.
+   * A gateway can refuse a large HTTP body, so a public node needs `wss:`.
+   */
   readonly url: string;
   readonly platform: Platform;
+  /** Default: `globalThis.WebSocket`. Only a `wss:` or `ws:` URL uses it. */
+  readonly webSocket?: NodeSocketConstructor;
   /** Gives the `final` level and its result. */
   readonly indexer: Indexer;
   /** The call index of `send_mn_transaction`. Default: `[0x05, 0x00]`, from midnight-node 2.1.101. */
@@ -52,11 +70,13 @@ const HASH = /^0x[0-9a-fA-F]{64}$/;
  * `TypeError` or `RangeError`.
  */
 export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
-  const url = checkUrl('url', options.url);
+  const url = checkUrl('url', options.url, 'either');
+  const socket = isSocketUrl(url) ? (options.webSocket ?? hostWebSocket()) : undefined;
+  if (isSocketUrl(url) && !socket) throw new TypeError('url needs a WebSocket, and none is here.');
   const callIndex = checkCallIndex(options.callIndex ?? DEFAULT_CALL_INDEX);
   const pollMs = checkMs('pollMs', options.pollMs ?? 1_000);
   const requestTimeoutMs = checkMs('requestTimeoutMs', options.requestTimeoutMs ?? 10_000);
-  const node = createNodeClient(options.platform, url, requestTimeoutMs);
+  const node = createNodeClient(options.platform, url, requestTimeoutMs, socket);
   const { indexer, platform } = options;
   const expiryMarginMs = checkMs('expiryMarginMs', options.expiryMarginMs ?? 150_000);
   // Keyed by extrinsic, because two payments of one proof can share an id.
