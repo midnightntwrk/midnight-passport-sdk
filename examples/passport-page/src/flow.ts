@@ -16,6 +16,7 @@ import {
   assertNoAccount,
   AccountExistsError,
   Kernel,
+  loadRecord,
   lookupAccount,
   openSignedBirth,
   prepareSignedBirth,
@@ -90,6 +91,11 @@ export interface Flow {
   create(): Promise<void>;
   /** Resumes a birth stopped before its passkey. */
   resume(found: AccountLookup & { readonly state: 'deploying' }): Promise<void>;
+  /**
+   * Clears the store and the device key of the known record. The passkey stays. Rejects with
+   * `RangeError` while a run is open.
+   */
+  wipe(): Promise<void>;
   /** Each WebAuthn create and get, from the page load. */
   prompts(): number;
 }
@@ -148,6 +154,8 @@ export function createFlow(options: FlowOptions): Flow {
     get: (o) => (prompts++, platform.webauthn.get(o)),
   };
   const site = { ...page, platform: { ...platform, webauthn } };
+  let deviceKey: string | undefined;
+  let runs = 0;
 
   const { begin, onProgress: time } = stepTimer({ now, prompts: () => prompts }, options.onLine);
   const onProgress = (progress: DeployProgress): void => {
@@ -221,6 +229,9 @@ export function createFlow(options: FlowOptions): Flow {
         return { state: 'none' };
       } catch (error) {
         if (!(error instanceof AccountExistsError)) throw error;
+        // Before the ACC load, so a wipe after a failed load still finds the key.
+        const record = await loadRecord(store, error.address);
+        if (record?.version === 2) deviceKey = record.deviceKey ?? record.staleDeviceKey;
       }
       const acc = await options.acc();
       return lookupAccount({
@@ -232,63 +243,82 @@ export function createFlow(options: FlowOptions): Flow {
     },
 
     async create() {
-      const { disclosure } = options;
-      if ((await options.ask(disclosure)) !== 'accepted') {
-        throw new ProverConsentDeclinedError(disclosure.version);
-      }
-      await assertNoAccount(store);
-      const acc = await options.acc();
-      // The kernel holds the viewing secret from inside the prepare step, so it is disposed also
-      // when that step throws.
-      const kernel = new Kernel();
+      runs++;
       try {
-        const birth = await prepareSignedBirth({
-          ledger,
-          kernel,
-          module: acc.birth,
-          plan: acc.plan,
-          verifierKey: acc.verifierKey,
-          networkId: options.networkId,
-          network: options.network,
-          allowUnregistered: options.allowUnregistered === true,
-          site,
-          deviceKeys,
-          randomBytes: platform.randomBytes,
-        });
+        const { disclosure } = options;
+        if ((await options.ask(disclosure)) !== 'accepted') {
+          throw new ProverConsentDeclinedError(disclosure.version);
+        }
+        await assertNoAccount(store);
+        const acc = await options.acc();
+        // The kernel holds the viewing secret from inside the prepare step, so it is disposed also
+        // when that step throws.
+        const kernel = new Kernel();
         try {
-          await accountConsentRecord(store, birth.record.address).write({
-            version: disclosure.version,
-            operator: disclosure.operator,
+          const birth = await prepareSignedBirth({
+            ledger,
+            kernel,
+            module: acc.birth,
+            plan: acc.plan,
+            verifierKey: acc.verifierKey,
+            networkId: options.networkId,
+            network: options.network,
+            allowUnregistered: options.allowUnregistered === true,
+            site,
+            deviceKeys,
+            randomBytes: platform.randomBytes,
           });
-          await run(acc, birth.record, birth.authority, birth.temporary);
+          deviceKey = birth.record.deviceKey;
+          try {
+            await accountConsentRecord(store, birth.record.address).write({
+              version: disclosure.version,
+              operator: disclosure.operator,
+            });
+            await run(acc, birth.record, birth.authority, birth.temporary);
+          } finally {
+            birth.authority.dispose();
+            birth.temporary.dispose();
+          }
         } finally {
-          birth.authority.dispose();
-          birth.temporary.dispose();
+          kernel.dispose();
         }
       } finally {
-        kernel.dispose();
+        runs--;
       }
     },
 
     async resume(found) {
-      const { record, step } = found;
-      if (step !== 'deploy' && step !== 'register') {
-        throw new RangeError(`This page cannot resume a birth at its ${step} step yet.`);
-      }
-      const acc = await options.acc();
-      // Before registration the keys open from the device key, with no prompt.
-      const { authority, temporary } = await openSignedBirth({
-        ledger,
-        circuits: acc.birth.pureCircuits,
-        record,
-        deviceKeys,
-      });
+      runs++;
       try {
-        await run(acc, record, authority, temporary);
+        const { record, step } = found;
+        if (step !== 'deploy' && step !== 'register') {
+          throw new RangeError(`This page cannot resume a birth at its ${step} step yet.`);
+        }
+        const acc = await options.acc();
+        // Before registration the keys open from the device key, with no prompt.
+        const { authority, temporary } = await openSignedBirth({
+          ledger,
+          circuits: acc.birth.pureCircuits,
+          record,
+          deviceKeys,
+        });
+        try {
+          await run(acc, record, authority, temporary);
+        } finally {
+          authority.dispose();
+          temporary.dispose();
+        }
       } finally {
-        authority.dispose();
-        temporary.dispose();
+        runs--;
       }
+    },
+
+    async wipe() {
+      // A run would write its record again, and its sends go on.
+      if (runs > 0) throw new RangeError('A birth run is open. Wipe after it ends.');
+      await store.wipe();
+      if (deviceKey !== undefined) await deviceKeys.delete(deviceKey);
+      deviceKey = undefined;
     },
 
     prompts: () => prompts,
