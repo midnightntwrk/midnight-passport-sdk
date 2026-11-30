@@ -45,11 +45,42 @@ test('a wave 1 or a single circuit over the headroom is refused', () => {
   });
 });
 
+const both: BirthPlanOptions['manifest'] = {
+  circuits: {
+    shared: ['deposit_a'],
+    p256: ['activate_initial_device_with_p256', 'activate_initial_passkey', 'withdraw_p256'],
+    jubjub: ['activate_initial_device_with_jubjub'],
+    k256: [],
+  },
+  waveOne: {
+    p256: ['deposit_a', 'activate_initial_device_with_p256'],
+    jubjub: ['activate_initial_device_with_jubjub'],
+    k256: [],
+  },
+};
+
+test('each bootstrap mode activates in wave 1, and no wave holds the activation of the other mode', () => {
+  const legacy = planBirth({ manifest: both, arm: 'p256', price: linear });
+  assert.deepEqual(legacy, {
+    waveOne: ['deposit_a', 'activate_initial_device_with_p256'],
+    updates: [['withdraw_p256']],
+  });
+  const signed = planBirth({ manifest: both, arm: 'p256', price: linear, mode: 1 });
+  assert.deepEqual(signed, {
+    waveOne: ['deposit_a', 'activate_initial_passkey'],
+    updates: [['withdraw_p256']],
+  });
+  assert.throws(
+    () => planBirth({ manifest: both, arm: 'jubjub', price: linear, mode: 1 }),
+    RangeError,
+  );
+});
+
 const MANIFEST = new URL('../../contract/generated/passport-manifest.json', import.meta.url);
 const dir = process.env.ACC_ARTIFACT_DIR;
 
 test(
-  'at node 2.1.101 parameters, the pinned p256 birth plans into waves that fit',
+  'at node 2.1.101 parameters, the pinned p256 birth of each mode plans into waves that fit',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const ledger = await import('@midnightntwrk/ledger-v9');
@@ -68,9 +99,13 @@ test(
       networkId: 'undeployed',
       verifierKeys,
     });
-    const plan = planBirth({ manifest: artifact.manifest, arm: 'p256', price });
-    assert.ok(price('deploy', plan.waveOne) <= 0.5);
-    for (const wave of plan.updates) assert.ok(price('update', wave) <= 0.5);
-    assert.deepEqual([...plan.waveOne, ...plan.updates.flat()].sort(), [...new Set(birth)].sort());
+    for (const mode of [0, 1] as const) {
+      const plan = planBirth({ manifest: artifact.manifest, arm: 'p256', price, mode });
+      assert.ok(price('deploy', plan.waveOne) <= 0.5);
+      for (const wave of plan.updates) assert.ok(price('update', wave) <= 0.5);
+      const other = mode === 1 ? 'activate_initial_device_with_p256' : 'activate_initial_passkey';
+      const own = [...new Set(birth)].filter((c) => c !== other);
+      assert.deepEqual([...plan.waveOne, ...plan.updates.flat()].sort(), own.sort());
+    }
   },
 );

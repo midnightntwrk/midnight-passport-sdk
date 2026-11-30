@@ -105,6 +105,16 @@ test('a birth sends bootstrap mode 0 and a zero network, which mode 0 requires',
   assert.deepEqual(sent, [0n, new Uint8Array(32)]);
 });
 
+test('a mode 0 birth with a mode 1 plan is refused before any prompt', async () => {
+  const prompts: Prompts = { asked: [] };
+  const plan = { waveOne: ['activate_initial_passkey'], updates: [] };
+  await assert.rejects(
+    prepareBirth(options({ passkey: passkey(prompts, undefined), plan })),
+    RangeError,
+  );
+  assert.equal(prompts.asked.length, 0);
+});
+
 test('a birth record holds no secret, and a resend of its deploy keeps the address', async () => {
   const prompts: Prompts = { asked: [] };
   const kernel = new Kernel();

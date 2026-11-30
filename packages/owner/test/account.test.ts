@@ -54,15 +54,20 @@ const manifest: AccManifest = {
   ...pin.manifest,
   circuits: {
     shared: ['deposit_a', 'recover_a'],
-    p256: ['activate_initial_device_with_p256', 'add_device_with_p256'],
+    // As in the pin: the activation of each mode is in the p256 arm.
+    p256: ['activate_initial_device_with_p256', 'activate_initial_passkey', 'add_device_with_p256'],
     jubjub: [],
     k256: [],
   },
   waveOne: { p256: ['deposit_a', 'activate_initial_device_with_p256'], jubjub: [], k256: [] },
   files: new Map(
-    ['deposit_a', 'recover_a', 'activate_initial_device_with_p256', 'add_device_with_p256'].map(
-      (c) => [`keys/${c}.verifier`, keyFile],
-    ),
+    [
+      'deposit_a',
+      'recover_a',
+      'activate_initial_device_with_p256',
+      'activate_initial_passkey',
+      'add_device_with_p256',
+    ].map((c) => [`keys/${c}.verifier`, keyFile]),
   ),
 };
 
