@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - examples/*
 
 # The 7-day cooldown, applied at resolution time (minutes).
 minimumReleaseAge: 10080

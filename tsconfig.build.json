@@ -36,6 +36,9 @@
     },
     {
       "path": "packages/dev/tsconfig.test.json"
+    },
+    {
+      "path": "examples/passport-page/tsconfig.test.json"
     }
   ]
 }

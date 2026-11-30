@@ -12,7 +12,7 @@
     "test:built": "node -e \"if(!fs.globSync('tests/**/*.test.mjs').length){console.error('no test files matched');process.exit(1)}\" && node --test \"tests/**/*.test.mjs\" && pnpm -r test",
     "lint": "node scripts/lint-boundaries.mjs && node scripts/check-single-copy.mjs pnpm-lock.yaml && eslint .",
     "check:pack": "pnpm run build && pnpm run check:packed",
-    "check:packed": "pnpm -r exec pnpm pack --pack-destination \"$PWD/node_modules/.pack\" >/dev/null && for f in node_modules/.pack/*.tgz; do publint run --strict \"$f\" && attw --profile esm-only \"$f\" || s=1; done && exit ${s:-0}",
+    "check:packed": "pnpm -r --filter \"./packages/*\" exec pnpm pack --pack-destination \"$PWD/node_modules/.pack\" >/dev/null && for f in node_modules/.pack/*.tgz; do publint run --strict \"$f\" && attw --profile esm-only \"$f\" || s=1; done && exit ${s:-0}",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "vectors": "node scripts/acc-vectors.mjs"
