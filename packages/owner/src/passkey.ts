@@ -68,7 +68,7 @@ export interface CreatedPasskey {
 }
 
 // Runs before any prompt: the origin length, and the bytes that the contract can rebuild.
-function passkeyWebAuthn(site: PasskeySite): WebAuthn {
+export function passkeyWebAuthn(site: PasskeySite): WebAuthn {
   if (!isProfileOrigin(site.origin, site.originLength)) throw new PasskeyError('origin-rule');
   if (!site.platform.webauthn) throw new PasskeyError('no-webauthn');
   return site.platform.webauthn;

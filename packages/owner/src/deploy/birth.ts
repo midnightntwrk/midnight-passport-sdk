@@ -155,7 +155,7 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
   const salt = options.randomBytes(32);
   const pk = contractPoint(passkey.publicKey);
   const policy = contractPolicy(passkey.policy);
-  // TODO: use the signed bootstrap (mode 1) when the SDK has its birth.
+  // TODO: drop the mode 0 birth once the SDK activates a mode 1 birth.
   const boot = module.pureCircuits.derive_boot_commitment_with_p256(salt, pk, policy);
   // Mode 0 is the legacy boot commitment. It requires a zero network.
   const constructed = await construct(

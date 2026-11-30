@@ -39,9 +39,9 @@ export interface BootstrapNetwork {
   /** Lowercase CAIP-2, such as `midnight:preview`. */
   readonly caip2Id: string;
   readonly genesisHash: Uint8Array;
-  /** 0 and the genesis hash, unless the caller fixes a later anchor block. */
-  readonly anchorHeight: bigint;
-  readonly anchorHash: Uint8Array;
+  /** Default: 0, with the genesis hash. */
+  readonly anchorHeight?: bigint;
+  readonly anchorHash?: Uint8Array;
 }
 
 const ID_BYTES = 41;
@@ -54,7 +54,7 @@ export function bootstrapNetwork(
   circuits: Pick<SignedBootCircuits, 'derive_bootstrap_network'>,
   network: BootstrapNetwork,
 ): Uint8Array {
-  const { caip2Id, genesisHash, anchorHeight, anchorHash } = network;
+  const { caip2Id, genesisHash, anchorHeight = 0n, anchorHash = genesisHash } = network;
   // One spelling per network, else two configs of one chain give two domains.
   if (!/^midnight:[a-z0-9_-]{1,32}$/.test(caip2Id)) {
     throw new RangeError('caip2Id must be a lowercase Midnight CAIP-2 ID.');
