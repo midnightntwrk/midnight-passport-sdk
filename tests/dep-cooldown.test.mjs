@@ -37,9 +37,9 @@ function lockfile(names) {
 
 /**
  * `young` is 2 days old, and `old` is 30 days old.
- * @param {{ add: string[], shape?: string, body?: string }} options
+ * @param {{ add: string[], shape?: string, body?: string, extra?: string[] }} options
  */
-function cooldown({ add, shape = 'object', body = '' }) {
+function cooldown({ add, shape = 'object', body = '', extra = [] }) {
   const repo = mkdtempSync(join(tmpdir(), 'mn-passport-cooldown-'));
   repos.push(repo);
   const bin = join(repo, '.bin');
@@ -78,7 +78,12 @@ function cooldown({ add, shape = 'object', body = '' }) {
   git('add', 'pnpm-lock.yaml');
   git('commit', '-q', '-m', 'base');
   writeFileSync(join(repo, 'pnpm-lock.yaml'), lockfile(add));
-  git('commit', '-q', '-am', 'head');
+  for (const rel of extra) {
+    mkdirSync(join(repo, rel, '..'), { recursive: true });
+    writeFileSync(join(repo, rel), '');
+  }
+  git('add', 'pnpm-lock.yaml', ...extra);
+  git('commit', '-q', '-m', 'head');
   const result = spawnSync(process.execPath, [script, 'HEAD~1'], {
     cwd: repo,
     env,
@@ -133,4 +138,14 @@ test('the job fails closed on a missing publish time or an unknown shape', () =>
 test('the job reads the npm 12 array shape', () => {
   assert.equal(cooldown({ add: ['old'], shape: 'array' }).status, 0);
   assert.equal(cooldown({ add: ['young'], shape: 'array' }).status, 1);
+});
+
+test('a yarn or bun lockfile at any depth gets a warning, because the check cannot read it', () => {
+  const { status, log } = cooldown({
+    add: ['old'],
+    extra: ['yarn.lock', 'experiments/x/yarn.lock', 'experiments/y/bun.lock'],
+  });
+  assert.equal(status, 0, log);
+  for (const file of ['yarn.lock', 'experiments/x/yarn.lock', 'experiments/y/bun.lock'])
+    assert.match(log, new RegExp(`::warning::${file} is present`), log);
 });
