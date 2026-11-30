@@ -10,13 +10,16 @@ import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-cont
 import { webauthnPolicy } from '@midnight-ntwrk/mn-passport-core';
 import {
   Kernel,
+  loadRecord,
   planBirth,
   prepareSignedBirth,
   registerPasskey,
+  saveRecord,
   type AccSignedBirthModule,
   type SignedBirthRecord,
 } from '@midnight-ntwrk/mn-passport-owner';
 import {
+  approveActivation,
   signedActivationArguments,
   signedActivationCall,
   type SignedActivationOptions,
@@ -44,16 +47,17 @@ const record: SignedBirthRecord = {
   staleDeviceKey: undefined,
   authority: { publicKey: '', wrap: '' },
   viewing: { publicKey: '', wrap: '' },
-  temporary: { publicKey: '', wrap: '' },
+  temporary: { publicKey: '07'.repeat(64), wrap: '' },
   passkey: {
     credentialId: '01'.repeat(16),
     publicKey: hex(p256.getPublicKey(secretKey, false).subarray(1)),
   },
   registering: undefined,
+  approval: undefined,
   inFlight: undefined,
 };
 
-test('a passkey assertion that the contract would refuse is never approved by the temporary key', async () => {
+function stubApproval() {
   let approvals = 0;
   const circuits = {
     derive_signed_boot_intent: () => new Uint8Array(32).fill(3),
@@ -65,17 +69,40 @@ test('a passkey assertion that the contract would refuse is never approved by th
     compute_public_point_with_jubjub: (scalar: bigint) => ({ x: scalar, y: scalar }),
   };
   const { authenticator, webauthn } = fakeAuthenticator(secretKey);
+  const options = {
+    circuits,
+    temporary: TemporaryBootKey.create(circuits),
+    site: { ...site, platform: fakePlatform(webauthn) },
+  };
+  return { authenticator, options, approvals: () => approvals };
+}
+
+test('a passkey assertion that the contract would refuse is never approved by the temporary key', async () => {
+  const { authenticator, options, approvals } = stubApproval();
   authenticator.signingKey = new Uint8Array(32).fill(6);
-  await assert.rejects(
-    signedActivationArguments(record, {
-      circuits,
-      temporary: TemporaryBootKey.create(circuits),
-      site: { ...site, platform: fakePlatform(webauthn) },
-    }),
-    { code: 'ASSERTION_PROFILE', reason: 'signature' },
-  );
+  await assert.rejects(approveActivation(record, options), {
+    code: 'ASSERTION_PROFILE',
+    reason: 'signature',
+  });
   assert.equal(authenticator.prompts, 1);
-  assert.equal(approvals, 0);
+  assert.equal(approvals(), 0);
+});
+
+test('a stored approval gives the same arguments after a reload, with no prompt and no new signature', async () => {
+  const { authenticator, options, approvals } = stubApproval();
+  const approved = await approveActivation(record, options);
+  const store = memoryStore();
+  await saveRecord(store, approved);
+  const reloaded = await loadRecord(store, record.address);
+  assert.ok(reloaded?.version === 2);
+  assert.deepEqual(
+    signedActivationArguments(reloaded, options),
+    signedActivationArguments(approved, options),
+  );
+  assert.deepEqual([authenticator.prompts, approvals()], [1, 1]);
+  const approval = reloaded.approval ?? assert.fail('no approval');
+  const other = { ...reloaded, approval: { ...approval, intent: '05'.repeat(32) } };
+  assert.throws(() => signedActivationArguments(other, options), RangeError);
 });
 
 const MANIFEST = new URL('../../contract/generated/passport-manifest.json', import.meta.url);
@@ -106,7 +133,7 @@ interface Compiled {
 }
 
 test(
-  'with the compiled module, a mode 1 birth activates its registered passkey, and a rebuild asks once',
+  'with the compiled module, a mode 1 birth activates its registered passkey, and a build after a reload asks for no prompt',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const artifact = await openAccArtifact(
@@ -166,7 +193,8 @@ test(
     });
     const impure = new compiled.Contract(noCoin).impureCircuits.activate_initial_passkey;
     assert.ok(impure);
-    const done = await impure(context, ...(await signedActivationArguments(record, options)));
+    const approved = await approveActivation(record, options);
+    const done = await impure(context, ...signedActivationArguments(approved, options));
     const after = compiled.ledger(done.context.callContext.currentQueryContext.state);
     const entry = compiled.pureCircuits.derive_device_entry_with_p256(
       { bytes: Buffer.from(record.address, 'hex') },
@@ -178,12 +206,13 @@ test(
     assert.equal(after.booted, true);
     assert.ok(after.devices.member(entry), 'the passkey is the device at use counter 0');
 
-    const build = signedActivationCall({
-      ...options,
-      artifact,
-      contract: compiled.Contract,
-      networkId: 'undeployed',
-    });
+    const build = () =>
+      signedActivationCall({
+        ...options,
+        artifact,
+        contract: compiled.Contract,
+        networkId: 'undeployed',
+      });
     const block = { height: 1, hash: '00'.repeat(32) };
     const inputs = {
       state: { address: record.address, bytes: deploy.initialState.serialize(), block },
@@ -192,8 +221,13 @@ test(
       block,
     };
     const prompts = authenticator.prompts;
-    const first = await build(record, inputs, 300);
-    const again = await build(record, inputs, 300);
+    let kept: SignedBirthRecord | undefined;
+    const keep = async (next: SignedBirthRecord) => {
+      kept = next;
+    };
+    const first = await build()(record, inputs, 300, keep);
+    // A new call, as after a reload, builds from the kept approval.
+    const again = await build()(kept ?? assert.fail('nothing kept'), inputs, 300, keep);
     assert.ok(first.length > 0 && again.length > 0);
     assert.equal(authenticator.prompts - prompts, 1);
   },

@@ -74,6 +74,13 @@ The MIP-0013 amendment §5 (passport 110cdc9) sets rules for the client. On
   account from the registration through the activation submit. It reads
   the record and the chain again inside the lock. A platform with no lock,
   such as an insecure context, runs as before.
+- **A stored approval.** Before the activation proof, the run stores the
+  activation intent, the checked passkey assertion, and the full temporary
+  signature in the record. They hold no secret. A resume on the dormant
+  account builds from them, with no activation prompt and no new
+  signature. It checks the stored intent against the record first. The
+  record drops them with the temporary wrap, once the activation is final.
+  A resume that opens the keys still reads the PRF once.
 
 ## How this refines ADR 0014 and ADR 0015
 

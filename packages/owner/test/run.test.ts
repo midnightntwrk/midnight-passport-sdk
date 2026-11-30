@@ -7,6 +7,7 @@ import {
   runBirth,
   saveRecord,
   updateTransaction,
+  type ActivationApproval,
   type BirthRecord,
   type DeployProgress,
   type RunOptions,
@@ -333,6 +334,50 @@ test('a retry with the record from before the registration keeps the stored pass
     'the wrap is dropped',
   );
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
+});
+
+test('a run stores a new approval before the proof, and a resume sends it again until it is final', async () => {
+  const { chain, record, opts } = await signedSetup();
+  const approval: ActivationApproval = {
+    intent: '03'.repeat(32),
+    assertion: { authenticatorData: '', clientDataJSON: '', signature: '' },
+    temporary: { sigR: { x: '1', y: '2' }, sigS: '3', grindNonce: '0' },
+  };
+  let approvals = 0;
+  const given: unknown[] = [];
+  const activate: RunOptions['activate'] = async (r, _inputs, _ttl, keep) => {
+    assert.ok(r.version === 2);
+    given.push(r.approval);
+    if (r.approval === undefined) {
+      approvals++;
+      await keep({ ...r, approval });
+    }
+    return ACTIVATION;
+  };
+  let stopAtProof = true;
+  const prover: RunOptions['prover'] = {
+    prove: async (tx, circuits, callOptions) => {
+      if (circuits.length > 0 && stopAtProof) throw new Error('the page closed');
+      return chain.prover.prove(tx, circuits, callOptions);
+    },
+  };
+  const stored = async () => {
+    const r = await loadRecord(opts.store, record.address);
+    assert.ok(r?.version === 2);
+    return r;
+  };
+  await assert.rejects(runBirth(record, { ...opts, activate, prover }), /closed/);
+  assert.deepEqual((await stored()).approval, approval, 'stored before the proof');
+  stopAtProof = false;
+  chain.stopAfter = 'activation';
+  await assert.rejects(runBirth(await stored(), { ...opts, activate, prover }));
+  assert.deepEqual(given, [undefined, approval]);
+  assert.deepEqual((await stored()).approval, approval, 'the save of the submit keeps it');
+  chain.stopAfter = undefined;
+  chain.earlier = 'lands';
+  await runBirth(await stored(), { ...opts, activate, prover });
+  assert.equal((await stored()).approval, undefined);
+  assert.equal(approvals, 1);
 });
 
 test('two runs on one record, as from two tabs, register one passkey and activate once', async () => {

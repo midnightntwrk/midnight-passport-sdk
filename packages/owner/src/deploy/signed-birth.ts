@@ -154,6 +154,7 @@ export async function prepareSignedBirth(options: SignedBirthOptions): Promise<S
       temporary: hexOf(await temporary.wrap(device)),
       passkey: undefined,
       registering: undefined,
+      approval: undefined,
       inFlight: undefined,
     },
   };
