@@ -31,6 +31,7 @@ export interface SignedBootCircuits {
     epoch: bigint,
     nonce: bigint,
   ): Uint8Array;
+  challenge_signed_boot_passkey(intent: Uint8Array): Uint8Array;
   challenge_signed_boot_jubjub(
     sigR: JubjubPoint,
     temporaryPk: JubjubPoint,
