@@ -3,6 +3,7 @@ import {
   p256SignatureFromDer,
   toHex,
   webauthnPolicy,
+  type DeviceKey,
   type DeviceKeys,
   type LocalStore,
 } from '@midnight-ntwrk/mn-passport-core';
@@ -11,8 +12,11 @@ import { saveRecord } from '../account.js';
 import { fromHex } from '../bytes.js';
 import {
   AuthorityKey,
+  AuthorityKeyMismatchError,
   DeviceKeyLostError,
   prfInputs,
+  takePrf,
+  zeroSource,
   rewrapUnderPrf,
   TemporaryBootKey,
   type BirthWraps,
@@ -28,12 +32,14 @@ import {
   type Passkey,
   type PasskeySite,
 } from '../passkey.js';
+import type { Ledger } from './price.js';
 import {
   construct,
   deployOf,
   holdViewing,
   type AccBirthModule,
   type BirthOptions,
+  type SessionPasskey,
 } from './birth.js';
 import { requireActivation } from './plan.js';
 import type { SignedBirthRecord } from './record.js';
@@ -247,4 +253,47 @@ async function trialPrf(
     throw error;
   }
   return { ...asserted.prf, userVerified: asserted.userVerified };
+}
+
+export interface OpenSignedBirthOptions {
+  readonly ledger: Ledger;
+  readonly circuits: AccSignedBirthModule['pureCircuits'];
+  readonly record: SignedBirthRecord;
+  readonly deviceKeys: DeviceKeys;
+  /** Read only once the passkey is registered: one prompt. */
+  readonly passkey?: SessionPasskey;
+}
+
+/** The keys that a resumed mode 1 run needs. Before registration it needs no prompt. */
+export async function openSignedBirth(
+  options: OpenSignedBirthOptions,
+): Promise<{ readonly authority: AuthorityKey; readonly temporary: TemporaryBootKey }> {
+  const { record } = options;
+  let first: Uint8Array | DeviceKey;
+  let again: Uint8Array | DeviceKey;
+  if (record.deviceKey !== undefined) {
+    const device = await options.deviceKeys.get(record.deviceKey);
+    if (device === undefined) throw new DeviceKeyLostError();
+    first = again = device;
+  } else {
+    if (options.passkey === undefined)
+      throw new RangeError('A registered birth needs its passkey.');
+    const inputs = await prfInputs();
+    first = takePrf(await options.passkey.readPrf({ first: inputs.first }), 'first');
+    // Both wraps use the authority output, and each open zeros its copy.
+    again = first.slice();
+  }
+  const lost = (): Error =>
+    record.deviceKey === undefined ? new AuthorityKeyMismatchError() : new DeviceKeyLostError();
+  const authority = await AuthorityKey.open(options.ledger, first, bytesOf(record.authority));
+  if (authority === undefined) {
+    zeroSource(again);
+    throw lost();
+  }
+  const temporary = await TemporaryBootKey.open(options.circuits, again, bytesOf(record.temporary));
+  if (temporary === undefined) {
+    authority.dispose();
+    throw lost();
+  }
+  return { authority, temporary };
 }
