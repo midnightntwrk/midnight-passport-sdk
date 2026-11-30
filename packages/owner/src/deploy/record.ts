@@ -26,6 +26,32 @@ export interface BirthRecord {
   readonly inFlight: { readonly id: string; readonly notAfter: number } | undefined;
 }
 
+/** A mode 1 birth. Each wrap is under the device key until the passkey exists, then under its PRF. */
+export interface SignedBirthRecord {
+  readonly version: 2;
+  readonly networkId: string;
+  readonly address: string;
+  readonly deploy: string;
+  readonly plan: BirthPlan;
+  /** Hex of the network domain that the constructor sealed. */
+  readonly network: string;
+  readonly boot: string;
+  readonly policy: { readonly rpIdHash: string; readonly origin: string };
+  /** The name of the device key. `undefined` once the PRF wraps replace its wraps. */
+  readonly deviceKey: string | undefined;
+  /** A device key that the PRF wraps replaced, until it is deleted. */
+  readonly staleDeviceKey: string | undefined;
+  readonly authority: { readonly publicKey: string; readonly wrap: string };
+  readonly viewing: { readonly publicKey: string; readonly wrap: string };
+  /** The public key is hex of `x ‖ y`. */
+  readonly temporary: { readonly publicKey: string; readonly wrap: string };
+  /** `undefined` until the passkey is registered. */
+  readonly passkey: { readonly credentialId: string; readonly publicKey: string } | undefined;
+  readonly inFlight: { readonly id: string; readonly notAfter: number } | undefined;
+}
+
+export type AnyBirthRecord = BirthRecord | SignedBirthRecord;
+
 export class DeployRecordInvalidError extends PassportError {
   readonly _tag = 'DeployRecordInvalidError';
   readonly code = 'DEPLOY_RECORD_INVALID';
@@ -46,25 +72,22 @@ const isWrapped = (value: unknown): boolean =>
 const isNames = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((name) => typeof name === 'string');
 
-function isRecord(value: unknown): value is BirthRecord {
-  if (!isObject(value) || value.version !== 1) return false;
-  const { plan, passkey, authority, viewing, inFlight } = value;
+const isPolicy = (value: unknown): boolean =>
+  isObject(value) && isHex(value.rpIdHash) && typeof value.origin === 'string';
+
+// The fields that both versions share.
+function isBase(value: Record<string, unknown>): boolean {
+  const { plan, authority, viewing, inFlight } = value;
   return (
     typeof value.networkId === 'string' &&
     isHex(value.address) &&
     isHex(value.deploy) &&
     isWrapped(authority) &&
-    (value.salt === undefined || isHex(value.salt)) &&
+    isWrapped(viewing) &&
     isObject(plan) &&
     isNames(plan.waveOne) &&
     Array.isArray(plan.updates) &&
     plan.updates.every(isNames) &&
-    isObject(passkey) &&
-    isHex(passkey.credentialId) &&
-    isHex(passkey.publicKey) &&
-    isHex(passkey.rpIdHash) &&
-    typeof passkey.origin === 'string' &&
-    isWrapped(viewing) &&
     (inFlight === undefined ||
       (isObject(inFlight) &&
         typeof inFlight.id === 'string' &&
@@ -72,10 +95,35 @@ function isRecord(value: unknown): value is BirthRecord {
   );
 }
 
+function isRecord(value: unknown): value is AnyBirthRecord {
+  if (!isObject(value) || !isBase(value)) return false;
+  const { passkey } = value;
+  if (value.version === 1) {
+    return (
+      (value.salt === undefined || isHex(value.salt)) &&
+      isPolicy(passkey) &&
+      isObject(passkey) &&
+      isHex(passkey.credentialId) &&
+      isHex(passkey.publicKey)
+    );
+  }
+  return (
+    value.version === 2 &&
+    isHex(value.network) &&
+    isHex(value.boot) &&
+    isPolicy(value.policy) &&
+    (value.deviceKey === undefined || typeof value.deviceKey === 'string') &&
+    (value.staleDeviceKey === undefined || typeof value.staleDeviceKey === 'string') &&
+    isWrapped(value.temporary) &&
+    (passkey === undefined ||
+      (isObject(passkey) && isHex(passkey.credentialId) && isHex(passkey.publicKey)))
+  );
+}
+
 const storeKey = (address: string): string => `deploy:${address}`;
 
 /** Claims no account. `saveRecord` does. */
-export async function writeRecord(store: LocalStore, record: BirthRecord): Promise<void> {
+export async function writeRecord(store: LocalStore, record: AnyBirthRecord): Promise<void> {
   await store.set(storeKey(record.address), ascii(JSON.stringify(record)));
 }
 
@@ -83,7 +131,7 @@ export async function writeRecord(store: LocalStore, record: BirthRecord): Promi
 export async function loadRecord(
   store: LocalStore,
   address: string,
-): Promise<BirthRecord | undefined> {
+): Promise<AnyBirthRecord | undefined> {
   const bytes = await store.get(storeKey(address));
   if (bytes === undefined) return undefined;
   let value: unknown;

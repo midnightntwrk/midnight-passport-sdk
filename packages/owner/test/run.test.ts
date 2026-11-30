@@ -71,7 +71,10 @@ test('a run stopped after wave 1 resumes without a second deploy', async () => {
   await assert.rejects(runBirth(record, opts));
   chain.stopAfter = undefined;
   const stored = await loadRecord(opts.store, record.address);
-  assert.ok(stored?.inFlight, 'the paid deploy is in the record before the stop');
+  assert.ok(
+    stored?.version === 1 && stored.inFlight,
+    'the paid deploy is in the record before the stop',
+  );
   chain.earlier = 'lands';
   await runBirth(stored, opts);
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
@@ -158,7 +161,7 @@ test('a resumed run skips the updates that the chain already has', async () => {
   chain.stopAfter = undefined;
   chain.earlier = 'lands';
   const stored = await loadRecord(opts.store, record.address);
-  assert.ok(stored);
+  assert.ok(stored?.version === 1);
   await runBirth(stored, opts);
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });
@@ -202,7 +205,7 @@ test('an update outside the plan does not make the run skip a planned update', a
     await updateTransaction(ledger, outside, authority, 0, 0n, verifierKey, 60_000),
   );
   const stored = await loadRecord(opts.store, record.address);
-  assert.ok(stored);
+  assert.ok(stored?.version === 1);
   await runBirth(stored, opts);
   const ops = chain.state?.operations().map(String) ?? [];
   for (const circuit of record.plan.updates.flat()) assert.ok(ops.includes(circuit), circuit);
