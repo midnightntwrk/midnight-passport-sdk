@@ -14,7 +14,11 @@ import {
   type Sender,
   type TransactionResult,
 } from '@midnight-ntwrk/mn-passport-core';
-import type { AccLookupModule, BirthRecord } from '@midnight-ntwrk/mn-passport-owner';
+import type {
+  AccLookupModule,
+  BirthRecord,
+  SignedBirthRecord,
+} from '@midnight-ntwrk/mn-passport-owner';
 import { VERIFIER_KEY_HEX } from './fixtures/verifier-key.js';
 
 export const verifierKey = async (): Promise<Uint8Array> => Buffer.from(VERIFIER_KEY_HEX, 'hex');
@@ -126,8 +130,14 @@ export class FakeChain {
     }),
   };
 
+  /** The circuits of each proof that names some. */
+  readonly proved: (readonly string[])[] = [];
+
   readonly prover: Prover = {
-    prove: async (tx) => ({ stage: 'proven', bytes: tx.bytes }),
+    prove: async (tx, circuits) => {
+      if (circuits.length > 0) this.proved.push(circuits);
+      return { stage: 'proven', bytes: tx.bytes };
+    },
   };
 
   readonly fees: Fees = {
@@ -259,5 +269,21 @@ export function testRecord(committee: ledger.SignatureVerifyingKey, wrap = '00')
     salt: '11'.repeat(32),
     viewing: { publicKey: '00'.repeat(32), wrap: '00' },
     inFlight: undefined,
+  };
+}
+
+/** The mode 1 record of the same deploy, before its passkey is registered. */
+export function testSignedRecord(record: BirthRecord): SignedBirthRecord {
+  return {
+    ...record,
+    version: 2,
+    plan: { ...record.plan, waveOne: ['activate_initial_passkey'] },
+    network: '01'.repeat(32),
+    boot: '02'.repeat(32),
+    policy: { rpIdHash: '00'.repeat(32), origin: '' },
+    deviceKey: 'birth:00',
+    staleDeviceKey: undefined,
+    temporary: { publicKey: '00'.repeat(64), wrap: '00' },
+    passkey: undefined,
   };
 }

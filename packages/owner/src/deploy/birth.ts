@@ -23,7 +23,7 @@ import {
 } from '../kernel/index.js';
 import { requireActivation, type BirthPlan } from './plan.js';
 import { VERIFIER_KEY_VERSION, type Ledger } from './price.js';
-import type { BirthRecord } from './record.js';
+import type { AnyBirthRecord, BirthRecord } from './record.js';
 
 /** The caller's passkey. Its PRF reads live in the platform adapter. */
 export interface BirthPasskey {
@@ -256,7 +256,11 @@ export async function deployOf(
 }
 
 /** The record's deploy in a new intent. The nonce and so the address stay. */
-export function deployTransaction(ledger: Ledger, record: BirthRecord, ttlMs: number): Uint8Array {
+export function deployTransaction(
+  ledger: Ledger,
+  record: AnyBirthRecord,
+  ttlMs: number,
+): Uint8Array {
   const old = ledger.Transaction.deserialize(
     'signature',
     'pre-proof',
@@ -280,7 +284,7 @@ export function deployTransaction(ledger: Ledger, record: BirthRecord, ttlMs: nu
 /** Signs update `index` of the plan at `counter`, the chain's current authority counter. */
 export async function updateTransaction(
   ledger: Ledger,
-  record: BirthRecord,
+  record: AnyBirthRecord,
   authority: AuthorityKey,
   index: number,
   counter: bigint,

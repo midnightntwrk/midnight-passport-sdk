@@ -5,13 +5,23 @@ import { CallFailedError, createSender } from '@midnight-ntwrk/mn-passport-core'
 import {
   loadRecord,
   runBirth,
+  saveRecord,
   updateTransaction,
   type BirthRecord,
   type DeployProgress,
   type RunOptions,
+  type SignedBirthRecord,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { AuthorityKey } from '../dist/kernel/account-keys.js';
-import { ACTIVATION, FakeChain, memoryStore, testRecord, verifierKey } from './fake-chain.js';
+import {
+  ACTIVATION,
+  FakeChain,
+  memoryDeviceKeys,
+  memoryStore,
+  testRecord,
+  testSignedRecord,
+  verifierKey,
+} from './fake-chain.js';
 
 const prf = (): Uint8Array => Uint8Array.from({ length: 32 }, (_, i) => i);
 
@@ -80,6 +90,18 @@ test('a run stopped after wave 1 resumes without a second deploy', async () => {
   assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
 });
 
+function deployOf(record: BirthRecord): ledger.ContractDeploy {
+  const tx = ledger.Transaction.deserialize(
+    'signature',
+    'pre-proof',
+    'pre-binding',
+    Buffer.from(record.deploy, 'hex'),
+  );
+  const deploy = [...(tx.intents?.values() ?? [])].flatMap((i) => i.actions)[0];
+  assert.ok(deploy instanceof ledger.ContractDeploy);
+  return deploy;
+}
+
 test('each paid wave is in the record before the node gets it', async () => {
   const { chain, record, options } = await setup();
   const base = memoryStore();
@@ -116,15 +138,7 @@ test('a wave in flight at a stop is paid again only after its TTL wait ends', as
   const inFlight = { ...record, inFlight: { id: 'old', notAfter: Date.now() + 60_000 } };
 
   chain.earlier = 'lands';
-  const tx = ledger.Transaction.deserialize(
-    'signature',
-    'pre-proof',
-    'pre-binding',
-    Buffer.from(record.deploy, 'hex'),
-  );
-  const deploy = [...(tx.intents?.values() ?? [])].flatMap((i) => i.actions)[0];
-  assert.ok(deploy instanceof ledger.ContractDeploy);
-  chain.pendingDeploy = deploy;
+  chain.pendingDeploy = deployOf(record);
   await runBirth(inFlight, options());
   assert.equal(chain.finals, 1);
   assert.equal(chain.sent[0], 'activation', 'the old payment landed, so no new deploy');
@@ -135,6 +149,20 @@ test('a wave in flight at a stop is paid again only after its TTL wait ends', as
   await runBirth({ ...lost.record, inFlight: soon }, lost.options());
   assert.equal(lost.chain.finals, 1);
   assert.equal(lost.chain.sent[0], 'deploy');
+});
+
+test('a retry with the record from before the submit waits for the stored wave in flight', async () => {
+  const { chain, record, options } = await setup();
+  const opts = options();
+  await saveRecord(opts.store, {
+    ...record,
+    inFlight: { id: 'old', notAfter: Date.now() + 60_000 },
+  });
+  chain.earlier = 'lands';
+  chain.pendingDeploy = deployOf(record);
+  await runBirth(record, opts);
+  assert.equal(chain.finals, 1);
+  assert.deepEqual(chain.sent, ['activation', 'update@0', 'update@1']);
 });
 
 test('an activation that lands without success stops the run before any update', async () => {
@@ -209,4 +237,98 @@ test('an update outside the plan does not make the run skip a planned update', a
   await runBirth(stored, opts);
   const ops = chain.state?.operations().map(String) ?? [];
   for (const circuit of record.plan.updates.flat()) assert.ok(ops.includes(circuit), circuit);
+});
+
+/** A mode 1 run whose registration saves its record as `registerPasskey` does. */
+async function signedSetup() {
+  const base = await setup();
+  const record = testSignedRecord(base.record);
+  const registered = { count: 0, stop: false };
+  const opts = base.options();
+  const register = async (r: SignedBirthRecord): Promise<SignedBirthRecord> => {
+    assert.ok(base.chain.state, 'the account is on chain before the passkey exists');
+    registered.count++;
+    const next: SignedBirthRecord = {
+      ...r,
+      deviceKey: undefined,
+      authority: { ...r.authority, wrap: 'ff' },
+      passkey: { credentialId: '07', publicKey: '00'.repeat(64) },
+    };
+    await saveRecord(opts.store, next);
+    if (registered.stop) throw new Error('the page closed');
+    return next;
+  };
+  return { ...base, record, registered, opts: { ...opts, register } };
+}
+
+test('a mode 1 birth registers the passkey on the deployed address, then activates with the passkey circuit', async () => {
+  const { chain, record, registered, opts } = await signedSetup();
+  chain.stopAfter = 'activation';
+  await assert.rejects(runBirth(record, opts));
+  const stored = await loadRecord(opts.store, record.address);
+  assert.ok(stored?.version === 2 && stored.passkey, 'the paid activation keeps the passkey');
+  assert.equal(stored.authority.wrap, 'ff');
+  chain.stopAfter = undefined;
+  chain.earlier = 'lands';
+  await runBirth(stored, opts);
+  assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
+  assert.deepEqual(chain.proved, [['activate_initial_passkey']]);
+  assert.equal(registered.count, 1);
+});
+
+test('a mode 1 run with no passkey and no register is refused before the deploy', async () => {
+  const { chain, record, options } = await signedSetup();
+  await assert.rejects(runBirth(record, options()), RangeError);
+  assert.deepEqual(chain.sent, []);
+});
+
+test('a mode 1 run stopped after the deploy or the registration resumes with no second deploy or passkey', async () => {
+  for (const stop of ['deploy', 'register'] as const) {
+    const { chain, record, registered, opts } = await signedSetup();
+    if (stop === 'deploy') chain.stopAfter = 'deploy';
+    registered.stop = stop === 'register';
+    await assert.rejects(runBirth(record, opts));
+    chain.stopAfter = undefined;
+    chain.earlier = 'lands';
+    registered.stop = false;
+    const stored = await loadRecord(opts.store, record.address);
+    assert.ok(stored);
+    await runBirth(stored, opts);
+    assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1'], stop);
+    assert.equal(registered.count, 1, stop);
+  }
+});
+
+test('a retry with the record from before the registration keeps the stored passkey', async () => {
+  const { chain, record, registered, opts } = await signedSetup();
+  let dismissed = false;
+  const activate: RunOptions['activate'] = async () => {
+    if (dismissed) return ACTIVATION;
+    dismissed = true;
+    throw new Error('the prompt was dismissed');
+  };
+  await assert.rejects(runBirth(record, { ...opts, activate }), /dismissed/);
+  await runBirth(record, { ...opts, activate });
+  assert.equal(registered.count, 1);
+  const stored = await loadRecord(opts.store, record.address);
+  assert.ok(stored?.version === 2 && stored.passkey, 'the PRF wraps stay stored');
+  assert.deepEqual(chain.sent, ['deploy', 'activation', 'update@0', 'update@1']);
+});
+
+test('a run deletes the device key that a stopped registration left, then clears its name', async () => {
+  const { record, opts } = await signedSetup();
+  const deviceKeys = memoryDeviceKeys();
+  await deviceKeys.create('birth:old');
+  const left: SignedBirthRecord = {
+    ...record,
+    deviceKey: undefined,
+    passkey: { credentialId: '07', publicKey: '00'.repeat(64) },
+    staleDeviceKey: 'birth:old',
+  };
+  await saveRecord(opts.store, left);
+  await runBirth(left, { ...opts, deviceKeys });
+  assert.equal(deviceKeys.keys.has('birth:old'), false);
+  const stored = await loadRecord(opts.store, record.address);
+  assert.ok(stored?.version === 2);
+  assert.equal(stored.staleDeviceKey, undefined);
 });
