@@ -47,6 +47,8 @@ export interface SignedBirthRecord {
   readonly temporary: { readonly publicKey: string; readonly wrap: string };
   /** `undefined` until the passkey is registered. */
   readonly passkey: { readonly credentialId: string; readonly publicKey: string } | undefined;
+  /** `true` from just before the passkey create until its record is saved. */
+  readonly registering: true | undefined;
   readonly inFlight: { readonly id: string; readonly notAfter: number } | undefined;
 }
 
@@ -115,6 +117,7 @@ function isRecord(value: unknown): value is AnyBirthRecord {
     (value.deviceKey === undefined || typeof value.deviceKey === 'string') &&
     (value.staleDeviceKey === undefined || typeof value.staleDeviceKey === 'string') &&
     isWrapped(value.temporary) &&
+    (value.registering === undefined || value.registering === true) &&
     (passkey === undefined ||
       (isObject(passkey) && isHex(passkey.credentialId) && isHex(passkey.publicKey)))
   );
