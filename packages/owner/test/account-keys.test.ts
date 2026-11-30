@@ -1,14 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDecipheriv, createPrivateKey, createPublicKey, hkdfSync } from 'node:crypto';
+import {
+  createDecipheriv,
+  createPrivateKey,
+  createPublicKey,
+  hkdfSync,
+  type webcrypto,
+} from 'node:crypto';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import {
   AuthorityKey,
   createViewingKey,
   openViewingKey,
   prfInputs,
+  rewrapUnderPrf,
   takePrf,
 } from '../dist/kernel/account-keys.js';
+import { TemporaryBootKey } from '../dist/kernel/boot-key.js';
+import { memoryDeviceKeys } from './fake-chain.js';
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex');
 const prf = (seed: number): Uint8Array => Uint8Array.from({ length: 32 }, (_, i) => i + seed);
@@ -105,4 +114,92 @@ test('the viewing wrap opens only with its PRF output and its public key', async
   assert.equal(await openViewingKey(prf(1), key), undefined);
   const otherPublic = { ...key, publicKey: new Uint8Array(32) };
   assert.equal(await openViewingKey(prf(0), otherPublic), undefined);
+});
+
+// Opened with node:crypto, so that the check does not trust the code under test.
+function openWrap(
+  output: Uint8Array,
+  info: string,
+  key: { publicKey: Uint8Array; wrap: Uint8Array },
+) {
+  const aes = Buffer.from(hkdfSync('sha256', output, new Uint8Array(0), info, 32));
+  const wrap = Buffer.from(key.wrap);
+  const decipher = createDecipheriv('aes-256-gcm', aes, wrap.subarray(1, 13));
+  decipher.setAAD(key.publicKey);
+  decipher.setAuthTag(wrap.subarray(-16));
+  return hex(Buffer.concat([decipher.update(wrap.subarray(13, -16)), decipher.final()]));
+}
+
+test('the device wraps move under the PRF, each to its own output and tag, and each still opens to its key', async () => {
+  const device = await memoryDeviceKeys().create('birth');
+  const secret = new Uint8Array(32).fill(7);
+  const { wrapped: authority } = await AuthorityKey.create(ledger, device, () => secret.slice());
+  let viewingSecret = '';
+  const viewing = await createViewingKey(device, (held) => (viewingSecret = hex(held)));
+  // The stub point has the scalar as its x, so the opened scalar must equal x.
+  const circuits = {
+    compute_public_point_with_jubjub: (s: bigint) => ({ x: s, y: s + 1n }),
+    challenge_signed_boot_jubjub: () => new Uint8Array(32),
+  };
+  const temporaryKey = TemporaryBootKey.create(circuits, (n) => new Uint8Array(n).fill(3));
+  const temporary = await temporaryKey.wrap(device);
+
+  const moved = await rewrapUnderPrf(
+    device,
+    { first: prf(0), second: prf(1), userVerified: true },
+    { authority, viewing, temporary },
+  );
+  assert.equal(
+    openWrap(prf(0), 'midnight:passport:authority:wrap:v1', moved.authority),
+    hex(secret),
+  );
+  assert.equal(
+    hex(moved.authority.publicKey),
+    ledger.signatureVerifyingKey({ tag: 'schnorr', value: hex(secret) }).value,
+  );
+  assert.equal(openWrap(prf(1), 'midnight:passport:viewing:wrap:v1', moved.viewing), viewingSecret);
+  assert.equal(
+    openWrap(prf(0), 'midnight:passport:temporary:wrap:v1', moved.temporary),
+    hex(moved.temporary.publicKey.subarray(0, 32)),
+  );
+  assert.equal(
+    BigInt(`0x${hex(moved.temporary.publicKey.subarray(0, 32))}`),
+    temporaryKey.publicKey.x,
+  );
+});
+
+test('a device wrap binds its ASCII tag, then its public key, so it opens under no other tag', async () => {
+  const keys = new Map<string, webcrypto.CryptoKey>();
+  const { wrapped } = await AuthorityKey.create(
+    ledger,
+    await memoryDeviceKeys(keys).create('birth'),
+  );
+  const device = keys.get('birth');
+  assert.ok(device);
+  const open = (tag: string) =>
+    crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: wrapped.wrap.subarray(1, 13),
+        additionalData: Buffer.concat([Buffer.from(tag, 'ascii'), wrapped.publicKey]),
+      },
+      device,
+      wrapped.wrap.subarray(13),
+    );
+  await open('midnight:passport:authority:wrap:v1');
+  await assert.rejects(open('midnight:passport:viewing:wrap:v1'));
+});
+
+test('a device key that opens no wrap is lost, and one that can leave Web Crypto is refused', async () => {
+  const keys = memoryDeviceKeys();
+  const { wrapped } = await AuthorityKey.create(ledger, await keys.create('a'));
+  const wraps = { authority: wrapped, viewing: wrapped, temporary: wrapped };
+  const result = { first: prf(0), second: prf(1), userVerified: true };
+  await assert.rejects(rewrapUnderPrf(await keys.create('b'), result, wraps), {
+    code: 'DEVICE_KEY_LOST',
+  });
+  const extractable = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, [
+    'encrypt',
+  ]);
+  await assert.rejects(AuthorityKey.create(ledger, extractable), TypeError);
 });
