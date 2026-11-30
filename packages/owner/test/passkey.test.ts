@@ -34,6 +34,18 @@ describe('createPasskey', () => {
     assert.equal(prf, undefined);
   });
 
+  test('sends the given user id, and refuses one of another length before any prompt', async () => {
+    const { authenticator, webauthn } = fakeAuthenticator();
+    const platform = fakePlatform(webauthn);
+    const userId = new Uint8Array(32).fill(9);
+    const created = await createPasskey({ ...site, platform, rpName: 'P', user, userId });
+    assert.deepEqual(authenticator.lastUserId, userId);
+    assert.deepEqual(created.passkey.userId, userId);
+    const short = { ...site, platform, rpName: 'P', user, userId: new Uint8Array(31) };
+    await assert.rejects(createPasskey(short), RangeError);
+    assert.equal(authenticator.prompts, 1);
+  });
+
   test('reads both PRF inputs in the create prompt', async () => {
     const { authenticator, webauthn } = fakeAuthenticator();
     authenticator.prfAtCreate = true;
