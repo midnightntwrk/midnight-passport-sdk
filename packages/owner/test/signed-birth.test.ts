@@ -22,36 +22,11 @@ import {
   type SignedBirthOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { openViewingKey } from '../dist/kernel/index.js';
-import { memoryDeviceKeys, memoryStore, verifierKey } from './fake-chain.js';
+import { memoryDeviceKeys, memoryStore, stubModule, verifierKey } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, prf, prfPasskey, site } from './fake-webauthn.js';
 
 const fill = (byte: number): Uint8Array => new Uint8Array(32).fill(byte);
 const genesis = fill(9);
-
-function stubModule(sent: { args: unknown[]; bootKey: unknown }): AccSignedBirthModule {
-  return {
-    contract: {
-      initialState: async (...args) => {
-        sent.args = args.slice(1);
-        return {
-          currentContractState: { serialize: () => new ledger.ContractState().serialize() },
-        };
-      },
-    },
-    pureCircuits: {
-      derive_bootstrap_network: (_length, _id, genesisHash, height, anchor) => {
-        assert.deepEqual([height, anchor], [0n, genesisHash], 'the default anchor is genesis');
-        return genesisHash.map((b) => b + 1);
-      },
-      derive_signed_boot_commitment: (_network, temporaryPk) => {
-        sent.bootKey = temporaryPk;
-        return fill(4);
-      },
-      challenge_signed_boot_jubjub: () => fill(0),
-      compute_public_point_with_jubjub: (scalar) => ({ x: scalar, y: scalar + 1n }),
-    },
-  };
-}
 
 const options = (over: Partial<SignedBirthOptions> = {}): SignedBirthOptions => ({
   ledger,
