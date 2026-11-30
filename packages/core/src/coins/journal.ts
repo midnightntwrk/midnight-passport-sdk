@@ -132,7 +132,7 @@ export function landedChange(entry: JournalEntry): HeldCoin | undefined {
 }
 
 /** Idempotent, so a restart can run it after a store write that did not happen. */
-export function replayJournal(journal: PaymentJournal, store: CoinStore): void {
+export function replayJournal(journal: Pick<PaymentJournal, 'entries'>, store: CoinStore): void {
   for (const entry of journal.entries()) {
     if (entry.landed === undefined || entry.intent.kind !== 'shielded') continue;
     store.markSpent(entry.intent.input);

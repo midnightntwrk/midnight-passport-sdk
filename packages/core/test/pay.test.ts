@@ -22,7 +22,6 @@ const SHIELDED =
   'mn_shield-addr_undeployed1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5z5tpwxqergd3c8g7rus2pgdz5wj2tf484z5642av4kh2lv93k2emfddkk7utnw4mhj7ma0cc37htx';
 const UNSHIELDED = 'mn_addr_undeployed1gpq5ys6yg4rywjzfff95cn2wfag9z5jn2324v46ct9d9khzate0s38c6m6';
 const color = CHANGE.color;
-// The change of a 20 send is the fixture's coin, so its tree position decodes from real events.
 const input = { nonce: new Uint8Array(32).fill(1), color, value: CHANGE.value + 20n };
 
 function funded(options: FakeChainOptions = {}, onEvent?: (e: PaymentEvent) => void) {
