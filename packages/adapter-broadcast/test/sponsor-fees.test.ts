@@ -143,6 +143,32 @@ test('the offer checks refuse an added, a dropped, or a changed shielded offer',
   assert.equal(check(make(undefined, offer()), make(undefined, offer())), false);
 });
 
+test('the offer checks refuse a signature that the sponsor added to an offer of the caller', async () => {
+  const { keepsProven } = await import('../dist/sponsor-fees.js');
+  const L = await import('@midnightntwrk/ledger-v9');
+  const key = L.sampleSigningKey();
+  const spend = {
+    value: 5n,
+    owner: L.signatureVerifyingKey(key),
+    type: L.sampleRawTokenType(),
+    intentHash: 'ab'.repeat(32),
+    outputNo: 0,
+  };
+  const signature = new L.SignatureEnabled(L.signData(key, new Uint8Array(32)));
+  // One TTL, so both intents have the same hash.
+  const ttl = new Date(Date.now() + 600_000);
+  const make = (signatures: InstanceType<typeof L.SignatureEnabled>[]) => {
+    const intent = L.Intent.new(ttl);
+    intent.fallibleUnshieldedOffer = L.UnshieldedOffer.new([spend], [], []).addSignatures(
+      signatures,
+    );
+    return L.Transaction.fromParts('undeployed', undefined, undefined, intent).mockProve();
+  };
+  const check = keepsProven as unknown as (a: unknown, b: unknown) => boolean;
+  assert.equal(check(make([signature]), make([signature])), true);
+  assert.equal(check(make([signature]), make([signature, signature])), false);
+});
+
 for (const [answer, expected] of REFUSALS) {
   test(`a sponsor answer, ${answer.name}, gives ${expected.tag} (${expected.action})`, async () => {
     const { platform, fees, tx } = await setup();
