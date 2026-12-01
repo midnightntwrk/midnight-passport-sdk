@@ -160,25 +160,31 @@ export function p256SignatureFromDer(der: Uint8Array): Uint8Array {
   }
 }
 
+/** The keys that fit the signature of one assertion, one of them the signer's: often two. */
+export function p256KeyCandidates(assertion: P256Assertion): Uint8Array[] {
+  const digest = webauthnDigest(assertion.authenticatorData, assertion.clientDataJSON);
+  const keys: Uint8Array[] = [];
+  // Recovery bits 2 and 3 need r + n < p, with odds of about 2^-128.
+  for (const bit of [0, 1]) {
+    try {
+      const sig = p256.Signature.fromBytes(assertion.signature, 'compact').addRecoveryBit(bit);
+      keys.push(sig.recoverPublicKey(digest).toBytes(false).slice(1));
+    } catch {
+      // No key fits this signature with this bit.
+    }
+  }
+  return keys;
+}
+
 /**
  * The 64-byte key that made every assertion, recovered from the signatures. `undefined` when no
  * single key did. One signature fits two keys, so it takes at least two over different data.
  */
 export function recoverP256Key(assertions: readonly P256Assertion[]): Uint8Array | undefined {
   let common: Map<string, Uint8Array> | undefined;
-  for (const { signature, authenticatorData, clientDataJSON } of assertions) {
-    const digest = webauthnDigest(authenticatorData, clientDataJSON);
+  for (const assertion of assertions) {
     const keys = new Map<string, Uint8Array>();
-    // Recovery bits 2 and 3 need r + n < p, with odds of about 2^-128.
-    for (const bit of [0, 1]) {
-      let key: Uint8Array;
-      try {
-        const sig = p256.Signature.fromBytes(signature, 'compact').addRecoveryBit(bit);
-        key = sig.recoverPublicKey(digest).toBytes(false).slice(1);
-      } catch {
-        // No key fits this signature with this bit.
-        continue;
-      }
+    for (const key of p256KeyCandidates(assertion)) {
       if (common?.has(toHex(key)) ?? true) keys.set(toHex(key), key);
     }
     common = keys;
