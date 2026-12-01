@@ -75,8 +75,10 @@ export function createNodeClient(
 
 function readAnswer(body: unknown, status: number): RpcAnswer {
   // A gateway can answer JSON that is not JSON-RPC; that is no node answer.
-  // A 4xx from it, such as a body size limit, does not change on a retry.
-  if (field(body, 'jsonrpc') !== '2.0') return status >= 400 && status < 500 ? GATEWAY : FAILED;
+  // A 4xx from it, such as a body size limit, does not change on a retry. A 408 or a 429 can.
+  if (field(body, 'jsonrpc') !== '2.0') {
+    return status >= 400 && status < 500 && status !== 408 && status !== 429 ? GATEWAY : FAILED;
+  }
   const error = field(body, 'error');
   const code = field(error, 'code');
   // -32768 to -32000 are JSON-RPC transport and server errors, for example from a gateway.

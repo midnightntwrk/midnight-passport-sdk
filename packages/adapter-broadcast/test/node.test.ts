@@ -108,6 +108,8 @@ test('no answer, a bad body, or no result is failed, not a refusal', async () =>
     never,
     async () => respond(200, 'not json'),
     async () => respond(502, '<html>Bad Gateway</html>'),
+    async () => respond(408, '<html>Request Timeout</html>'),
+    async () => respond(429, '<html>Too Many Requests</html>'),
     async () => rpcAnswer({}),
     async () => rpcAnswer({ error: { code: -32603, message: 'Internal error' } }),
     // A gateway's own JSON error is no node answer.
