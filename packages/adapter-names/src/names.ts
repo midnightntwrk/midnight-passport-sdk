@@ -1,18 +1,24 @@
 import {
   CancelledError,
   InvalidNameError,
+  NameClosedError,
   NameNotRegisteredError,
   NameRefusedError,
+  NameTakenError,
   NamesUnreachableError,
   checkTimerMs,
   isNameLabel,
   type AbortSignalLike,
   type CallOptions,
   type ContractAddress,
+  type NameAvailability,
+  type NameRegistered,
   type Names,
+  type RegisterNameOptions,
 } from '@midnight-ntwrk/mn-passport-core';
 import type { Result } from '@midnames/sdk';
-import { readError } from './errors.js';
+import { codeOf, readError, writeError } from './errors.js';
+import { writeProviders, type WriteSeams } from './providers.js';
 import type { NameSdk, Provider } from './sdk.js';
 
 export interface NamesOptions {
@@ -25,9 +31,27 @@ export interface NamesOptions {
   readonly parent: string;
   /** The deadline of each read. Default: 30,000. */
   readonly readTimeoutMs?: number;
+  /** Needed only by `register`. */
+  readonly write?: NamesWriteOptions;
+}
+
+export interface NamesWriteOptions extends WriteSeams {
+  /**
+   * The sponsor's unshielded address, bech32m or hex. It must not own the parent, or the name SDK
+   * takes the signed route.
+   */
+  readonly sponsorAddress: string;
+  /** Gets the sales under each new name. Only the account can change it later. */
+  readonly payout: string;
+  /** How long a proof stays valid. Default: 600. */
+  readonly ttlSeconds?: number;
+  /** Default: 300,000. */
+  readonly submitTimeoutMs?: number;
 }
 
 const DEFAULT_READ_TIMEOUT_MS = 30_000;
+const DEFAULT_TTL_SECONDS = 600;
+const DEFAULT_SUBMIT_TIMEOUT_MS = 300_000;
 const HEX32 = /^[0-9a-f]{64}$/;
 
 // The package compiles with no platform types. Every supported runtime has these timers.
@@ -182,5 +206,99 @@ export function createNamesWith(load: () => Promise<NameSdk>, options: NamesOpti
     return found;
   };
 
-  return { fullName, resolve, namesOf };
+  const check = async (label: string, callOptions?: CallOptions): Promise<NameAvailability> => {
+    const name = fullName(label);
+    const provider = await core.provider();
+    const quote = await core.read(
+      name,
+      (s) => s.getRegistrationQuote(name, readOptions(core, provider)),
+      callOptions,
+    );
+    return { available: quote.available, free: quote.free };
+  };
+
+  // A name of this account is done. Any other owner means the label is taken.
+  const owned = async (
+    name: string,
+    account: ContractAddress,
+    callOptions?: CallOptions,
+  ): Promise<boolean> => {
+    const provider = await core.provider();
+    let owner;
+    try {
+      ({ owner } = await core.read(
+        name,
+        (s) => s.getDomainInfo(name, readOptions(core, provider)),
+        callOptions,
+      ));
+    } catch (error) {
+      if (error instanceof NameNotRegisteredError) return false;
+      throw error;
+    }
+    if (owner.kind === 'contract' && owner.address.toLowerCase() === account) return true;
+    throw new NameTakenError(name);
+  };
+
+  const register = async (
+    label: string,
+    account: ContractAddress,
+    callOptions: RegisterNameOptions = {},
+  ): Promise<NameRegistered> => {
+    const write = options.write;
+    if (write === undefined) throw new TypeError('createNames needs `write` to register a name.');
+    const name = fullName(label);
+    if (!HEX32.test(account)) throw new TypeError('account must be 64 lowercase hex characters.');
+    const { onProgress } = callOptions;
+    const done = (transactionId: string | undefined): NameRegistered => {
+      onProgress?.('done');
+      return { fullName: name, transactionId };
+    };
+    onProgress?.('quoting');
+    if (await owned(name, account, callOptions)) return done(undefined);
+    const quote = await core.read(
+      name,
+      async (s) => s.getRegistrationQuote(name, readOptions(core, await core.provider())),
+      callOptions,
+    );
+    if (!quote.available) {
+      if (await owned(name, account, callOptions)) return done(undefined);
+      throw new NameTakenError(name);
+    }
+    if (!quote.purchasable) throw new NameClosedError('closed');
+    if (!quote.free) throw new NameClosedError('not-free');
+
+    onProgress?.('registering');
+    const s = await core.sdk();
+    const { providers, kept } = await writeProviders(write, {
+      provider: await core.provider(),
+      networkId: options.networkId,
+      ttlSeconds: write.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+      submitTimeoutMs: write.submitTimeoutMs ?? DEFAULT_SUBMIT_TIMEOUT_MS,
+      signal: callOptions.signal,
+    });
+    let result;
+    try {
+      result = await s.registerDomain(
+        name,
+        { owner: s.contractOwner(account), payout: write.payout },
+        providers,
+        { walletAddress: write.sponsorAddress, rootResolver: options.rootResolver },
+      );
+    } catch (error) {
+      result = { success: false as const, error };
+    }
+    if (!result.success) {
+      const seam = kept();
+      if (seam !== undefined) throw seam.error;
+      if (codeOf(result.error) === 'DOMAIN_ALREADY_REGISTERED') {
+        if (await owned(name, account, callOptions)) return done(undefined);
+        throw new NameTakenError(name);
+      }
+      throw writeError(result.error, name, parent);
+    }
+    if ((await resolve(name, callOptions)) !== account) throw new NameRefusedError('resolver');
+    return done(result.data.transactionId);
+  };
+
+  return { fullName, resolve, namesOf, check, register };
 }

@@ -5,6 +5,8 @@ export const ROOT = 'aa'.repeat(32);
 export const PARENT_RESOLVER = 'bb'.repeat(32);
 export const ACCOUNT = 'ac'.repeat(32);
 export const OTHER = 'ff'.repeat(32);
+export const SPONSOR = 'cd'.repeat(32);
+export const PAYOUT = 'ef'.repeat(32);
 export const OPTIONS = {
   networkId: 'undeployed',
   indexerUrl: 'https://indexer.invalid/api',
@@ -23,15 +25,25 @@ export const accountName = (address = ACCOUNT): FakeName => ({
   target: { type: 'contract', address },
 });
 
+type Register = (
+  name: string,
+  params: midnames.ResolverParams,
+  providers: midnames.NameserviceProviders,
+  options: midnames.OperationOptions,
+) => Promise<midnames.Result<{ transactionId: string }>>;
+
 /** The name SDK at its boundary: an in-memory tree under one parent. */
 export interface FakeSdk {
   readonly sdk: NameSdk;
   readonly names: Map<string, FakeName>;
+  quote: { available?: boolean; free: boolean; purchasable: boolean };
   /** Every read fails with it. */
   fail: midnames.MidnamesError | undefined;
   /** Every read waits for good. */
   hang: boolean;
+  register: Register;
   readonly reads: midnames.ReadOptions[];
+  readonly registers: Parameters<Register>[];
 }
 
 const provider = midnames.createDefaultProvider({
@@ -43,9 +55,19 @@ const provider = midnames.createDefaultProvider({
 export function fakeSdk(): FakeSdk {
   const fake: FakeSdk = {
     names: new Map(),
+    quote: { free: true, purchasable: true },
     fail: undefined,
     hang: false,
+    register: async (name, params) => {
+      const owner = params.owner ?? midnames.contractOwner(SPONSOR);
+      fake.names.set(name, {
+        owner,
+        target: { type: 'contract', address: owner.address },
+      });
+      return midnames.success({ transactionId: '00'.repeat(33) });
+    },
     reads: [],
+    registers: [],
     sdk: {
       createDefaultProvider: () => provider,
       resolveDomain: (name, options) =>
@@ -84,6 +106,17 @@ export function fakeSdk(): FakeSdk {
             },
           },
         });
+      },
+      getDomainInfo: (name, options) =>
+        read(options, () => {
+          const found = fake.names.get(name);
+          return found ? midnames.success({ owner: found.owner }) : notFound(name);
+        }),
+      getRegistrationQuote: (name, options) =>
+        read(options, () => midnames.success({ available: !fake.names.has(name), ...fake.quote })),
+      registerDomain: async (...args) => {
+        fake.registers.push(args);
+        return fake.register(...args);
       },
       contractOwner: midnames.contractOwner,
       ownerToEither: midnames.ownerToEither,

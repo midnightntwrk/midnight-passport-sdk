@@ -19,6 +19,20 @@ export interface NameSdk {
     provider: Provider,
     address: string,
   ): Promise<Result<Pick<midnames.Ledger, 'domains_owned'>>>;
+  getDomainInfo(
+    fullDomain: string,
+    options: midnames.ReadOptions,
+  ): Promise<Result<Pick<midnames.DomainInfo, 'owner'>>>;
+  getRegistrationQuote(
+    fullDomain: string,
+    options: midnames.ReadOptions,
+  ): Promise<Result<Pick<midnames.RegistrationQuote, 'available' | 'free' | 'purchasable'>>>;
+  registerDomain(
+    fullDomain: string,
+    params: midnames.ResolverParams,
+    providers: midnames.NameserviceProviders,
+    options: midnames.OperationOptions,
+  ): Promise<Result<Pick<midnames.RegisterDomainResult, 'transactionId'>>>;
   contractOwner(address: string): midnames.Owner;
   ownerToEither(owner: midnames.Owner, networkId: string): midnames.OwnerEither;
   keyToDomain(key: Uint8Array): string;

@@ -21,6 +21,10 @@
   },
   "dependencies": {
     "@midnames/sdk": "4.0.0-preview.1",
-    "@midnight-ntwrk/mn-passport-core": "workspace:*"
+    "@midnight-ntwrk/mn-passport-core": "workspace:*",
+    "@midnightntwrk/midnight-js-types": "5.0.3"
+  },
+  "devDependencies": {
+    "@midnightntwrk/ledger-v9": "1.0.2"
   }
 }
