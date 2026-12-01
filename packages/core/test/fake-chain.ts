@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { ContractState as RuntimeState } from '@midnight-ntwrk/compact-runtime';
 import {
@@ -11,17 +11,26 @@ import {
 } from '@midnightntwrk/ledger-v9';
 import {
   CallFailedError,
+  encodePaymentAddress,
+  nodeRefusal,
   sealInboxEntry,
   toHex,
   type BlockRef,
   type CoinDescription,
   type ContractAction,
+  type DeviceKeys,
   type Indexer,
   type Sender,
   type TransactionResult,
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
-import type { BuiltOwnerCall, OwnerCall } from '@midnight-ntwrk/mn-passport-core/chain';
+import {
+  DepositTargetError,
+  type BuiltDeposit,
+  type BuiltOwnerCall,
+  type OwnerCall,
+} from '@midnight-ntwrk/mn-passport-core/chain';
+import * as L from '@midnightntwrk/ledger-v9';
 import { memoryStore } from './memory-store.js';
 
 /** The process stopped: every later write fails, and nothing more reaches the chain. */
@@ -37,6 +46,8 @@ const fixture = JSON.parse(
 };
 const hex = (text: string) => new Uint8Array(Buffer.from(text, 'hex'));
 export const ADDRESS = fixture.address;
+/** The account that a relayed payment pays. */
+export const PAYEE = 'be'.repeat(32);
 /** The change coin of each spend, with the value that is left. */
 export const CHANGE: CoinDescription = {
   nonce: hex(fixture.coin.nonce),
@@ -91,6 +102,23 @@ const createdEvent = (coin: CoinDescription, mtIndex: bigint) => {
 };
 const emptyState = new RuntimeState().serialize();
 
+export function memoryDeviceKeys(): DeviceKeys & { readonly keys: Map<string, unknown> } {
+  const keys = new Map<string, webcrypto.CryptoKey>();
+  return {
+    keys,
+    async create(name) {
+      const key = await webcrypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'encrypt',
+        'decrypt',
+      ]);
+      keys.set(name, key);
+      return key;
+    },
+    get: (name) => Promise.resolve(keys.get(name)),
+    delete: (name) => Promise.resolve(void keys.delete(name)),
+  };
+}
+
 export interface FakeChainOptions {
   /** The n-th local write of any key, from 1, crashes the process. */
   crashAtWrite?: number;
@@ -102,7 +130,30 @@ export interface FakeChainOptions {
   lostAt?: number;
   /** The most actions that one history read gives, as the indexer's 500. */
   actionCap?: number;
+  /** Each deposit into this account fails at `final`, and the wallet keeps its coin. */
+  failDepositTo?: 'payee' | 'payer';
+  /** The payee address holds no account, so its deposit does not build. */
+  payeeMissing?: boolean;
+  /** The node refuses the n-th transaction, from 1, before it goes out. */
+  refusedAt?: number;
 }
+
+// A proven transaction with no proof in it that takes `value` NIGHT, as a deposit call does.
+async function takes(value: bigint): Promise<Uint8Array> {
+  const intent = L.Intent.new(new Date(Date.now() + 600_000));
+  const owner = L.addressFromKey(L.signatureVerifyingKey(L.sampleSigningKey()));
+  intent.fallibleUnshieldedOffer = L.UnshieldedOffer.new([], [{ value, owner, type: NIGHT }], []);
+  const unused = () => Promise.reject(new Error('no proof in this transaction'));
+  const provider = {
+    lookupKey: () => Promise.resolve(undefined),
+    getParams: unused,
+    check: unused,
+    prove: unused,
+  };
+  const tx = L.Transaction.fromParts('undeployed', undefined, undefined, intent);
+  return (await tx.prove(provider, L.CostModel.initialCostModel())).serialize();
+}
+const NIGHT = '00'.repeat(32);
 
 export function fakeChain(options: FakeChainOptions = {}) {
   const pair = generateKeyPairSync('x25519');
@@ -118,6 +169,15 @@ export function fakeChain(options: FakeChainOptions = {}) {
     /** The next free tree position. */
     tree: 0n,
     unshielded: 0n,
+    /** The payee account's NIGHT. */
+    payee: 0n,
+    /** wallet address → the unspent value of the coin that a relayed send gave it. */
+    wallets: new Map<string, bigint>(),
+    /** The coins that each transaction gave to wallets. */
+    outputs: new Map<
+      string,
+      { owner: string; color: string; value: bigint; intentHash: string; outputNo: number }[]
+    >(),
     txs: new Map<string, TransactionStatus>(),
     /** The time of the indexer's latest block. */
     time: 1_000,
@@ -168,14 +228,18 @@ export function fakeChain(options: FakeChainOptions = {}) {
     chain.live.set(id(coin), mtIndex);
     return createdEvent(coin, mtIndex);
   };
-  // The fake sender sends the call that its build made last.
-  let built: (OwnerCall & { authNonce: bigint }) | undefined;
+  // The fake sender sends the call or the deposit that its build made last.
+  type Built =
+    | (OwnerCall & { authNonce: bigint })
+    | { circuit: 'deposit'; to: string; amount: bigint; wallet: string | undefined };
+  let built: Built | undefined;
   let writes = 0;
   const die = (): never => {
     chain.dead = true;
     throw new Crash();
   };
 
+  const deviceKeys = memoryDeviceKeys();
   const local = memoryStore(() => {
     if (chain.dead || ++writes === options.crashAtWrite) die();
   });
@@ -192,8 +256,41 @@ export function fakeChain(options: FakeChainOptions = {}) {
     });
   };
 
+  const deposit = async (
+    to: string,
+    { amount }: { readonly amount: bigint },
+  ): Promise<BuiltDeposit> => {
+    if (to === PAYEE && options.payeeMissing) throw new DepositTargetError();
+    built = { circuit: 'deposit', to, amount, wallet: undefined };
+    const bytes = await takes(amount);
+    return {
+      transaction: { stage: 'unproven', bytes },
+      coin: undefined,
+      block: { height: 0, hash: '' },
+    };
+  };
+
   // Runs the call as the contract does, and gives its result and its Zswap events.
-  const run = (call: OwnerCall & { authNonce: bigint }): [TransactionResult, Uint8Array[]] => {
+  const run = (call: Built, signed: Uint8Array): [TransactionResult, Uint8Array[]] => {
+    if (call.circuit === 'deposit') {
+      if (options.failDepositTo === (call.to === PAYEE ? 'payee' : 'payer'))
+        return ['partly-failed', []];
+      // The wallet that signed the input is the one whose coin it spends.
+      const tx = L.Transaction.deserialize('signature', 'proof', 'pre-binding', signed);
+      const input = [...(tx.intents?.values() ?? [])][0]?.fallibleUnshieldedOffer?.inputs[0];
+      const wallet =
+        input &&
+        encodePaymentAddress(
+          { kind: 'unshielded', address: Buffer.from(L.addressFromKey(input.owner), 'hex') },
+          'undeployed',
+        );
+      if (wallet === undefined || chain.wallets.get(wallet) !== call.amount) return ['failed', []];
+      chain.wallets.set(wallet, 0n);
+      chain.log.push(call.to === PAYEE ? 'deposit' : 'return');
+      if (call.to === PAYEE) chain.payee += call.amount;
+      else chain.unshielded += call.amount;
+      return ['succeeded', []];
+    }
     if (call.authNonce !== chain.authNonce) return ['failed', []];
     chain.log.push(call.circuit);
     const events: Uint8Array[] = [];
@@ -201,6 +298,15 @@ export function fakeChain(options: FakeChainOptions = {}) {
     else if (call.circuit === 'withdraw_unshielded') {
       if (chain.unshielded < call.amount) return ['partly-failed', []];
       chain.unshielded -= call.amount;
+      const owner = encodePaymentAddress(call.recipient, 'undeployed');
+      chain.wallets.set(owner, call.amount);
+      gave = {
+        owner,
+        color: toHex(call.color),
+        value: call.amount,
+        intentHash: 'ab'.repeat(32),
+        outputNo: 0,
+      };
     } else {
       if (!chain.live.has(id(call.coin))) return ['partly-failed', []];
       chain.live.delete(id(call.coin));
@@ -216,6 +322,9 @@ export function fakeChain(options: FakeChainOptions = {}) {
   };
 
   let paid = 0;
+  let gave:
+    | { owner: string; color: string; value: bigint; intentHash: string; outputNo: number }
+    | undefined;
   // As core's sender: one send at a time for the account, its build included.
   let queue: Promise<unknown> = Promise.resolve();
   const sender: Sender = {
@@ -227,14 +336,18 @@ export function fakeChain(options: FakeChainOptions = {}) {
     final: () => Promise.reject(new Error('not used')),
   };
   async function sendOne(...[make, { onSubmitted }]: Parameters<Sender['send']>) {
-    await make({});
+    const signed = (await make({})).bytes;
     const tx = (++paid).toString(16).padStart(64, '0');
+    if (paid === options.refusedAt) throw nodeRefusal(['Custom error: 138']) ?? assert.fail();
     await onSubmitted?.(tx, 10_000);
     if (chain.dead || paid === options.lostAt) die();
     const call = built ?? assert.fail('no build');
+    gave = undefined;
     const [result, events]: [TransactionResult, Uint8Array[]] =
-      paid === options.failAt ? ['partly-failed', []] : run(call);
-    const block = addBlock('call', `${call.circuit}_with_p256`, result, events);
+      paid === options.failAt ? ['partly-failed', []] : run(call, signed);
+    chain.outputs.set(tx, gave ? [gave] : []);
+    const entryPoint = call.circuit === 'deposit' ? 'deposit' : `${call.circuit}_with_p256`;
+    const block = addBlock('call', entryPoint, result, events);
     const status: TransactionStatus = { id: tx, level: 'final', block, result };
     chain.txs.set(tx, status);
     if (chain.txs.size === options.crashAfterLanding) die();
@@ -282,6 +395,7 @@ export function fakeChain(options: FakeChainOptions = {}) {
   return {
     chain,
     local,
+    deviceKeys,
     id,
     indexer,
     /** The account's ledger now. The fake indexer's state bytes do not carry it. */
@@ -306,6 +420,11 @@ export function fakeChain(options: FakeChainOptions = {}) {
           Promise.resolve({ stage: 'proven' as const, bytes: tx.bytes }),
       },
       sender,
+      relay: {
+        deposit,
+        indexer: { unshieldedOutputs: (tx: string) => Promise.resolve(chain.outputs.get(tx)) },
+        platform: { deviceKeys, randomBytes: (n: number) => randomBytes(n) },
+      },
       indexer,
       timeoutMs: 1_000,
       ttlMs: 600_000,

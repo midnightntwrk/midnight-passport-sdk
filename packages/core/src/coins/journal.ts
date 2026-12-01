@@ -2,17 +2,28 @@ import { fromHex, toHex } from '../hex.js';
 import { checkCoin, type CoinDescription } from '../inbox/entry.js';
 import { ascii } from '../keys/challenge.js';
 import { PassportError } from '../passport-error.js';
-import type { TransactionId } from '../seams/common.js';
+import type { ContractAddress, TransactionId } from '../seams/common.js';
 import type { LocalStore } from '../seams/platform.js';
 import type { CoinStore, CoinStoreScope, HeldCoin } from './store.js';
 
 declare const crypto: { getRandomValues(bytes: Uint8Array): Uint8Array };
 
 /** The step that an unfinished send is at. */
-export type PaymentStep = 'intent' | 'sent' | 'change-sealed' | 'append-sent';
+export type PaymentStep =
+  'intent' | 'sent' | 'change-sealed' | 'append-sent' | 'deposit-sent' | 'return-sent';
 
-/** `not-spent`: the transaction is final but its call failed, so the coin is still held. */
-export type PaymentOutcome = 'sent' | 'not-spent' | 'refused';
+/**
+ * `not-spent`: the transaction is final but its call failed, so the coin is still held.
+ * `returned`: a payment to an account went back into the payer's account.
+ */
+export type PaymentOutcome = 'sent' | 'not-spent' | 'refused' | 'returned';
+
+/** A payment to an account: the send pays `wallet`, then that wallet deposits into `account`. */
+export interface PaymentRelay {
+  readonly account: ContractAddress;
+  /** The wallet's address, whose key the local store holds until the entry ends. */
+  readonly wallet: string;
+}
 
 export type PaymentIntent =
   | {
@@ -20,6 +31,7 @@ export type PaymentIntent =
       readonly color: Uint8Array;
       readonly amount: bigint;
       readonly recipient: string;
+      readonly relay?: PaymentRelay;
     }
   | {
       readonly kind: 'shielded';
@@ -63,6 +75,11 @@ export interface PaymentAttempt {
   readonly deadline: number;
 }
 
+/** A deposit of the relayed value, into the payee's account or back into the payer's. */
+export interface DepositAttempt extends PaymentAttempt {
+  readonly to: 'payee' | 'payer';
+}
+
 /** `change` is what the circuit gave for this build. */
 export interface SpendAttempt extends PaymentAttempt {
   readonly change: CoinDescription | undefined;
@@ -78,6 +95,8 @@ export interface JournalEntry {
   /** The sealed change entry, exactly as the append sends it. */
   readonly entry: Uint8Array | undefined;
   readonly appends: readonly PaymentAttempt[];
+  /** Only a relayed payment has deposits. */
+  readonly deposits: readonly DepositAttempt[];
   readonly outcome: PaymentOutcome | undefined;
   readonly finishedAt: number | undefined;
 }
@@ -88,8 +107,11 @@ export class PaymentPendingError extends PassportError {
   readonly code = 'PAYMENT_PENDING';
   readonly payment: string;
 
-  constructor(payment: string) {
-    super('A send of this account is not finished yet. Reconcile it first.');
+  constructor(payment: string, cause?: unknown) {
+    super(
+      'A send of this account is not finished yet. Reconcile it first.',
+      cause === undefined ? undefined : { cause },
+    );
     this.name = 'PaymentPendingError';
     this.payment = payment;
   }
@@ -108,6 +130,7 @@ export class PaymentJournalFormatError extends PassportError {
 /** Each write saves the whole journal before it resolves. One writer per scope. */
 export interface PaymentJournal {
   entries(): readonly JournalEntry[];
+  /** The entry that blocks the next send. A relay whose send landed holds no coin of the account. */
   open(): JournalEntry | undefined;
   begin(intent: PaymentIntent): Promise<JournalEntry>;
   /** Call before the submit of each payment. */
@@ -117,6 +140,8 @@ export interface PaymentJournal {
   sealed(entry: string, bytes: Uint8Array): Promise<void>;
   /** Call before the submit of each append payment. */
   appendAttempt(entry: string, attempt: PaymentAttempt): Promise<void>;
+  /** Call before the submit of each deposit payment. */
+  depositAttempt(entry: string, attempt: DepositAttempt): Promise<void>;
   finish(entry: string, outcome: PaymentOutcome): Promise<void>;
 }
 
@@ -142,10 +167,17 @@ export function replayJournal(journal: Pick<PaymentJournal, 'entries'>, store: C
 }
 
 export function stepOf(entry: JournalEntry): PaymentStep {
+  const last = entry.deposits.at(-1);
+  if (last) return last.to === 'payee' ? 'deposit-sent' : 'return-sent';
   if (entry.appends.length > 0) return 'append-sent';
   if (entry.entry !== undefined) return 'change-sealed';
   return entry.attempts.length > 0 ? 'sent' : 'intent';
 }
+
+const relayLanded = (entry: JournalEntry): boolean =>
+  entry.intent.kind === 'unshielded' &&
+  entry.intent.relay !== undefined &&
+  entry.landed !== undefined;
 
 /** A damaged journal throws `PaymentJournalFormatError`. */
 export async function loadPaymentJournal(
@@ -167,7 +199,7 @@ export async function loadPaymentJournal(
     await local.set(key, serialize(all));
     entries = all;
   };
-  const open = () => entries.find((e) => e.outcome === undefined);
+  const open = () => entries.find((e) => e.outcome === undefined && !relayLanded(e));
   return {
     entries: () => entries,
     open,
@@ -186,6 +218,7 @@ export async function loadPaymentJournal(
         landed: undefined,
         entry: undefined,
         appends: [],
+        deposits: [],
         outcome: undefined,
         finishedAt: undefined,
       };
@@ -214,6 +247,8 @@ export async function loadPaymentJournal(
         return { ...e, entry: bytes.slice() };
       }),
     appendAttempt: (id, attempt) => write(id, (e) => ({ ...e, appends: [...e.appends, attempt] })),
+    depositAttempt: (id, attempt) =>
+      write(id, (e) => ({ ...e, deposits: [...e.deposits, attempt] })),
     finish: (id, outcome) => write(id, (e) => ({ ...e, outcome, finishedAt: now() })),
   };
 }
@@ -247,7 +282,11 @@ export async function pendingPayments(
   return journal
     .entries()
     .filter((e) => e.outcome === undefined)
-    .map((e) => ({ ...base(e), step: stepOf(e), transactionIds: e.attempts.map((a) => a.id) }));
+    .map((e) => ({
+      ...base(e),
+      step: stepOf(e),
+      transactionIds: [...e.attempts, ...e.deposits].map((a) => a.id),
+    }));
 }
 
 export async function finishedPayments(
@@ -263,7 +302,7 @@ export async function finishedPayments(
             ...base(e),
             outcome: e.outcome,
             transactionId: e.landed?.id,
-            transactionIds: [...e.attempts, ...e.appends].map((a) => a.id),
+            transactionIds: [...e.attempts, ...e.appends, ...e.deposits].map((a) => a.id),
             finishedAt: e.finishedAt,
           },
         ],
@@ -283,6 +322,7 @@ function serialize(entries: readonly JournalEntry[]): Uint8Array {
     color: toHex(e.intent.color),
     amount: String(e.intent.amount),
     recipient: e.intent.recipient,
+    ...(e.intent.kind === 'unshielded' && e.intent.relay ? { relay: e.intent.relay } : {}),
     ...(e.intent.kind === 'shielded'
       ? { input: { ...coinRow(e.intent.input), mtIndex: String(e.intent.input.mtIndex) } }
       : {}),
@@ -302,6 +342,9 @@ function serialize(entries: readonly JournalEntry[]): Uint8Array {
       : {}),
     ...(e.entry ? { entry: toHex(e.entry) } : {}),
     appends: e.appends.map((a) => ({ id: a.id, deadline: a.deadline })),
+    ...(e.deposits.length > 0
+      ? { deposits: e.deposits.map((a) => ({ id: a.id, deadline: a.deadline, to: a.to })) }
+      : {}),
     ...(e.outcome ? { outcome: e.outcome, finishedAt: e.finishedAt } : {}),
   }));
   // The recipient is the only free text; JSON escapes anything outside ASCII.
@@ -337,7 +380,7 @@ function parseEntry(row: unknown): JournalEntry {
   const intent: PaymentIntent =
     kind === 'shielded'
       ? { kind, ...common, input: { ...coin(r.input), mtIndex: big(record(r.input).mtIndex, 64) } }
-      : { kind, ...common };
+      : { kind, ...common, ...(r.relay === undefined ? {} : { relay: relayOf(r.relay) }) };
   const landed = r.landed === undefined ? undefined : record(r.landed);
   const outcome = r.outcome === undefined ? undefined : outcomeOf(r.outcome);
   return {
@@ -354,13 +397,14 @@ function parseEntry(row: unknown): JournalEntry {
     },
     entry: r.entry === undefined ? undefined : hex(r.entry, 192),
     appends: list(r.appends).map((a) => attempt(record(a))),
+    deposits: r.deposits === undefined ? [] : list(r.deposits).map((a) => deposit(record(a))),
     outcome,
     finishedAt: outcome === undefined ? undefined : num(r.finishedAt),
   };
 }
 
 const isOutcome = (v: unknown): v is PaymentOutcome =>
-  v === 'sent' || v === 'not-spent' || v === 'refused';
+  v === 'sent' || v === 'not-spent' || v === 'refused' || v === 'returned';
 const outcomeOf = (v: unknown): PaymentOutcome => (isOutcome(v) ? v : fail());
 const fail = (): never => {
   throw new PaymentJournalFormatError();
@@ -386,3 +430,12 @@ const attempt = (a: Record<string, unknown>): PaymentAttempt => ({
   id: str(a.id),
   deadline: num(a.deadline),
 });
+const deposit = (a: Record<string, unknown>): DepositAttempt => ({
+  ...attempt(a),
+  to: a.to === 'payee' || a.to === 'payer' ? a.to : fail(),
+});
+const relayOf = (v: unknown): PaymentRelay => {
+  const r = record(v);
+  const account = str(r.account);
+  return { account: /^[0-9a-f]{64}$/.test(account) ? account : fail(), wallet: str(r.wallet) };
+};
