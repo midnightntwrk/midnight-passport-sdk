@@ -115,6 +115,7 @@ export class FakeChain {
     contractActions: () => Promise.reject(new Error('not used')),
     transaction: () => Promise.reject(new Error('not used')),
     latestBlockTime: () => Promise.reject(new Error('not used')),
+    unshieldedOutputs: () => Promise.reject(new Error('not used')),
     watchContract: () => {
       throw new Error('not used');
     },

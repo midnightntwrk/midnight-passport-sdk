@@ -80,6 +80,7 @@ export function createIndexer(options: IndexerOptions): Indexer {
     callInputs: reads.callInputs,
     zswapEvents: reads.zswapEvents,
     contractActions: reads.contractActions,
+    unshieldedOutputs: reads.unshieldedOutputs,
     watchContract: (address) =>
       createStateSource((emit, fail) => {
         let last: Lookup<ContractState> | undefined;
