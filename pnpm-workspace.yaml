@@ -4,6 +4,15 @@ packages:
 
 # The 7-day cooldown, applied at resolution time (minutes).
 minimumReleaseAge: 10080
+# Until 2026/12/08 (user's allow, 2026/12/01): the name SDK's midnight-js 5.0.3 is under 7 days old.
+# The name SDK 4.0.0-preview.1 itself went to npm on 2026/12/01.
+minimumReleaseAgeExclude:
+  - '@midnames/sdk@4.0.0-preview.1'
+  - '@midnightntwrk/midnight-js-contracts@5.0.3'
+  - '@midnightntwrk/midnight-js-indexer-public-data-provider@5.0.3'
+  - '@midnightntwrk/midnight-js-protocol@5.0.3'
+  - '@midnightntwrk/midnight-js-types@5.0.3'
+  - '@midnightntwrk/midnight-js-utils@5.0.3'
 # No transitive dependencies from git/URL sources — registry only.
 blockExoticSubdeps: true
 # Updates may never weaken these settings.

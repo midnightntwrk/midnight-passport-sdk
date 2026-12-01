@@ -57,9 +57,10 @@ test('every dependency in every workspace manifest is exact-pinned', async () =>
     };
     for (const [name, version] of Object.entries(all)) {
       if (version.startsWith('workspace:') || version === '*') continue; // workspace links
+      // A prerelease tag is still one exact version.
       assert.match(
         version,
-        /^\d+\.\d+\.\d+$/,
+        /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/,
         `${path}: ${name} must be an exact pin, got "${version}"`,
       );
     }
