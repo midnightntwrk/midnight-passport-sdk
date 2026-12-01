@@ -44,8 +44,9 @@ import {
   type BirthOptions,
   type SessionPasskey,
 } from './birth.js';
+import { activationChallenge, approvalOf } from './activate.js';
 import { requireActivation } from './plan.js';
-import { loadRecord, type SignedBirthRecord } from './record.js';
+import { loadRecord, type ActivationApproval, type SignedBirthRecord } from './record.js';
 import {
   bootstrapNetwork,
   signedBootCommitment,
@@ -62,6 +63,8 @@ export interface AccSignedBirthModule {
     | 'derive_signed_boot_commitment'
     | 'challenge_signed_boot_jubjub'
     | 'compute_public_point_with_jubjub'
+    | 'derive_signed_boot_intent'
+    | 'challenge_signed_boot_passkey'
   >;
 }
 
@@ -162,6 +165,7 @@ export async function prepareSignedBirth(options: SignedBirthOptions): Promise<S
 
 export interface RegisterOptions {
   readonly record: SignedBirthRecord;
+  readonly circuits: AccSignedBirthModule['pureCircuits'];
   readonly store: LocalStore;
   readonly deviceKeys: DeviceKeys;
   readonly site: PasskeySite & {
@@ -172,10 +176,11 @@ export interface RegisterOptions {
 
 /**
  * Registers the passkey with the account address as `user.id`, and moves the three wraps under
- * its PRF. Two prompts: the create, then one sign-in that reads the PRF. After a stop between the
- * create and the save, it finds that passkey instead, also with two prompts. A passkey whose
- * sign-in the contract would refuse rejects with `AssertionProfileError`, and its mark is cleared,
- * so the user can try another authenticator.
+ * its PRF. Two prompts: the create, then one sign-in that reads the PRF and approves the
+ * activation, so the run asks for no more. After a stop between the create and the save, it finds
+ * that passkey instead, also with two prompts, and the activation asks for its own. A passkey
+ * whose sign-in the contract would refuse rejects with `AssertionProfileError`, and its mark is
+ * cleared, so the user can try another authenticator.
  */
 export async function registerPasskey(
   options: RegisterOptions,
@@ -200,13 +205,17 @@ export async function registerPasskey(
   };
   let passkey: Passkey;
   let trial: SignIn;
+  let approving: SignedBirthRecord | undefined;
   if (stored?.version === 2 && stored.registering === true) {
+    // The key comes only from this sign-in, so it cannot sign the activation challenge.
     ({ passkey, trial } = await findPasskey(site, record.address, inputs));
   } else {
     // A stop after the create and before the save would leave a passkey that no record names.
     await saveRecord(options.store, { ...record, registering: true });
     ({ passkey } = await createPasskey({ ...site, userId: fromHex(record.address) }).catch(unmark));
-    trial = await signIn(site, passkey.credentialId, inputs);
+    approving = { ...record, passkey: hexOfPasskey(passkey) };
+    const challenge = activationChallenge(approving, options.circuits);
+    trial = await signIn(site, passkey.credentialId, inputs, challenge);
   }
   let prf: PrfResult;
   try {
@@ -214,6 +223,15 @@ export async function registerPasskey(
     prf = checkSignIn(site, passkey.publicKey, trial);
   } catch (error) {
     return unmark(error);
+  }
+  let approval: ActivationApproval | undefined;
+  if (approving !== undefined) {
+    try {
+      approval = await approveWithDevice(approving, trial, device, options.circuits, site);
+    } catch (error) {
+      zeroPrf(trial.asserted);
+      throw error;
+    }
   }
   const wraps: BirthWraps = await rewrapUnderPrf(device, prf, {
     authority: bytesOf(record.authority),
@@ -227,8 +245,9 @@ export async function registerPasskey(
     authority: hexOf(wraps.authority),
     viewing: hexOf(wraps.viewing),
     temporary: hexOf(wraps.temporary),
-    passkey: { credentialId: toHex(passkey.credentialId), publicKey: toHex(passkey.publicKey) },
+    passkey: hexOfPasskey(passkey),
     registering: undefined,
+    approval,
   };
   // Only a stored PRF wrap makes the device wrap safe to lose.
   await saveRecord(options.store, next);
@@ -275,9 +294,9 @@ async function signIn(
   site: PasskeySite,
   credentialId: Uint8Array,
   inputs: PrfInputs,
+  challenge: Uint8Array = site.platform.randomBytes(32),
 ): Promise<SignIn> {
   if (!site.platform.webauthn) throw new PasskeyError('no-webauthn');
-  const challenge = site.platform.randomBytes(32);
   const asserted = await site.platform.webauthn.get({
     rpId: site.rpId,
     challenge,
@@ -293,6 +312,31 @@ const p256Of = (asserted: WebAuthnAssertion): P256Assertion => ({
   authenticatorData: asserted.authenticatorData,
   clientDataJSON: asserted.clientDataJSON,
 });
+
+const hexOfPasskey = (passkey: Passkey): NonNullable<SignedBirthRecord['passkey']> => ({
+  credentialId: toHex(passkey.credentialId),
+  publicKey: toHex(passkey.publicKey),
+});
+
+/** The approval of a checked sign-in, signed by the temporary key under the device key. */
+async function approveWithDevice(
+  record: SignedBirthRecord,
+  trial: SignIn,
+  device: DeviceKey,
+  circuits: AccSignedBirthModule['pureCircuits'],
+  site: PasskeySite,
+): Promise<ActivationApproval> {
+  const wrap = record.temporary.wrap;
+  if (wrap === undefined) throw new RangeError('The account is active already.');
+  const wrapped = bytesOf({ publicKey: record.temporary.publicKey, wrap });
+  const temporary = await TemporaryBootKey.open(circuits, device, wrapped);
+  if (temporary === undefined) throw new DeviceKeyLostError();
+  try {
+    return approvalOf(record, p256Of(trial.asserted), { circuits, temporary, site });
+  } finally {
+    temporary.dispose();
+  }
+}
 
 const zeroPrf = (asserted: WebAuthnAssertion): void => {
   asserted.prf?.first.fill(0);

@@ -133,7 +133,7 @@ interface Compiled {
 }
 
 test(
-  'with the compiled module, a mode 1 birth activates its registered passkey, and a build after a reload asks for no prompt',
+  "with the compiled module, the registration's sign-in activates the passkey, and the build asks for no prompt",
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const artifact = await openAccArtifact(
@@ -165,6 +165,7 @@ test(
     });
     const { record } = await registerPasskey({
       record: birth.record,
+      circuits: compiled.pureCircuits,
       store,
       deviceKeys,
       site: { ...passkeySite, rpName: 'Passport', user: { name: 'a', displayName: 'A' } },
@@ -193,8 +194,9 @@ test(
     });
     const impure = new compiled.Contract(noCoin).impureCircuits.activate_initial_passkey;
     assert.ok(impure);
-    const approved = await approveActivation(record, options);
-    const done = await impure(context, ...signedActivationArguments(approved, options));
+    // The registration's sign-in is the approval, so the activation needs no prompt of its own.
+    assert.equal(authenticator.prompts, 2);
+    const done = await impure(context, ...signedActivationArguments(record, options));
     const after = compiled.ledger(done.context.callContext.currentQueryContext.state);
     const entry = compiled.pureCircuits.derive_device_entry_with_p256(
       { bytes: Buffer.from(record.address, 'hex') },
@@ -220,15 +222,9 @@ test(
       zswapChainState: new ledger.ZswapChainState().serialize(),
       block,
     };
-    const prompts = authenticator.prompts;
-    let kept: SignedBirthRecord | undefined;
-    const keep = async (next: SignedBirthRecord) => {
-      kept = next;
-    };
-    const first = await build()(record, inputs, 300, keep);
-    // A new call, as after a reload, builds from the kept approval.
-    const again = await build()(kept ?? assert.fail('nothing kept'), inputs, 300, keep);
-    assert.ok(first.length > 0 && again.length > 0);
-    assert.equal(authenticator.prompts - prompts, 1);
+    const keep = () => assert.fail('a stored approval needs no new one');
+    const built = await build()(record, inputs, 300, keep);
+    assert.ok(built.length > 0);
+    assert.equal(authenticator.prompts, 2);
   },
 );
