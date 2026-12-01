@@ -33,6 +33,7 @@ export {
   type PaymentsInput,
 } from './coins/pay.js';
 export {
+  readUnshielded,
   watchHoldings,
   type ColorHolding,
   type Holdings,

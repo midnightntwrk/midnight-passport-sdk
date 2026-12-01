@@ -51,7 +51,11 @@ export interface Holdings {
 const isBalance = (entry: unknown): entry is readonly [Uint8Array, bigint] =>
   Array.isArray(entry) && entry[0] instanceof Uint8Array && typeof entry[1] === 'bigint';
 
-async function unshieldedOf(state: ContractState, ledger: AccountLedgerOf) {
+/** Keyed by lowercase hex color. Needs no inbox key, so it reads no shielded coin. */
+export async function readUnshielded(
+  state: ContractState,
+  ledger: AccountLedgerOf,
+): Promise<ReadonlyMap<string, bigint>> {
   const account = await readAccountLedger(state.bytes, ledger);
   const balances: unknown = Reflect.get(account, 'unshielded_balances');
   if (typeof balances !== 'object' || balances === null || !(Symbol.iterator in balances)) {
@@ -124,7 +128,7 @@ export function watchHoldings(input: HoldingsInput): StateSource<Holdings> {
       fail(error);
     };
     const follow = async (state: ContractState, mine: number): Promise<void> => {
-      const unshielded = await unshieldedOf(state, input.ledger);
+      const unshielded = await readUnshielded(state, input.ledger);
       if (mine !== run) return;
       show(holdingsOf(state.block, unshielded, store));
       for (let attempt = 0; attempt <= retries; attempt++) {
