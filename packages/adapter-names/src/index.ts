@@ -5,4 +5,5 @@ import { createNamesWith, type NamesOptions } from './names.js';
 export const createNames = (options: NamesOptions): Names =>
   createNamesWith(() => import('@midnames/sdk'), options);
 
-export type { NamesOptions } from './names.js';
+export type { NamesOptions, NamesWriteOptions } from './names.js';
+export type { WriteSeams } from './providers.js';
