@@ -66,6 +66,7 @@ export {
 } from './inbox/entry.js';
 export { walkInbox, type InboxLedger, type InboxWalk } from './inbox/walk.js';
 export { fromHex, toHex } from './hex.js';
+export { NIGHT_COLOR, NIGHT_DECIMALS, formatAmount } from './amount.js';
 export { decodeUtf8 } from './utf8.js';
 export {
   AddressError,

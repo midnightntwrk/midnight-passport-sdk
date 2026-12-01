@@ -5,6 +5,7 @@ import { x25519 } from '@noble/curves/ed25519.js';
 import { ContractState as RuntimeState } from '@midnight-ntwrk/compact-runtime';
 import {
   IndexerUnreachableError,
+  NIGHT_COLOR,
   createCoinStore,
   createStateSource,
   deriveInboxKey,
@@ -15,6 +16,7 @@ import {
   type PassportError,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
+  readUnshielded,
   watchHoldings,
   type Holdings,
   type HoldingsInput,
@@ -235,4 +237,16 @@ test('an account that is not indexed yet gives no value, not zero holdings', asy
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual([t.seen, t.errors], [[], []]);
   t.stop();
+});
+
+test('the unshielded read needs no inbox key, and keys each balance by the hex color', async () => {
+  const state = { address, bytes: emptyState, block: blockAt(1) };
+  const balances = await readUnshielded(state, () => ({
+    enc_key: new Uint8Array(32),
+    auth_nonce: 0n,
+    inbox_count: 0n,
+    inbox: { member: () => false, lookup: () => undefined },
+    unshielded_balances: new Map([[new Uint8Array(32), 100_000_000n]]),
+  }));
+  assert.equal(balances.get(NIGHT_COLOR), 100_000_000n);
 });
