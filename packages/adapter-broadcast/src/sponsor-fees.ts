@@ -1,5 +1,6 @@
 import type {
   Binding,
+  Bindingish,
   Intent,
   PreBinding,
   Proof,
@@ -157,6 +158,11 @@ function readPaid(ledger: Ledger, body: unknown, proven: ReadonlySet<string>) {
 const sameOffer = (a: { serialize(): Uint8Array } | undefined, b: typeof a): boolean =>
   (a && toHex(a.serialize())) === (b && toHex(b.serialize()));
 
+const signaturesOf = (intent: Intent<SignatureEnabled, Proof, Bindingish>): string =>
+  [intent.guaranteedUnshieldedOffer, intent.fallibleUnshieldedOffer]
+    .map((offer) => offer?.signatures.map((each) => each.toString(true)).join(',') ?? '-')
+    .join('|');
+
 // An intent hash does not change with the binding. It is exported for a test: a shielded
 // offer needs a real proof, so a test cannot reach this check through `pay`.
 export function keepsProven(
@@ -165,8 +171,10 @@ export function keepsProven(
 ): boolean {
   const mine = proven.intents ?? new Map<number, Intent<SignatureEnabled, Proof, PreBinding>>();
   for (const [segment, intent] of mine) {
-    if (paid.intents?.get(segment)?.intentHash(segment) !== intent.intentHash(segment))
-      return false;
+    const theirs = paid.intents?.get(segment);
+    if (theirs?.intentHash(segment) !== intent.intentHash(segment)) return false;
+    // The intent hash does not cover the signatures. Some sponsors sign the caller's offers again.
+    if (signaturesOf(theirs) !== signaturesOf(intent)) return false;
   }
   // The policy lets the sponsor add one DUST-only intent, and nothing else.
   const added = [...(paid.intents ?? [])].filter(([segment]) => !mine.has(segment));
