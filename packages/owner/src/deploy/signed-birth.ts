@@ -1,13 +1,11 @@
 import {
   checkP256Assertion,
-  p256SignatureFromDer,
   recoverP256Key,
   toHex,
   webauthnPolicy,
   type DeviceKey,
   type DeviceKeys,
   type LocalStore,
-  type P256Assertion,
   type WebAuthnAssertion,
 } from '@midnight-ntwrk/mn-passport-core';
 import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
@@ -30,6 +28,7 @@ import {
 import {
   createPasskey,
   PasskeyError,
+  p256Assertion,
   passkeyWebAuthn,
   type Passkey,
   type PasskeySite,
@@ -305,13 +304,6 @@ async function signIn(
   return { challenge, asserted };
 }
 
-const p256Of = (asserted: WebAuthnAssertion): P256Assertion => ({
-  scheme: 'p256',
-  signature: p256SignatureFromDer(asserted.signature),
-  authenticatorData: asserted.authenticatorData,
-  clientDataJSON: asserted.clientDataJSON,
-});
-
 const hexOfPasskey = (passkey: Passkey): NonNullable<SignedBirthRecord['passkey']> => ({
   credentialId: toHex(passkey.credentialId),
   publicKey: toHex(passkey.publicKey),
@@ -331,7 +323,7 @@ async function approveWithDevice(
   const temporary = await TemporaryBootKey.open(circuits, device, wrapped);
   if (temporary === undefined) throw new DeviceKeyLostError();
   try {
-    return approvalOf(record, p256Of(trial.asserted), { circuits, temporary, site });
+    return approvalOf(record, p256Assertion(trial.asserted), { circuits, temporary, site });
   } finally {
     temporary.dispose();
   }
@@ -346,7 +338,7 @@ const zeroPrf = (asserted: WebAuthnAssertion): void => {
 function checkSignIn(site: PasskeySite, publicKey: Uint8Array, trial: SignIn): PrfResult {
   const { challenge, asserted } = trial;
   try {
-    checkP256Assertion(p256Of(asserted), {
+    checkP256Assertion(p256Assertion(asserted), {
       challenge,
       publicKey,
       policy: webauthnPolicy(site.rpId, site.origin),
@@ -377,7 +369,7 @@ async function findPasskey(
   const trial = await signIn(site, found.credentialId, inputs);
   let publicKey: Uint8Array | undefined;
   try {
-    publicKey = recoverP256Key([found, trial.asserted].map(p256Of));
+    publicKey = recoverP256Key([found, trial.asserted].map(p256Assertion));
     if (publicKey === undefined) throw new PasskeyError('public-key');
   } catch (error) {
     zeroPrf(trial.asserted);
