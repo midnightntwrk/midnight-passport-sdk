@@ -1,13 +1,11 @@
 import {
   checkP256Assertion,
-  p256SignatureFromDer,
   recoverP256Key,
   toHex,
   webauthnPolicy,
   type DeviceKey,
   type DeviceKeys,
   type LocalStore,
-  type P256Assertion,
   type WebAuthnAssertion,
 } from '@midnight-ntwrk/mn-passport-core';
 import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
@@ -30,6 +28,7 @@ import {
 import {
   createPasskey,
   PasskeyError,
+  p256Assertion,
   passkeyWebAuthn,
   type Passkey,
   type PasskeySite,
@@ -286,13 +285,6 @@ async function signIn(
   return { challenge, asserted };
 }
 
-const p256Of = (asserted: WebAuthnAssertion): P256Assertion => ({
-  scheme: 'p256',
-  signature: p256SignatureFromDer(asserted.signature),
-  authenticatorData: asserted.authenticatorData,
-  clientDataJSON: asserted.clientDataJSON,
-});
-
 const zeroPrf = (asserted: WebAuthnAssertion): void => {
   asserted.prf?.first.fill(0);
   asserted.prf?.second?.fill(0);
@@ -302,7 +294,7 @@ const zeroPrf = (asserted: WebAuthnAssertion): void => {
 function checkSignIn(site: PasskeySite, publicKey: Uint8Array, trial: SignIn): PrfResult {
   const { challenge, asserted } = trial;
   try {
-    checkP256Assertion(p256Of(asserted), {
+    checkP256Assertion(p256Assertion(asserted), {
       challenge,
       publicKey,
       policy: webauthnPolicy(site.rpId, site.origin),
@@ -331,7 +323,7 @@ async function findPasskey(
     throw new PasskeyError('user-handle');
   }
   const trial = await signIn(site, found.credentialId, inputs);
-  const publicKey = recoverP256Key([found, trial.asserted].map(p256Of));
+  const publicKey = recoverP256Key([found, trial.asserted].map(p256Assertion));
   if (publicKey === undefined) {
     zeroPrf(trial.asserted);
     throw new PasskeyError('public-key');

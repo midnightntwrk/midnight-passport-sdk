@@ -12,6 +12,7 @@ import {
   checkP256Assertion,
   p256AuthArgument,
   p256KeyFromSpki,
+  p256KeyCandidates,
   p256SignatureFromDer,
   recoverP256Key,
   webauthnClientData,
@@ -223,4 +224,12 @@ test('two assertions of one passkey give its key, and assertions of two keys giv
   assert.deepEqual(recoverP256Key([high, second]), publicKey);
   const stranger = assertion({ signature: sign(authData(5), other, new Uint8Array(32).fill(4)) });
   assert.equal(recoverP256Key([assertion(), { ...stranger, clientDataJSON: other }]), undefined);
+});
+
+test('the keys that fit one assertion hold its signer, and a second key at most', () => {
+  for (const one of [assertion(), assertion({ signature: highS(assertion().signature) })]) {
+    const keys = p256KeyCandidates(one).map(hex);
+    assert.ok(keys.includes(hex(publicKey)));
+    assert.ok(keys.length <= 2);
+  }
 });

@@ -73,6 +73,8 @@ export {
   saveRecord,
 } from './account.js';
 export type { AccLookupModule, AccountLedger, AccountLookup, LookupOptions } from './account.js';
+export { findAccountByPasskey } from './find-account.js';
+export type { FindOptions, PasskeyAccount } from './find-account.js';
 export {
   AuthorityRetiredError,
   canAddCircuits,

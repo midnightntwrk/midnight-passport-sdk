@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { p256 } from '@noble/curves/nist.js';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import {
   armsOf,
@@ -26,6 +27,7 @@ import {
   type SignedBirthRecord,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { lookupWith } from '../dist/account.js';
+import { findAccountWith } from '../dist/find-account.js';
 import { contractPoint } from '../dist/deploy/birth.js';
 import { AuthorityKey } from '../dist/kernel/index.js';
 import {
@@ -38,6 +40,7 @@ import {
   testUnregisteredRecord,
   verifierKey,
 } from './fake-chain.js';
+import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 
 const PIN_BYTES = new Uint8Array(
   await readFile(new URL('../../contract/generated/passport-manifest.json', import.meta.url)),
@@ -317,4 +320,79 @@ test('a birth run on a device that holds another account sends nothing', async (
     },
   );
   assert.deepEqual(chain.sent, []);
+});
+
+// A wiped device: an empty store, and the passkey on the authenticator, as a sync gives it.
+function newDevice(view: View) {
+  const chain = new FakeChain();
+  const { authenticator, webauthn } = fakeAuthenticator(new Uint8Array(32).fill(6));
+  const address = 'ab'.repeat(32);
+  authenticator.lastUserId = Buffer.from(address, 'hex');
+  const publicKey = p256.getPublicKey(authenticator.secretKey, false).slice(1);
+  const own = { ...view, entries: new Set([...view.entries]) };
+  const find = (indexer: Indexer = chain.indexer) =>
+    findAccountWith(
+      { site: { ...site, platform: fakePlatform(webauthn) }, indexer, module: moduleFor(own) },
+      identify,
+    );
+  return { chain, authenticator, address, publicKey, own, find };
+}
+
+test('a wiped device finds its account with one prompt, at the passkey key that the chain lists', async () => {
+  const { chain, authenticator, address, publicKey, own, find } = newDevice({
+    booted: true,
+    nonce: 4n,
+    entries: new Set(),
+  });
+  own.entries.add(fakeEntry(address, contractPoint(publicKey), 0n, 3n));
+  chain.state = await onChain(ALL);
+  // One signature fits two keys, in a random order. Each run must pick the signer's.
+  for (let run = 1; run <= 16; run++) {
+    const found = await find();
+    assert.equal(found.state, 'found');
+    assert.equal(found.state === 'found' && found.address, address);
+    assert.deepEqual(found.state === 'found' && found.passkey.publicKey, publicKey);
+    assert.equal(found.state === 'found' && found.useCounter, 3n);
+    assert.equal(authenticator.prompts, run);
+  }
+});
+
+test('a passkey that names no account, or is not yet a device of it, is never found', async () => {
+  const { chain, authenticator, address, publicKey, own, find } = newDevice(NO_VIEW);
+  assert.deepEqual(await find(), { state: 'no-account', reason: 'no-contract' });
+  chain.state = await onChain(ALL);
+  assert.deepEqual(await find(), { state: 'not-a-device', address, reason: 'not-active' });
+  own.booted = true;
+  own.nonce = 1n;
+  // Another key's entry: the first device's passkey, not this one.
+  own.entries.add(fakeEntry(address, contractPoint(new Uint8Array(64).fill(1)), 0n, 1n));
+  assert.deepEqual(await find(), { state: 'not-a-device', address, reason: 'not-listed' });
+  own.entries.add(fakeEntry(address, contractPoint(publicKey), 0n, 0n));
+  assert.equal((await find()).state, 'found');
+  // A mode 0 passkey holds a random user id of 16 bytes, or none.
+  for (const userId of [new Uint8Array(16).fill(1), undefined]) {
+    authenticator.lastUserId = userId;
+    assert.deepEqual(await find(), { state: 'no-account', reason: 'user-handle' });
+  }
+});
+
+test('a dismissed sign-in, a sign-in outside the profile, or an unreachable indexer never reads as no account', async () => {
+  const { chain, authenticator, find } = newDevice(NO_VIEW);
+  chain.state = await onChain(ALL);
+  const unread: Indexer = {
+    ...chain.indexer,
+    contractState: () => Promise.reject(new Error('read before the check')),
+  };
+  authenticator.dismiss = () => true;
+  assert.deepEqual(await find(unread), { state: 'no-passkey' });
+  authenticator.dismiss = undefined;
+  // User present, not verified: the contract refuses it.
+  authenticator.flags = 1;
+  await assert.rejects(find(unread), { code: 'ASSERTION_PROFILE', reason: 'flags' });
+  authenticator.flags = 5;
+  const down: Indexer = {
+    ...chain.indexer,
+    contractState: () => Promise.reject(new IndexerUnreachableError('network')),
+  };
+  await assert.rejects(find(down), IndexerUnreachableError);
 });
