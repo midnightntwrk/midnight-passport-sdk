@@ -34,6 +34,12 @@ export type DeployProgress =
     }
   | { readonly kind: 'skipped'; readonly n: number; readonly of: number }
   | { readonly kind: 'registered' }
+  /** A proof of `circuit` started. The app picks its own time estimate. A rebuild starts again. */
+  | { readonly kind: 'proving'; readonly circuit: string }
+  | { readonly kind: 'proved'; readonly circuit: string }
+  /** The proved call goes to the node. */
+  | { readonly kind: 'submitted'; readonly circuit: string }
+  /** The activation is final. */
   | { readonly kind: 'activated'; readonly status: TransactionStatus }
   | { readonly kind: 'done' };
 
@@ -129,16 +135,26 @@ export async function runBirth(
   ): Promise<TransactionStatus> => {
     const written: Promise<void>[] = [];
     let status: TransactionStatus;
+    const report = (kind: 'proving' | 'proved' | 'submitted'): void => {
+      for (const circuit of circuits) options.onProgress?.({ kind, circuit });
+    };
     try {
       status = await sender.send(
-        async (callOptions) =>
-          prover.prove({ stage: 'unproven', bytes: await build() }, circuits, callOptions),
+        async (callOptions) => {
+          // After the build, which waits for the call inputs and can prompt.
+          const bytes = await build();
+          report('proving');
+          const proved = await prover.prove({ stage: 'unproven', bytes }, circuits, callOptions);
+          report('proved');
+          return proved;
+        },
         {
           account: record.address,
           until,
           timeoutMs: options.timeoutMs,
           // A rebuild submits again, so one send can start several writes.
           onSubmitted: (id) => {
+            report('submitted');
             const write = save({ ...record, inFlight: { id, notAfter: now() + ttlMs } });
             // `finally` throws the failure. This handler stops it from being unhandled before then.
             write.catch(() => undefined);

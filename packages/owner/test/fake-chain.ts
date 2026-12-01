@@ -289,7 +289,10 @@ const fill = (byte: number): Uint8Array => new Uint8Array(32).fill(byte);
 
 /** A mode 1 ACC module with no compiled code. `sent` gets the constructor arguments and the boot key. */
 export function stubModule(
-  sent: { args: unknown[]; bootKey: unknown } = { args: [], bootKey: undefined },
+  sent: { args: unknown[]; bootKey: unknown; signatures?: number } = {
+    args: [],
+    bootKey: undefined,
+  },
 ): AccSignedBirthModule {
   return {
     contract: {
@@ -309,8 +312,15 @@ export function stubModule(
         sent.bootKey = temporaryPk;
         return fill(4);
       },
-      challenge_signed_boot_jubjub: () => fill(0),
+      challenge_signed_boot_jubjub: () => {
+        sent.signatures = (sent.signatures ?? 0) + 1;
+        return fill(0);
+      },
       compute_public_point_with_jubjub: (scalar) => ({ x: scalar, y: scalar + 1n }),
+      // Bound to the passkey, so an approval of another key does not match.
+      derive_signed_boot_intent: (_network, _address, _boot, passkey) =>
+        fill(Number(passkey.x % 256n)),
+      challenge_signed_boot_passkey: (intent) => intent.map((byte) => byte ^ 0xff),
     },
   };
 }

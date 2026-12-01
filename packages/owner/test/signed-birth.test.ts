@@ -21,6 +21,7 @@ import {
   type AccSignedBirthModule,
   type SignedBirthOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
+import { signedActivationArguments } from '../dist/deploy/activate.js';
 import { openViewingKey } from '../dist/kernel/index.js';
 import { memoryDeviceKeys, memoryStore, stubModule, verifierKey } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, prf, prfPasskey, site } from './fake-webauthn.js';
@@ -113,7 +114,9 @@ test('a mode 1 birth with a plan whose wave 1 cannot activate it is refused befo
 
 async function register(over = {}) {
   const deviceKeys = memoryDeviceKeys();
-  const { record } = await prepareSignedBirth(options({ deviceKeys }));
+  const sent = { args: [], bootKey: undefined, signatures: 0 };
+  const module = stubModule(sent);
+  const { record } = await prepareSignedBirth(options({ deviceKeys, module }));
   const name = record.deviceKey ?? assert.fail('no device key');
   const { authenticator, webauthn } = fakeAuthenticator();
   const store = memoryStore();
@@ -121,6 +124,7 @@ async function register(over = {}) {
   await saveRecord(store, record);
   const registering = {
     record,
+    circuits: module.pureCircuits,
     store,
     deviceKeys,
     site: {
@@ -132,7 +136,7 @@ async function register(over = {}) {
     },
   };
   const run = registerPasskey(registering);
-  return { record, name, deviceKeys, authenticator, store, run, registering };
+  return { record, name, deviceKeys, authenticator, store, run, registering, sent };
 }
 
 test('registration sends the address as user.id, and the device key goes once the PRF wraps are stored', async () => {
@@ -144,6 +148,17 @@ test('registration sends the address as user.id, and the device key goes once th
   assert.notEqual(next.authority.wrap, record.authority.wrap);
   assert.equal(deviceKeys.keys.has(name), false);
   assert.deepEqual(await loadRecord(store, record.address), JSON.parse(JSON.stringify(next)));
+});
+
+test('a fresh registration takes two prompts and stores an activation approval that a reload sends with no prompt', async () => {
+  const { record, authenticator, store, run, registering, sent } = await register();
+  await run;
+  assert.equal(sent.signatures, 1);
+  const reloaded = await loadRecord(store, record.address);
+  assert.ok(reloaded?.version === 2 && reloaded.approval);
+  // It checks the stored assertion against the activation challenge of the registered key.
+  signedActivationArguments(reloaded, registering);
+  assert.equal(authenticator.prompts, 2);
 });
 
 test('a registration that stops before the device key is deleted keeps its name for the next run', async () => {
@@ -265,6 +280,7 @@ test('a registration stopped before its save finds the passkey by its user handl
   assert.equal(authenticator.creates, 1);
   assert.deepEqual(passkey.publicKey, p256.getPublicKey(authenticator.secretKey, false).slice(1));
   assert.equal(record.passkey?.credentialId, '01'.repeat(16));
+  assert.equal(record.approval, undefined, 'its sign-in did not sign the activation challenge');
   assert.equal(deviceKeys.keys.has(name), false);
 });
 
@@ -311,10 +327,11 @@ test('a discard from a stale copy keeps the passkey that another run saved', asy
 });
 
 test('a passkey whose assertion is outside the profile is refused before its record is saved', async () => {
-  const { record, name, deviceKeys, authenticator, store, run } = await register();
+  const { record, name, deviceKeys, authenticator, store, run, sent } = await register();
   authenticator.getClientData = (json) => Uint8Array.of(...json, 0x20);
   await assert.rejects(run, { code: 'ASSERTION_PROFILE', reason: 'client-data' });
   assert.equal((await loadRecord(store, record.address))?.passkey, undefined);
+  assert.equal(sent.signatures, 0, 'the temporary key signs no refused passkey');
   assert.equal(deviceKeys.keys.has(name), true, 'the secrets stay under the device key');
 });
 

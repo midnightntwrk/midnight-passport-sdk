@@ -70,8 +70,9 @@ test('a birth sends wave 1, the activation, and each update once, in counter ord
   assert.equal(done.inFlight, undefined);
   assert.deepEqual(
     progress.map((p) => p.kind),
-    ['planned', 'wave', 'activated', 'wave', 'wave', 'done'],
+    ['planned', 'wave', 'proving', 'proved', 'submitted', 'activated', 'wave', 'wave', 'done'],
   );
+  assert.deepEqual(progress[2], { kind: 'proving', circuit: 'activate_initial_passkey' });
 });
 
 test('a run with no activation builder pays for nothing on an account that is not active', async () => {

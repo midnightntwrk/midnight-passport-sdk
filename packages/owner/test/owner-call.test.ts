@@ -24,7 +24,7 @@ import {
   type AccSignedBirthModule,
   type SignedActivationOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
-import { approveActivation, signedActivationArguments } from '../dist/deploy/activate.js';
+import { signedActivationArguments } from '../dist/deploy/activate.js';
 import { contractPoint, contractPolicy } from '../dist/deploy/birth.js';
 import { fakeEntry, fakePureCircuits, memoryDeviceKeys, memoryStore } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
@@ -148,6 +148,7 @@ test(
     });
     const { record, passkey } = await registerPasskey({
       record: birth.record,
+      circuits: compiled.pureCircuits,
       store: memoryStore(),
       deviceKeys,
       site: { ...passkeySite, rpName: 'Passport', user: { name: 'a', displayName: 'A' } },
@@ -192,11 +193,7 @@ test(
     };
     const temporary = birth.temporary;
     const activation = { circuits: compiled.pureCircuits, temporary, site: passkeySite };
-    await run(
-      noCoin,
-      'activate_initial_passkey',
-      signedActivationArguments(await approveActivation(record, activation), activation),
-    );
+    await run(noCoin, 'activate_initial_passkey', signedActivationArguments(record, activation));
     const prompts = authenticator.prompts;
 
     const color = new Uint8Array(32).fill(4);

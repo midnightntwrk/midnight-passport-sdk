@@ -131,6 +131,8 @@ export function stepTimer(
   };
   const onProgress = (progress: DeployProgress): void => {
     const { kind } = progress;
+    // The activation proof reports inside the open step.
+    if (kind === 'proving' || kind === 'proved' || kind === 'submitted') return;
     if (kind === 'planned') {
       waves = progress.waves;
       begin('deploy');
@@ -193,7 +195,15 @@ export function createFlow(options: FlowOptions): Flow {
       register: async (start) => {
         await options.tap('passkey');
         begin('passkey');
-        return (await registerPasskey({ record: start, store, deviceKeys, site })).record;
+        return (
+          await registerPasskey({
+            record: start,
+            circuits: acc.birth.pureCircuits,
+            store,
+            deviceKeys,
+            site,
+          })
+        ).record;
       },
       deviceKeys,
       ...(platform.lock ? { lock: platform.lock } : {}),
