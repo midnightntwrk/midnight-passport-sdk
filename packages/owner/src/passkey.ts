@@ -11,8 +11,10 @@ import {
   type Authorization,
   type CallOptions,
   type KeyProvider,
+  type P256Assertion,
   type Platform,
   type WebAuthn,
+  type WebAuthnAssertion,
   type WebAuthnCreated,
   type WebAuthnPrfValues,
 } from '@midnight-ntwrk/mn-passport-core';
@@ -72,6 +74,14 @@ export interface CreatedPasskey {
   /** Secret: the caller zeros it. `undefined` where the authenticator gives PRF only on a get. */
   readonly prf: PasskeyPrf | undefined;
 }
+
+/** A malformed signature throws `AssertionProfileError`. */
+export const p256Assertion = (asserted: WebAuthnAssertion): P256Assertion => ({
+  scheme: 'p256',
+  signature: p256SignatureFromDer(asserted.signature),
+  authenticatorData: asserted.authenticatorData,
+  clientDataJSON: asserted.clientDataJSON,
+});
 
 // Runs before any prompt: the origin length, and the bytes that the contract can rebuild.
 export function passkeyWebAuthn(site: PasskeySite): WebAuthn {
@@ -176,12 +186,7 @@ export function passkeyProvider(
         allowCredentialIds: [credentialId],
         ...(options?.signal ? { signal: options.signal } : {}),
       });
-      const authorization = {
-        scheme: 'p256' as const,
-        signature: p256SignatureFromDer(asserted.signature),
-        authenticatorData: asserted.authenticatorData,
-        clientDataJSON: asserted.clientDataJSON,
-      };
+      const authorization = p256Assertion(asserted);
       checkP256Assertion(authorization, {
         challenge,
         publicKey,
