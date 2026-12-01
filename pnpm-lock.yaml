@@ -116,6 +116,13 @@ importers:
       '@midnight-ntwrk/mn-passport-core':
         specifier: workspace:*
         version: link:../core
+      '@midnightntwrk/midnight-js-types':
+        specifier: 5.0.3
+        version: 5.0.3
+    devDependencies:
+      '@midnightntwrk/ledger-v9':
+        specifier: 1.0.2
+        version: 1.0.2
 
   packages/adapter-nodejs:
     dependencies:
