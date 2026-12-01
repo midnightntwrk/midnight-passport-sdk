@@ -4,7 +4,6 @@ import {
   CancelledError,
   webauthnChallenge,
   webauthnClientData,
-  webauthnDigest,
   type Platform,
   type WebAuthn,
   type WebAuthnGetOptions,
@@ -37,7 +36,26 @@ export interface FakeAuthenticator {
   lastUserId: Uint8Array | undefined;
   /** A get that it gives `true` for rejects as a dismissed prompt. */
   dismiss?: ((options: WebAuthnGetOptions) => boolean) | undefined;
+  /** A get with PRF signs `hmac-secret` output in the authenticator data, as a security key does. */
+  securityKey?: boolean;
+  /** Each get's options, DER signature, and PRF output, in order. */
+  readonly gets: {
+    readonly options: WebAuthnGetOptions;
+    readonly signature: Uint8Array;
+    readonly prf: WebAuthnPrfValues | undefined;
+  }[];
 }
+
+const sha256 = (data: Uint8Array): Buffer => createHash('sha256').update(data).digest();
+// CBOR `{"hmac-secret": <32 bytes>}`. The content does not matter to the SDK.
+const HMAC_SECRET = Uint8Array.from([
+  0xa1,
+  0x6b,
+  ...Buffer.from('hmac-secret'),
+  0x58,
+  0x20,
+  ...new Uint8Array(32).fill(3),
+]);
 
 /** The authenticator's PRF of an `eval` input. */
 export const prf = (input: Uint8Array): Uint8Array => input.map((byte) => byte ^ 0x5a);
@@ -54,6 +72,7 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
     lastUserId: undefined,
     grease: false,
     flags: 5,
+    gets: [],
   };
   const webauthn: WebAuthn = {
     create(options) {
@@ -85,22 +104,34 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
     get(options) {
       authenticator.prompts++;
       if (authenticator.dismiss?.(options)) return Promise.reject(new CancelledError('user'));
-      const rpIdHash = createHash('sha256').update(options.rpId).digest();
-      const authenticatorData = Uint8Array.from([...rpIdHash, authenticator.flags, 0, 0, 0, 0]);
+      const rpIdHash = sha256(Buffer.from(options.rpId));
+      const extensions = authenticator.securityKey === true && options.prf !== undefined;
+      const authenticatorData = Uint8Array.from([
+        ...rpIdHash,
+        authenticator.flags | (extensions ? 0x80 : 0),
+        0,
+        0,
+        0,
+        0,
+        ...(extensions ? HMAC_SECRET : []),
+      ]);
       const plain = webauthnClientData(options.challenge, origin, authenticator.grease);
       const clientDataJSON = authenticator.getClientData?.(plain) ?? plain;
-      const digest = webauthnDigest(authenticatorData, clientDataJSON);
+      const digest = sha256(Buffer.concat([authenticatorData, sha256(clientDataJSON)]));
       const key = authenticator.signingKey ?? secretKey;
+      const signature = p256.sign(digest, key, { prehash: false, format: 'der' });
+      const outputs = options.prf && {
+        first: prf(options.prf.first),
+        ...(options.prf.second ? { second: prf(options.prf.second) } : {}),
+      };
+      authenticator.gets.push({ options, signature, prf: outputs });
       return Promise.resolve({
         credentialId: options.allowCredentialIds?.[0] ?? new Uint8Array(16).fill(1),
         clientDataJSON,
         authenticatorData,
-        signature: p256.sign(digest, key, { prehash: false, format: 'der' }),
+        signature,
         userHandle: authenticator.lastUserId,
-        prf: options.prf && {
-          first: prf(options.prf.first),
-          ...(options.prf.second ? { second: prf(options.prf.second) } : {}),
-        },
+        prf: outputs,
         userVerified: (authenticator.flags & 0x04) !== 0,
       });
     },

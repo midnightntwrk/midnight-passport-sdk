@@ -367,6 +367,51 @@ test('a found passkey whose sign-in is outside the profile loses its mark, so th
   assert.equal(authenticator.creates, 2);
 });
 
+const compact = (der: Uint8Array): string =>
+  Buffer.from(p256.Signature.fromBytes(der, 'der').toBytes('compact')).toString('hex');
+
+test('a security key that signs its PRF output signs the activation in one more prompt with no PRF', async () => {
+  const { record, authenticator, store, run, sent } = await register();
+  authenticator.securityKey = true;
+  await run;
+  assert.equal(authenticator.prompts, 3);
+  const [withPrf, signed] = authenticator.gets;
+  assert.ok(withPrf?.options.prf && signed && authenticator.gets.length === 2);
+  assert.equal(signed.options.prf, undefined);
+  assert.deepEqual(signed.options.challenge, withPrf.options.challenge);
+  const stored = await loadRecord(store, record.address);
+  assert.ok(stored?.version === 2 && stored.approval && stored.passkey);
+  const { assertion } = stored.approval;
+  assert.equal(assertion.signature, compact(signed.signature));
+  assert.equal(assertion.authenticatorData.length, 74, 'the 37 bytes of the contract profile');
+  assert.equal(sent.signatures, 1);
+});
+
+test('a found security key also gets the PRF and the signature from two prompts', async () => {
+  const { authenticator, resume } = await stoppedBeforeSave();
+  authenticator.securityKey = true;
+  const before = authenticator.prompts;
+  const { passkey } = await resume();
+  assert.equal(authenticator.prompts - before, 3, 'the search, the PRF, then the signature');
+  assert.deepEqual(passkey.publicKey, p256.getPublicKey(authenticator.secretKey, false).slice(1));
+});
+
+test('a key with no user verification is refused as needing a PIN before a second prompt or an approval', async () => {
+  const { record, authenticator, store, run, sent } = await register();
+  authenticator.securityKey = true;
+  authenticator.flags = 1;
+  await assert.rejects(run, {
+    code: 'PASSKEY_REFUSED',
+    reason: 'user-verification',
+    message: /PIN/,
+  });
+  assert.equal(authenticator.prompts, 2);
+  assert.equal(sent.signatures, 0);
+  assert.deepEqual(authenticator.gets[0]?.prf?.first, new Uint8Array(32));
+  const stored = await loadRecord(store, record.address);
+  assert.ok(stored?.version === 2 && stored.registering === undefined && !stored.passkey);
+});
+
 test('a site whose policy is not the one of the boot is refused before any prompt', async () => {
   const { authenticator, run } = await register({ rpId: 'other.test' });
   await assert.rejects(run, { code: 'PASSKEY_REFUSED', reason: 'origin' });
