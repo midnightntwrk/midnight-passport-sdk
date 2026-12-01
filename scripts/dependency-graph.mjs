@@ -25,6 +25,7 @@ export const ALLOWED = {
   'adapter-prover-wasm': ['core'],
   'adapter-wpp-drive': ['core'],
   'adapter-indexer': ['core'],
+  'adapter-names': ['core'],
   'adapter-registry': ['contract'],
   // Passport-app adapters: seams from `owner`
   'adapter-recovery': ['owner'],
