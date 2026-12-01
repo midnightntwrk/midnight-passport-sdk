@@ -47,10 +47,10 @@ function outsideText(command) {
       out += c;
     }
   }
-  // A shell runs its -c string, and also a heredoc or a pipe that feeds it.
-  const shell = String.raw`\b(?:(?:ba|z|da)?sh|fish)\b`;
+  // A shell or python runs its -c string, and also a heredoc or a pipe that feeds it.
+  const shell = String.raw`\b(?:(?:ba|z|da)?sh|fish|python[\d.]*)\b`;
   const feedsShell = new RegExp(
-    String.raw`${shell}\s+-\w*c\b|${shell}[^\n;|&]*<<|\|\s*(?:\S*/)?${shell}`,
+    String.raw`${shell}[^\n;|&]*\s(?:-\w*c|--command)\b|${shell}[^\n;|&]*<<|\|\s*(?:\S*/)?${shell}`,
   );
   if (/\$\(|`|\beval\b/.test(out) || feedsShell.test(out)) runs = true;
   // A string that runs can hold quotes inside quotes, so drop every quote mark.

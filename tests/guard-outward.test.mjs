@@ -127,6 +127,9 @@ test('a disguised or nested outward command still asks', () => {
   stops("eval 'gh pr merge 1'");
   stops('cat <<EOF\n$(git push origin main)\nEOF');
   stops('fish -c "git push origin main"');
+  stops('bash -e -c "git push origin main"');
+  stops('fish --command "git push origin main"');
+  stops(`python3 -c "import os; os.system('git push origin main')"`);
   stops('bash <<EOF\ngit push origin main\nEOF');
   stops("fish <<'EOF'\ngit push origin main\nEOF");
   stops("cat <<'EOF' | sh\ngh pr merge 1\nEOF");
