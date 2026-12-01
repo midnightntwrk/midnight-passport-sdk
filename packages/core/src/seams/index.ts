@@ -30,6 +30,7 @@ export {
   type ContractState,
   type Indexer,
   type Lookup,
+  type UnshieldedOutput,
 } from './indexer.js';
 export type {
   DeviceKey,

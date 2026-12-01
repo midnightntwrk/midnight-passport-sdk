@@ -109,6 +109,8 @@ export function createStubIndexer(chain: StubChain, options: StubIndexerOptions 
     transaction: (id, o) => read(o?.signal, () => chain.status(id)),
     // Its blocks come at once, so the latest is now.
     latestBlockTime: (o) => read(o?.signal, () => Date.now()),
+    // The stub chain moves no unshielded coins.
+    unshieldedOutputs: (id, o) => read(o?.signal, () => (chain.status(id) ? [] : undefined)),
     watchContract: (address) => watch(() => chain.contract(address)),
     watchTransaction: (id) => watch(() => chain.status(id)),
     holdNext: () => hold.next(),

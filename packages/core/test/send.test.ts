@@ -84,6 +84,7 @@ function harness(script: {
     contractActions: async () => undefined,
     transaction: async (id) => finals.get(id),
     latestBlockTime: () => Promise.reject(new Error('not used')),
+    unshieldedOutputs: async () => undefined,
     watchContract: () => createStateSource(() => () => {}),
     watchTransaction: (id) =>
       createStateSource<Lookup<TransactionStatus>>((emit) => {
