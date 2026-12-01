@@ -40,6 +40,12 @@ export type DeployProgress =
     }
   | { readonly kind: 'skipped'; readonly n: number; readonly of: number }
   | { readonly kind: 'registered' }
+  /** A proof of `circuit` started. The app picks its own time estimate. A rebuild starts again. */
+  | { readonly kind: 'proving'; readonly circuit: string }
+  | { readonly kind: 'proved'; readonly circuit: string }
+  /** The proved call goes to the node. */
+  | { readonly kind: 'submitted'; readonly circuit: string }
+  /** The activation is final. */
   | { readonly kind: 'activated'; readonly status: TransactionStatus }
   | { readonly kind: 'done' };
 
@@ -138,14 +144,26 @@ export async function runBirth(
     circuits: readonly string[],
     until: 'in-block' | 'final',
   ): Promise<TransactionStatus> => {
+    const report = (kind: 'proving' | 'proved' | 'submitted'): void => {
+      for (const circuit of circuits) options.onProgress?.({ kind, circuit });
+    };
     const status = await sender.send(
-      async (callOptions) =>
-        prover.prove({ stage: 'unproven', bytes: await build() }, circuits, callOptions),
+      async (callOptions) => {
+        // After the build, which waits for the call inputs and can prompt.
+        const bytes = await build();
+        report('proving');
+        const proved = await prover.prove({ stage: 'unproven', bytes }, circuits, callOptions);
+        report('proved');
+        return proved;
+      },
       {
         account: record.address,
         until,
         timeoutMs: options.timeoutMs,
-        onSubmitted: (id) => save({ ...record, inFlight: { id, notAfter: now() + ttlMs } }),
+        onSubmitted: (id) => {
+          report('submitted');
+          return save({ ...record, inFlight: { id, notAfter: now() + ttlMs } });
+        },
       },
     );
     await save({ ...record, inFlight: undefined });
