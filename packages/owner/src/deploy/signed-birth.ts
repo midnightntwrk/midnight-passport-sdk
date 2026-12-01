@@ -176,9 +176,10 @@ export interface RegisterOptions {
  * Registers the passkey with the account address as `user.id`, and moves the three wraps under
  * its PRF. Two prompts: the create, then one sign-in that reads the PRF and approves the
  * activation, so the run asks for no more. After a stop between the create and the save, it finds
- * that passkey instead, also with two prompts, and the activation asks for its own. A passkey
- * whose sign-in the contract would refuse rejects with `AssertionProfileError`, and its mark is
- * cleared, so the user can try another authenticator.
+ * that passkey instead, also with two prompts, and the activation asks for its own. A security key
+ * that gives the PRF inside its signed data costs one more prompt. A passkey whose sign-in the
+ * contract would refuse rejects with `AssertionProfileError`, one with no user verification with
+ * `PasskeyError`, and its mark is cleared, so the user can try another authenticator.
  */
 export async function registerPasskey(
   options: RegisterOptions,
@@ -201,19 +202,24 @@ export async function registerPasskey(
     await saveRecord(options.store, { ...record, registering: undefined });
     throw error;
   };
+  // A dismissed prompt keeps the mark. A key with no PIN would refuse again.
+  const unmarkNoPin = (error: unknown): Promise<never> =>
+    error instanceof PasskeyError && error.reason === 'user-verification'
+      ? unmark(error)
+      : Promise.reject(error);
   let passkey: Passkey;
   let trial: SignIn;
   let approving: SignedBirthRecord | undefined;
   if (stored?.registering === true) {
     // The key comes only from this sign-in, so it cannot sign the activation challenge.
-    ({ passkey, trial } = await findPasskey(site, record.address, inputs));
+    ({ passkey, trial } = await findPasskey(site, record.address, inputs).catch(unmarkNoPin));
   } else {
     // A stop after the create and before the save would leave a passkey that no record names.
     await saveRecord(options.store, { ...record, registering: true });
     ({ passkey } = await createPasskey({ ...site, userId: fromHex(record.address) }).catch(unmark));
     approving = { ...record, passkey: hexOfPasskey(passkey) };
     const challenge = activationChallenge(approving, options.circuits);
-    trial = await signIn(site, passkey.credentialId, inputs, challenge);
+    trial = await signIn(site, passkey.credentialId, inputs, challenge).catch(unmarkNoPin);
   }
   let prf: PrfResult;
   try {
@@ -288,20 +294,40 @@ interface SignIn {
   readonly asserted: WebAuthnAssertion;
 }
 
+// The ED flag: extension outputs follow the signature counter.
+const EXTENSION_DATA = 0x80;
+
+/**
+ * The PRF and a signature for the contract. A security key gives the PRF through `hmac-secret`,
+ * inside the signed data, which the contract does not take. Then a second prompt with no PRF signs.
+ */
 async function signIn(
   site: PasskeySite,
   credentialId: Uint8Array,
   inputs: PrfInputs,
   challenge: Uint8Array = site.platform.randomBytes(32),
 ): Promise<SignIn> {
-  if (!site.platform.webauthn) throw new PasskeyError('no-webauthn');
-  const asserted = await site.platform.webauthn.get({
-    rpId: site.rpId,
-    challenge,
-    allowCredentialIds: [credentialId],
-    prf: inputs,
-  });
-  return { challenge, asserted };
+  const { webauthn } = site.platform;
+  if (!webauthn) throw new PasskeyError('no-webauthn');
+  const request = { rpId: site.rpId, challenge, allowCredentialIds: [credentialId] };
+  const asserted = await webauthn.get({ ...request, prf: inputs });
+  if (!asserted.userVerified) {
+    zeroPrf(asserted);
+    throw new PasskeyError('user-verification');
+  }
+  const data = asserted.authenticatorData;
+  if (data.length <= 37 || ((data[32] ?? 0) & EXTENSION_DATA) === 0) {
+    return { challenge, asserted };
+  }
+  let signed: WebAuthnAssertion;
+  try {
+    signed = await webauthn.get(request);
+  } catch (error) {
+    zeroPrf(asserted);
+    throw error;
+  }
+  // The same PRF arrays, so a later zero reaches the output that the adapter gave.
+  return { challenge, asserted: { ...signed, prf: asserted.prf, userVerified: true } };
 }
 
 const hexOfPasskey = (passkey: Passkey): NonNullable<SignedBirthRecord['passkey']> => ({

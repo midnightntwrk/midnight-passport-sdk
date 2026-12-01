@@ -28,7 +28,8 @@ export type PasskeyReason =
   | 'cross-origin'
   | 'client-data'
   | 'public-key'
-  | 'user-handle';
+  | 'user-handle'
+  | 'user-verification';
 
 /** The account contract cannot use a passkey here, so the SDK stops before a wasted proof. */
 export class PasskeyError extends RefusalError {
@@ -42,7 +43,11 @@ export class PasskeyError extends RefusalError {
   readonly reason: PasskeyReason;
 
   constructor(reason: PasskeyReason) {
-    super(`The passkey cannot sign for the account contract: ${reason}.`);
+    super(
+      reason === 'user-verification'
+        ? 'The authenticator did not verify the user. A security key needs a PIN: set one, then try again.'
+        : `The passkey cannot sign for the account contract: ${reason}.`,
+    );
     this.reason = reason;
   }
 }
@@ -162,7 +167,8 @@ export type PasskeyProvider = KeyProvider & { readonly scheme: 'p256' };
 
 /**
  * Signs with one prompt for each call. An assertion that the contract would refuse rejects with
- * `AssertionProfileError` and is not asked for again: the next tap gives the same shape.
+ * `AssertionProfileError` and is not asked for again: the next tap gives the same shape. One with
+ * no user verification rejects with `PasskeyError` (`user-verification`).
  */
 export function passkeyProvider(
   site: PasskeySite & Pick<Passkey, 'credentialId' | 'publicKey'>,
@@ -186,6 +192,7 @@ export function passkeyProvider(
         allowCredentialIds: [credentialId],
         ...(options?.signal ? { signal: options.signal } : {}),
       });
+      if (!asserted.userVerified) throw new PasskeyError('user-verification');
       const authorization = p256Assertion(asserted);
       checkP256Assertion(authorization, {
         challenge,
