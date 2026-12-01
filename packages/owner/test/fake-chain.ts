@@ -114,6 +114,7 @@ export class FakeChain {
     zswapEvents: () => Promise.reject(new Error('not used')),
     contractActions: () => Promise.reject(new Error('not used')),
     transaction: () => Promise.reject(new Error('not used')),
+    unshieldedOutputs: () => Promise.reject(new Error('not used')),
     watchContract: () => {
       throw new Error('not used');
     },

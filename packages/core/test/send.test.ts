@@ -83,6 +83,7 @@ function harness(script: {
     zswapEvents: async () => undefined,
     contractActions: async () => undefined,
     transaction: async (id) => finals.get(id),
+    unshieldedOutputs: async () => undefined,
     watchContract: () => createStateSource(() => () => {}),
     watchTransaction: (id) =>
       createStateSource<Lookup<TransactionStatus>>((emit) => {

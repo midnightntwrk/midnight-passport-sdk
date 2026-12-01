@@ -107,6 +107,8 @@ export function createStubIndexer(chain: StubChain, options: StubIndexerOptions 
     contractActions: (address, limit, o) =>
       read(o?.signal, () => historyOf(address)?.slice().reverse().slice(0, limit)),
     transaction: (id, o) => read(o?.signal, () => chain.status(id)),
+    // The stub chain moves no unshielded coins.
+    unshieldedOutputs: (id, o) => read(o?.signal, () => (chain.status(id) ? [] : undefined)),
     watchContract: (address) => watch(() => chain.contract(address)),
     watchTransaction: (id) => watch(() => chain.status(id)),
     holdNext: () => hold.next(),

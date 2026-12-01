@@ -45,6 +45,18 @@ export interface ContractAction {
   readonly unshieldedBalances: ReadonlyMap<string, bigint>;
 }
 
+/** An unshielded coin that a transaction gave to a wallet address. */
+export interface UnshieldedOutput {
+  /** The owner's address in the wallet's spelling. */
+  readonly owner: string;
+  /** Lowercase hex. */
+  readonly color: string;
+  readonly value: bigint;
+  /** Lowercase hex. A spend names the coin by this hash and `outputNo`. */
+  readonly intentHash: string;
+  readonly outputNo: number;
+}
+
 /** The most that one `contractActions` read gives. */
 export const MAX_CONTRACT_ACTIONS = 500;
 
@@ -93,6 +105,11 @@ export interface Indexer {
   ): Promise<readonly ContractAction[] | undefined>;
   /** `undefined` when no block holds the transaction yet. */
   transaction(id: TransactionId, options?: CallOptions): Promise<TransactionStatus | undefined>;
+  /** The unshielded coins that the transaction made. `undefined` when no block holds it yet. */
+  unshieldedOutputs(
+    id: TransactionId,
+    options?: CallOptions,
+  ): Promise<readonly UnshieldedOutput[] | undefined>;
   watchContract(address: ContractAddress): StateSource<Lookup<ContractState>>;
   /** Starts at not found and ends at `final`. The level never goes back; `in-block` may not appear. */
   watchTransaction(id: TransactionId): StateSource<Lookup<TransactionStatus>>;
