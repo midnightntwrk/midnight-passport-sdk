@@ -31,7 +31,18 @@ export {
   type PaymentEvent,
   type Payments,
   type PaymentsInput,
+  type RelayInput,
 } from './coins/pay.js';
+export { RelayKeyLostError, attachWalletInput, type RelayWallet } from './coins/relay.js';
+export {
+  NotEnoughFundsError,
+  namePayer,
+  type NamePaid,
+  type NamePayEvent,
+  type NamePayOptions,
+  type NamePayer,
+  type NamePayerInput,
+} from './coins/pay-name.js';
 export {
   readUnshielded,
   watchHoldings,
