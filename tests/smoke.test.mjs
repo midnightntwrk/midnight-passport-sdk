@@ -90,17 +90,18 @@ for (const [name, build] of Object.entries(builds)) {
 }
 
 const chain = join(root, 'tests/fixtures/app/chain.js');
+const key = await readFile(
+  join(root, 'packages/adapter-prover-remote/test/fixtures/owner_call.verifier'),
+);
 for (const [name, build] of Object.entries(builds)) {
-  browserTest(
-    `the ${name} app loads the chain entry and the midnight-js of a call build`,
-    async (bin) => {
-      const { value, errors } = await runPage(
-        bin,
-        `import ${JSON.stringify(chain)};`,
-        await build(chain),
-      );
-      assert.deepEqual(errors, []);
-      assert.deepEqual(value, { build: 'function', hex: '0aff' });
-    },
-  );
+  browserTest(`the ${name} app builds an ACC call with the chain entry`, async (bin) => {
+    const { value, errors, wasmRequests } = await runPage(bin, `import ${JSON.stringify(chain)};`, {
+      ...(await build(chain)),
+      files: { '/key': key },
+    });
+    assert.deepEqual(errors, []);
+    assert.ok(typeof value === 'number' && value > 0);
+    // midnight-js also ships the ledger 8 WASM. It must load only for a ledger 8 contract.
+    assert.equal(wasmRequests, 2);
+  });
 }
