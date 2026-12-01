@@ -4,6 +4,7 @@ import {
   p256AuthArgument,
   toHex,
   type CallInputs,
+  type P256Assertion,
   type WebAuthnPolicy,
 } from '@midnight-ntwrk/mn-passport-core';
 import { fromHex } from '../bytes.js';
@@ -11,7 +12,7 @@ import type { TemporaryBootKey } from '../kernel/index.js';
 import { passkeyProvider, type PasskeySite } from '../passkey.js';
 import { contractPoint, contractPolicy } from './birth.js';
 import { ACTIVATION_CIRCUIT } from './plan.js';
-import type { AnyBirthRecord, SignedBirthRecord } from './record.js';
+import type { ActivationApproval, AnyBirthRecord, SignedBirthRecord } from './record.js';
 import { signedBootIntent, type SignedBootCircuits } from './signed-boot.js';
 
 export interface ActivationOptions {
@@ -97,23 +98,24 @@ const targetOf = (
   return { publicKey, policy, intent };
 };
 
-/** The record with the approval of its activation, after one prompt. */
-export async function approveActivation(
+/** The challenge that the passkey signs to approve the activation of `record`. */
+export function activationChallenge(
   record: SignedBirthRecord,
+  circuits: SignedActivationOptions['circuits'],
+): Uint8Array {
+  return circuits.challenge_signed_boot_passkey(targetOf(record, circuits).intent);
+}
+
+/** Signs with the temporary key only once `assertion` passes the profile check. */
+export function approvalOf(
+  record: SignedBirthRecord,
+  assertion: P256Assertion,
   options: SignedActivationOptions,
-): Promise<SignedBirthRecord> {
-  if (record.passkey === undefined) throw new RangeError('The record has no passkey yet.');
+): ActivationApproval {
   const { publicKey, policy, intent } = targetOf(record, options.circuits);
-  const challenge = options.circuits.challenge_signed_boot_passkey(intent);
-  const assertion = await passkeyProvider({
-    ...options.site,
-    credentialId: fromHex(record.passkey.credentialId),
-    publicKey,
-  }).sign(challenge);
-  if (assertion.scheme !== 'p256') throw new TypeError('The passkey gave another scheme.');
   // The boot commits to the record's policy, so the check uses it and not the site's.
   checkP256Assertion(assertion, {
-    challenge,
+    challenge: options.circuits.challenge_signed_boot_passkey(intent),
     publicKey,
     policy,
     originLength: options.site.originLength,
@@ -121,20 +123,38 @@ export async function approveActivation(
   // Only after the check: the temporary key signs any intent that it gets.
   const { sigR, sigS, grindNonce } = options.temporary.approve(intent);
   return {
-    ...record,
-    approval: {
-      intent: toHex(intent),
-      assertion: {
-        authenticatorData: toHex(assertion.authenticatorData),
-        clientDataJSON: toHex(assertion.clientDataJSON),
-        signature: toHex(assertion.signature),
-      },
-      temporary: {
-        sigR: { x: sigR.x.toString(), y: sigR.y.toString() },
-        sigS: sigS.toString(),
-        grindNonce: grindNonce.toString(),
-      },
+    intent: toHex(intent),
+    assertion: {
+      authenticatorData: toHex(assertion.authenticatorData),
+      clientDataJSON: toHex(assertion.clientDataJSON),
+      signature: toHex(assertion.signature),
     },
+    temporary: {
+      sigR: { x: sigR.x.toString(), y: sigR.y.toString() },
+      sigS: sigS.toString(),
+      grindNonce: grindNonce.toString(),
+    },
+  };
+}
+
+/**
+ * The record with the approval of its activation, after one prompt. A registration stores one
+ * already, except after a stop between the create and the save.
+ */
+export async function approveActivation(
+  record: SignedBirthRecord,
+  options: SignedActivationOptions,
+): Promise<SignedBirthRecord> {
+  if (record.passkey === undefined) throw new RangeError('The record has no passkey yet.');
+  const assertion = await passkeyProvider({
+    ...options.site,
+    credentialId: fromHex(record.passkey.credentialId),
+    publicKey: fromHex(record.passkey.publicKey),
+  }).sign(activationChallenge(record, options.circuits));
+  if (assertion.scheme !== 'p256') throw new TypeError('The passkey gave another scheme.');
+  return {
+    ...record,
+    approval: approvalOf(record, assertion, options),
   };
 }
 
@@ -184,9 +204,8 @@ export function signedActivationArguments(
 }
 
 /**
- * Builds the unproven activation of a mode 1 record. With no stored approval, it asks for one
- * passkey assertion and gives the approved record to `keep` before it builds. A stored approval
- * needs no prompt.
+ * Builds the unproven activation of a mode 1 record. A stored approval needs no prompt. With none,
+ * it asks for one passkey assertion and gives the approved record to `keep` before it builds.
  */
 export function signedActivationCall(
   options: ActivationOptions & SignedActivationOptions,
@@ -194,11 +213,11 @@ export function signedActivationCall(
   return async (record, inputs, ttlSeconds, keep) => {
     if (record.version !== 2) throw new RangeError('This call activates a mode 1 record only.');
     const circuit = ACTIVATION_CIRCUIT[1];
+    // A prompt or a proof is wasted on an account that lacks the pinned circuit.
+    const { checkAccCircuits } = await import('@midnight-ntwrk/mn-passport-core/chain');
+    await checkAccCircuits(options.artifact, inputs.state.bytes, [circuit]);
     let approved = record;
     if (record.approval === undefined) {
-      // The prompt is wasted on an account that lacks the pinned circuit.
-      const { checkAccCircuits } = await import('@midnight-ntwrk/mn-passport-core/chain');
-      await checkAccCircuits(options.artifact, inputs.state.bytes, [circuit]);
       approved = await approveActivation(record, options);
       await keep(approved);
     }
