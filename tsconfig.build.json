@@ -38,6 +38,9 @@
       "path": "packages/adapter-names/tsconfig.test.json"
     },
     {
+      "path": "packages/adapter-waas/tsconfig.test.json"
+    },
+    {
       "path": "packages/dev/tsconfig.test.json"
     },
     {

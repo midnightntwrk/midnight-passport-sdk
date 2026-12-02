@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { buildDeviceCall } from '../packages/core/dist/chain.js';
-import { createSoftwareKeyProvider, fromHex } from '../packages/core/dist/index.js';
+import { fromHex } from '../packages/core/dist/index.js';
+import { createWaasKeyProvider, createWaasMetadata } from '../packages/adapter-waas/dist/index.js';
+import { createStubWaas } from '../packages/dev/dist/index.js';
 import {
   enrollBackupKey,
   k256Signer,
@@ -10,7 +12,6 @@ import {
   readBackupKey,
 } from '../packages/owner/dist/index.js';
 import { contractPoint } from '../packages/owner/dist/deploy/birth.js';
-import { memoryMetadata } from '../packages/owner/dist-test/fake-chain.js';
 import { NETWORK_ID, birth, indexed, localSkip, openLocal } from './local-node.mjs';
 
 const TIMEOUT_MS = 300_000;
@@ -45,11 +46,10 @@ test(
       ttlSeconds: 600,
       module: local.acc,
     };
-    const provider = createSoftwareKeyProvider({
-      scheme: 'k256',
-      secretKey: new Uint8Array(randomBytes(32)),
-    });
-    const metadata = memoryMetadata();
+    // The WaaS adapter over the provider fake, so the entry must fit the provider's object.
+    const waas = createStubWaas({ secretKey: new Uint8Array(randomBytes(32)) });
+    const provider = createWaasKeyProvider(waas);
+    const metadata = createWaasMetadata(waas);
     const publicKey = await enrollBackupKey({
       ...common,
       metadata,
