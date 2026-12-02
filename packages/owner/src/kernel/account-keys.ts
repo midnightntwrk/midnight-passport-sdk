@@ -171,21 +171,21 @@ export class AuthorityKey {
     }
   }
 
-  /** `undefined` for a wrap that this PRF output and public key do not open. Zeros `prf`. */
+  /** `undefined` for a wrap that this source and public key do not open. Zeros a PRF output. */
   static async open(
     ledger: Ledger,
-    prf: Uint8Array,
+    source: WrapSource,
     wrapped: WrappedKey,
   ): Promise<AuthorityKey | undefined> {
     let secret: Uint8Array | undefined;
     try {
-      secret = await unwrap(prf, DOMAIN_TAGS.authorityWrap, wrapped);
+      secret = await unwrap(source, DOMAIN_TAGS.authorityWrap, wrapped);
       if (secret === undefined) return undefined;
       const key = new AuthorityKey(ledger, secret);
       return key.verifyingKey.value === toHex(wrapped.publicKey) ? key : undefined;
     } finally {
       if (secret !== undefined) zeroize(secret);
-      zeroize(prf);
+      zeroSource(source);
     }
   }
 
@@ -206,7 +206,7 @@ export class AuthorityKey {
   }
 }
 
-function zeroSource(source: WrapSource): void {
+export function zeroSource(source: WrapSource): void {
   if (source instanceof Uint8Array) zeroize(source);
 }
 

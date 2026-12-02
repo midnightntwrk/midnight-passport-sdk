@@ -23,7 +23,7 @@ import {
 } from '../kernel/index.js';
 import { requireActivation, type BirthPlan } from './plan.js';
 import { VERIFIER_KEY_VERSION, type Ledger } from './price.js';
-import type { BirthRecord } from './record.js';
+import type { AnyBirthRecord, BirthRecord } from './record.js';
 
 /** The caller's passkey. Its PRF reads live in the platform adapter. */
 export interface BirthPasskey {
@@ -50,14 +50,27 @@ export class ViewingWrapError extends PassportError {
   }
 }
 
+/** One prompt. Refuses a mode 1 record whose secrets are still under the device key. */
+export async function readSessionPrf(
+  passkey: SessionPasskey,
+  record: AnyBirthRecord,
+  which: 'first' | 'second',
+): Promise<Uint8Array> {
+  if (record.version === 2 && record.deviceKey !== undefined) {
+    throw new RangeError('The record has no passkey yet.');
+  }
+  const { first, second } = await prfInputs();
+  const result = await passkey.readPrf(which === 'first' ? { first } : { second });
+  return takePrf(result, which);
+}
+
 /** One PRF prompt, for a resume or an addition in a later session. */
 export async function openAuthority(
   ledger: Ledger,
   passkey: SessionPasskey,
-  record: BirthRecord,
+  record: AnyBirthRecord,
 ): Promise<AuthorityKey> {
-  const { first } = await prfInputs();
-  const key = await AuthorityKey.open(ledger, takePrf(await passkey.readPrf({ first }), 'first'), {
+  const key = await AuthorityKey.open(ledger, await readSessionPrf(passkey, record, 'first'), {
     publicKey: fromHex(record.authority.publicKey),
     wrap: fromHex(record.authority.wrap),
   });
@@ -69,10 +82,9 @@ export async function openAuthority(
 export async function openViewing(
   kernel: Kernel,
   passkey: SessionPasskey,
-  record: BirthRecord,
+  record: AnyBirthRecord,
 ): Promise<SecretHandle> {
-  const { second } = await prfInputs();
-  const secret = await openViewingKey(takePrf(await passkey.readPrf({ second }), 'second'), {
+  const secret = await openViewingKey(await readSessionPrf(passkey, record, 'second'), {
     publicKey: fromHex(record.viewing.publicKey),
     wrap: fromHex(record.viewing.wrap),
   });
@@ -256,7 +268,11 @@ export async function deployOf(
 }
 
 /** The record's deploy in a new intent. The nonce and so the address stay. */
-export function deployTransaction(ledger: Ledger, record: BirthRecord, ttlMs: number): Uint8Array {
+export function deployTransaction(
+  ledger: Ledger,
+  record: AnyBirthRecord,
+  ttlMs: number,
+): Uint8Array {
   const old = ledger.Transaction.deserialize(
     'signature',
     'pre-proof',
@@ -280,7 +296,7 @@ export function deployTransaction(ledger: Ledger, record: BirthRecord, ttlMs: nu
 /** Signs update `index` of the plan at `counter`, the chain's current authority counter. */
 export async function updateTransaction(
   ledger: Ledger,
-  record: BirthRecord,
+  record: AnyBirthRecord,
   authority: AuthorityKey,
   index: number,
   counter: bigint,

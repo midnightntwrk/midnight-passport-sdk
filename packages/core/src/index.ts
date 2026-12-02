@@ -3,7 +3,14 @@ export { UpstreamError } from './upstream-error.js';
 export { checkServiceUrl } from './service-url.js';
 export { createStateSource, type StateSource } from './state-source.js';
 export * from './seams/index.js';
-export { checkStoreKey, fetchHttp, header, loadOnce, randomBytes } from './platform-parts.js';
+export {
+  checkStoreKey,
+  fetchHttp,
+  header,
+  loadOnce,
+  processLock,
+  randomBytes,
+} from './platform-parts.js';
 export { headerHeight, isNodeHash } from './node-rpc.js';
 export {
   clearTimer,
@@ -60,6 +67,7 @@ export {
   isProfileOrigin,
   p256KeyFromSpki,
   p256AuthArgument,
+  recoverP256Key,
   p256SignatureFromDer,
   webauthnChallenge,
   webauthnClientData,

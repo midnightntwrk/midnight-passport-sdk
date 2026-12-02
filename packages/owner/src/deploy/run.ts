@@ -2,8 +2,10 @@ import {
   PassportError,
   TimeoutError,
   type CallInputs,
+  type DeviceKeys,
   type Indexer,
   type LocalStore,
+  type PlatformLock,
   type Prover,
   type Sender,
   type TransactionStatus,
@@ -11,8 +13,22 @@ import {
 import { saveRecord } from '../account.js';
 import { AuthorityKeyMismatchError, type AuthorityKey } from '../kernel/index.js';
 import { deployTransaction, updateTransaction } from './birth.js';
+import { ACTIVATION_CIRCUIT } from './plan.js';
+import { dropStaleDeviceKey } from './signed-birth.js';
 import type { Ledger } from './price.js';
-import { writeRecord, type BirthRecord } from './record.js';
+import {
+  holdsBootSecret,
+  loadRecord,
+  writeRecord,
+  type AnyBirthRecord,
+  type BirthRecord,
+  type SignedBirthRecord,
+} from './record.js';
+
+const withoutBootSecret = (record: AnyBirthRecord): AnyBirthRecord =>
+  record.version === 1
+    ? { ...record, salt: undefined }
+    : { ...record, temporary: { ...record.temporary, wrap: undefined }, approval: undefined };
 
 export type DeployProgress =
   | { readonly kind: 'planned'; readonly waves: number }
@@ -23,6 +39,13 @@ export type DeployProgress =
       readonly status: TransactionStatus;
     }
   | { readonly kind: 'skipped'; readonly n: number; readonly of: number }
+  | { readonly kind: 'registered' }
+  /** A proof of `circuit` started. The app picks its own time estimate. A rebuild starts again. */
+  | { readonly kind: 'proving'; readonly circuit: string }
+  | { readonly kind: 'proved'; readonly circuit: string }
+  /** The proved call goes to the node. */
+  | { readonly kind: 'submitted'; readonly circuit: string }
+  /** The activation is final. */
   | { readonly kind: 'activated'; readonly status: TransactionStatus }
   | { readonly kind: 'done' };
 
@@ -36,12 +59,28 @@ export interface RunOptions {
   readonly authority: AuthorityKey;
   /** `true` once the account's initial device is active. The compiled module reads it. */
   readonly booted: (stateBytes: Uint8Array) => boolean;
-  /** Builds the unproven activation (see `activationCall`). */
-  readonly activate: (
-    record: BirthRecord,
+  /**
+   * Builds the unproven activation (see `signedActivationCall`). A booted account needs none. A
+   * new approval goes to `keep` before the build, so the run stores it before the proof.
+   */
+  readonly activate?: (
+    record: AnyBirthRecord,
     inputs: CallInputs,
     ttlSeconds: number,
+    keep: (approved: SignedBirthRecord) => Promise<void>,
   ) => Promise<Uint8Array>;
+  /**
+   * Mode 1 only: registers the passkey once the account is on chain, and saves the record, as
+   * `registerPasskey` does. It prompts, so the app can wait for a tap before it starts.
+   */
+  readonly register?: (record: SignedBirthRecord) => Promise<SignedBirthRecord>;
+  /**
+   * `Platform.lock`. Without it, two tabs on one record can each register a passkey, and only
+   * one of them can activate.
+   */
+  readonly lock?: PlatformLock;
+  /** Mode 1: deletes a device key that a stop after the registration left. */
+  readonly deviceKeys?: DeviceKeys;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
   /** Bounds each wait on the chain. */
   readonly timeoutMs: number;
@@ -51,11 +90,18 @@ export interface RunOptions {
 }
 
 /**
- * Sends what the chain lacks, in order: wave 1, activation, then each update.
+ * Sends what the chain lacks, in order: wave 1, the passkey of a mode 1 birth, activation, then
+ * each update.
  * A stop at any point resumes from the record and the chain. A wave in flight
  * is never paid again before its TTL passes.
  */
-export async function runBirth(start: BirthRecord, options: RunOptions): Promise<BirthRecord> {
+export function runBirth(start: BirthRecord, options: RunOptions): Promise<BirthRecord>;
+export function runBirth(start: SignedBirthRecord, options: RunOptions): Promise<SignedBirthRecord>;
+export function runBirth(start: AnyBirthRecord, options: RunOptions): Promise<AnyBirthRecord>;
+export async function runBirth(
+  start: AnyBirthRecord,
+  options: RunOptions,
+): Promise<AnyBirthRecord> {
   const { ledger, indexer, sender, prover } = options;
   const now = options.now ?? Date.now;
   // It must cover a proof.
@@ -65,16 +111,17 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
   if (options.authority.verifyingKey.value !== start.authority.publicKey) {
     throw new AuthorityKeyMismatchError();
   }
-  // A second birth on this device stops here, before anything is paid.
-  await saveRecord(options.store, start);
-  let record = start;
-  const save = async (next: BirthRecord): Promise<void> => {
+  // A retry can pass an older copy. The stored record holds the payment in flight, the mark, and
+  // the PRF wraps of the run that stopped.
+  let record: AnyBirthRecord = (await loadRecord(options.store, start.address)) ?? start;
+  const save = async (next: AnyBirthRecord): Promise<void> => {
     record = next;
     await writeRecord(options.store, next);
   };
   options.onProgress?.({ kind: 'planned', waves: of });
 
-  if (record.inFlight !== undefined) {
+  const settle = async (): Promise<void> => {
+    if (record.inFlight === undefined) return;
     const left = record.inFlight.notAfter - now();
     if (left > 0) {
       await sender.final(record.inFlight.id, { timeoutMs: left }).catch((e: unknown) => {
@@ -83,21 +130,33 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
       });
     }
     await save({ ...record, inFlight: undefined });
-  }
+  };
 
   const send = async (
     build: () => Promise<Uint8Array>,
     circuits: readonly string[],
     until: 'in-block' | 'final',
   ): Promise<TransactionStatus> => {
+    const report = (kind: 'proving' | 'proved' | 'submitted'): void => {
+      for (const circuit of circuits) options.onProgress?.({ kind, circuit });
+    };
     const status = await sender.send(
-      async (callOptions) =>
-        prover.prove({ stage: 'unproven', bytes: await build() }, circuits, callOptions),
+      async (callOptions) => {
+        // After the build, which waits for the call inputs and can prompt.
+        const bytes = await build();
+        report('proving');
+        const proved = await prover.prove({ stage: 'unproven', bytes }, circuits, callOptions);
+        report('proved');
+        return proved;
+      },
       {
         account: record.address,
         until,
         timeoutMs: options.timeoutMs,
-        onSubmitted: (id) => save({ ...record, inFlight: { id, notAfter: now() + ttlMs } }),
+        onSubmitted: (id) => {
+          report('submitted');
+          return save({ ...record, inFlight: { id, notAfter: now() + ttlMs } });
+        },
       },
     );
     await save({ ...record, inFlight: undefined });
@@ -119,36 +178,76 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
     ledger.ContractState.deserialize(bytes).maintenanceAuthority.counter;
 
   let state = await readState();
-  if (state === undefined) {
-    const status = await send(
-      () => Promise.resolve(deployTransaction(ledger, record, ttlMs)),
-      [],
-      'in-block',
-    );
-    options.onProgress?.({ kind: 'wave', n: 1, of, status });
-    state = await waitFor(readState);
-  } else {
-    options.onProgress?.({ kind: 'skipped', n: 1, of });
+  const { activate, register } = options;
+  const needsActivate = (): RangeError =>
+    new RangeError('The account is not active, so the run needs `activate`.');
+  const needsRegister = (): RangeError => new RangeError('A mode 1 birth needs `register`.');
+  // Before any send: a run that cannot activate or register must not pay for the deploy.
+  if (activate === undefined && (state === undefined || !options.booted(state))) {
+    throw needsActivate();
   }
+  if (record.version === 2 && record.passkey === undefined && register === undefined) {
+    throw needsRegister();
+  }
+  const lock = options.lock ?? (<A>(_name: string, fn: () => Promise<A>): Promise<A> => fn());
+  state = await lock(`mn-passport:birth:${record.address}`, async () => {
+    // Another tab can deploy, register, or activate this account while this run waits.
+    record = (await loadRecord(options.store, record.address)) ?? record;
+    // A second birth on this device stops here, before anything is paid.
+    await saveRecord(options.store, record);
+    if (record.version === 2 && options.deviceKeys !== undefined) {
+      record = await dropStaleDeviceKey(options.store, options.deviceKeys, record);
+    }
+    await settle();
+    let current = await readState();
+    if (current === undefined) {
+      const status = await send(
+        () => Promise.resolve(deployTransaction(ledger, record, ttlMs)),
+        [],
+        'in-block',
+      );
+      options.onProgress?.({ kind: 'wave', n: 1, of, status });
+      current = await waitFor(readState);
+    } else {
+      options.onProgress?.({ kind: 'skipped', n: 1, of });
+    }
+    if (record.version === 2 && record.passkey === undefined) {
+      if (register === undefined) throw needsRegister();
+      // It saved the PRF wraps and dropped the device key, so every later save starts from it.
+      const registered = await register(record);
+      if (registered.address !== record.address || registered.passkey === undefined) {
+        throw new RangeError('The registration gave another record.');
+      }
+      record = registered;
+      options.onProgress?.({ kind: 'registered' });
+    }
 
-  if (!options.booted(state)) {
-    // A call is built from the indexer's inputs, which see a new contract only at finality.
-    const status = await send(
-      async () =>
-        options.activate(
-          record,
-          await waitFor(() => indexer.callInputs(record.address)),
-          Math.floor(ttlMs / 1000),
-        ),
-      ['activate_initial_device_with_p256'],
-      'final',
-    );
-    // At `final`, the sender rejects a failed call with `CallFailedError`.
-    await save({ ...record, salt: undefined });
-    options.onProgress?.({ kind: 'activated', status });
-  } else if (record.salt !== undefined) {
-    await save({ ...record, salt: undefined });
-  }
+    if (!options.booted(current)) {
+      if (activate === undefined) throw needsActivate();
+      // A call is built from the indexer's inputs, which see a new contract only at finality.
+      const status = await send(
+        async () =>
+          activate(
+            record,
+            await waitFor(() => indexer.callInputs(record.address)),
+            Math.floor(ttlMs / 1000),
+            save,
+          ),
+        [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
+        'final',
+      );
+      // At `final`, the sender rejects a failed call with `CallFailedError`.
+      await save(withoutBootSecret(record));
+      options.onProgress?.({ kind: 'activated', status });
+    } else if (holdsBootSecret(record)) {
+      // A state from the node can show the activation before it is final. The indexer cannot.
+      const inputs = await indexer.callInputs(record.address);
+      if (inputs !== undefined && options.booted(inputs.state.bytes)) {
+        await save(withoutBootSecret(record));
+      }
+    }
+    return current;
+  });
 
   const committee = ledger.ContractState.deserialize(state).maintenanceAuthority.committee;
   options.authority.requireCommittee(committee);
@@ -157,23 +256,29 @@ export async function runBirth(start: BirthRecord, options: RunOptions): Promise
     const onChain = new Set(ledger.ContractState.deserialize(bytes).operations().map(String));
     return circuits.every((c) => onChain.has(c));
   };
-  for (const [i, circuits] of record.plan.updates.entries()) {
-    if (holds(state, circuits)) {
-      options.onProgress?.({ kind: 'skipped', n: i + 2, of });
-      continue;
+  await lock(`mn-passport:birth:${record.address}`, async () => {
+    record = (await loadRecord(options.store, record.address)) ?? record;
+    await settle();
+    let latest = (await readState()) ?? state;
+    for (const [i, circuits] of record.plan.updates.entries()) {
+      if (holds(latest, circuits)) {
+        options.onProgress?.({ kind: 'skipped', n: i + 2, of });
+        continue;
+      }
+      const at = counterOf(latest);
+      const status = await send(
+        () =>
+          updateTransaction(ledger, record, options.authority, i, at, options.verifierKey, ttlMs),
+        [],
+        'in-block',
+      );
+      options.onProgress?.({ kind: 'wave', n: i + 2, of, status });
+      latest = await waitFor(async () => {
+        const bytes = await readState();
+        return bytes !== undefined && holds(bytes, circuits) ? bytes : undefined;
+      });
     }
-    const at = counterOf(state);
-    const status = await send(
-      () => updateTransaction(ledger, record, options.authority, i, at, options.verifierKey, ttlMs),
-      [],
-      'in-block',
-    );
-    options.onProgress?.({ kind: 'wave', n: i + 2, of, status });
-    state = await waitFor(async () => {
-      const bytes = await readState();
-      return bytes !== undefined && holds(bytes, circuits) ? bytes : undefined;
-    });
-  }
+  });
   // Owner calls build from `callInputs`, which can be behind the state that `readState` gives.
   const deployed = record.plan.updates.flat();
   await waitFor(async () => {

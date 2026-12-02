@@ -13,6 +13,7 @@ import {
   p256AuthArgument,
   p256KeyFromSpki,
   p256SignatureFromDer,
+  recoverP256Key,
   webauthnClientData,
   webauthnDigest,
   webauthnPolicy,
@@ -211,4 +212,15 @@ describe('p256AuthArgument', () => {
     const other = { ...context, challenge: new Uint8Array(32), useCounter: 0n };
     assert.throws(() => p256AuthArgument(grease, other), AssertionProfileError);
   });
+});
+
+test('two assertions of one passkey give its key, and assertions of two keys give none', () => {
+  const other = webauthnClientData(new Uint8Array(32).fill(9), origin, false);
+  const second = assertion({ clientDataJSON: other });
+  assert.deepEqual(recoverP256Key([assertion(), second]), publicKey);
+  // Authenticators give a high S about half the time.
+  const high = assertion({ signature: highS(assertion().signature) });
+  assert.deepEqual(recoverP256Key([high, second]), publicKey);
+  const stranger = assertion({ signature: sign(authData(5), other, new Uint8Array(32).fill(4)) });
+  assert.equal(recoverP256Key([assertion(), { ...stranger, clientDataJSON: other }]), undefined);
 });

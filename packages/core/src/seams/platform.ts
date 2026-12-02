@@ -117,4 +117,9 @@ export interface Platform {
   readonly webauthn: WebAuthn | undefined;
   /** Absent where the platform cannot keep a key out of reach of the app. */
   readonly deviceKeys?: DeviceKeys;
+  /**
+   * Runs one holder of a name at a time, in every tab of the origin or every caller of the
+   * process. Absent where the platform cannot lock.
+   */
+  readonly lock?: PlatformLock;
 }

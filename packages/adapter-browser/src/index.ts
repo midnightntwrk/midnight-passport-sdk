@@ -22,5 +22,9 @@ export function browserPlatform(options: BrowserPlatformOptions = {}): Platform 
     store: indexedDbStore(db),
     deviceKeys: indexedDbDeviceKeys(db),
     webauthn: typeof PublicKeyCredential === 'function' ? browserWebAuthn : undefined,
+    // An insecure context has no Web Locks.
+    ...(typeof navigator !== 'undefined' && 'locks' in navigator
+      ? { lock: (name, fn) => navigator.locks.request(name, fn) }
+      : {}),
   };
 }

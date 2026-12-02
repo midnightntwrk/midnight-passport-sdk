@@ -10,13 +10,22 @@ import {
   planAddition,
   runBirth,
   saveRecord,
+  type AnyBirthRecord,
   type WavePrice,
 } from '@midnight-ntwrk/mn-passport-owner';
+import { prfInputs } from '../dist/kernel/index.js';
 import { canAddCircuits } from '../dist/deploy/add.js';
 import { AuthorityKey } from '../dist/kernel/account-keys.js';
-import { ACTIVATION, FakeChain, memoryStore, testRecord, verifierKey } from './fake-chain.js';
+import {
+  ACTIVATION,
+  FakeChain,
+  memoryStore,
+  testRecord,
+  testSignedRecord,
+  verifierKey,
+} from './fake-chain.js';
+import { prf, prfPasskey } from './fake-webauthn.js';
 
-const prf = (): Uint8Array => Uint8Array.from({ length: 32 }, (_, i) => i);
 const oneEach: WavePrice = (_kind, circuits) => (circuits.length === 1 ? 0.4 : 0.8);
 const GRANT = ['withdraw_unshielded_with_grant_jubjub', 'withdraw_shielded_with_grant_jubjub'];
 
@@ -32,24 +41,30 @@ test('the grant-spend set of the pinned build is the three JubJub grant withdraw
   ]);
 });
 
-async function liveAccount(): Promise<{
+/** A booted account of either mode, with its authority under the PRF of `prfPasskey`. */
+async function liveAccount(version: 1 | 2 = 1): Promise<{
   chain: FakeChain;
-  run: (record: Awaited<ReturnType<typeof loadRecord>>) => ReturnType<typeof runBirth>;
+  run: (record: AnyBirthRecord | undefined) => Promise<AnyBirthRecord>;
   store: ReturnType<typeof memoryStore>;
-  done: Awaited<ReturnType<typeof runBirth>>;
+  done: AnyBirthRecord;
 }> {
   const chain = new FakeChain();
   const store = memoryStore();
-  const { key: authority, wrapped } = await AuthorityKey.create(ledger, prf());
-  const record = testRecord(authority.verifyingKey, Buffer.from(wrapped.wrap).toString('hex'));
-  const run = async (r: Awaited<ReturnType<typeof loadRecord>>) => {
-    assert.ok(r?.version === 1);
+  const { first } = await prfInputs();
+  const { key: authority, wrapped } = await AuthorityKey.create(ledger, prf(first));
+  const v1 = testRecord(authority.verifyingKey, Buffer.from(wrapped.wrap).toString('hex'));
+  const record: AnyBirthRecord =
+    version === 1
+      ? v1
+      : {
+          ...testSignedRecord(v1),
+          deviceKey: undefined,
+          passkey: { credentialId: '07', publicKey: '00'.repeat(64) },
+        };
+  const run = async (r: AnyBirthRecord | undefined) => {
+    assert.ok(r);
     // A later session opens the key again from the stored wrap.
-    const again = await openAuthority(
-      ledger,
-      { readPrf: async () => ({ first: prf(), userVerified: true }) },
-      r,
-    );
+    const again = await openAuthority(ledger, prfPasskey(), r);
     return runBirth(r, {
       ledger,
       store,
@@ -58,7 +73,8 @@ async function liveAccount(): Promise<{
       indexer: chain.indexer,
       authority: again,
       booted: () => chain.booted,
-      activate: async () => ACTIVATION,
+      // A booted account needs no activation.
+      ...(!chain.booted && { activate: async () => ACTIVATION }),
       verifierKey,
       timeoutMs: 5_000,
       sleep: async () => {},
@@ -68,24 +84,25 @@ async function liveAccount(): Promise<{
   return { chain, run, store, done };
 }
 
-test('a live account gains new circuits after its birth updates, once each', async () => {
-  const { chain, run, store, done } = await liveAccount();
-  const state = chain.state?.serialize();
-  assert.ok(state);
-  const added = planAddition(done, { ledger, state, circuits: GRANT, price: oneEach });
-  assert.deepEqual(added.plan.updates.slice(2), [[GRANT[0]], [GRANT[1]]]);
-  assert.equal(planAddition(added, { ledger, state, circuits: GRANT, price: oneEach }), added);
-  await saveRecord(store, added);
+for (const version of [1, 2] as const)
+  test(`a live account of record version ${String(version)} gains new circuits after its birth updates, once each`, async () => {
+    const { chain, run, store, done } = await liveAccount(version);
+    const state = chain.state?.serialize();
+    assert.ok(state);
+    const added = planAddition(done, { ledger, state, circuits: GRANT, price: oneEach });
+    assert.deepEqual(added.plan.updates.slice(2), [[GRANT[0]], [GRANT[1]]]);
+    assert.equal(planAddition(added, { ledger, state, circuits: GRANT, price: oneEach }), added);
+    await saveRecord(store, added);
 
-  chain.stopAfter = 'update@2';
-  await assert.rejects(run(added));
-  chain.stopAfter = undefined;
-  chain.earlier = 'lands';
-  await run(await loadRecord(store, added.address));
-  assert.deepEqual(chain.sent.slice(4), ['update@2', 'update@3']);
-  const ops = chain.state?.operations().map(String) ?? [];
-  assert.ok(GRANT.every((c) => ops.includes(c)));
-});
+    chain.stopAfter = 'update@2';
+    await assert.rejects(run(added));
+    chain.stopAfter = undefined;
+    chain.earlier = 'lands';
+    await run(await loadRecord(store, added.address));
+    assert.deepEqual(chain.sent.slice(4), ['update@2', 'update@3']);
+    const ops = chain.state?.operations().map(String) ?? [];
+    assert.ok(GRANT.every((c) => ops.includes(c)));
+  });
 
 test('an account with a retired authority cannot plan an addition', async () => {
   const { chain, done } = await liveAccount();

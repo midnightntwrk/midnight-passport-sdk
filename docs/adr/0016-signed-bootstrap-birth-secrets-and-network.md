@@ -44,6 +44,9 @@ product owner decided that the CAIP-2 rule of item 3 follows MIP-0008.
      yet (MIP-0008 "Chain-instance verification", step 3).
 4. **`user.id`.** A mode 1 birth registers the passkey with the 32-byte
    account address as `user.id`. A mode 0 birth keeps the random one.
+   The SDK marks the record before the create. After a stop before the save,
+   a sign-in finds the passkey by that user handle, and a second
+   signature gives its public key.
 5. **Record.** A mode 1 birth writes record version 2. It keeps the network
    domain, the boot commitment, the temporary public key, and the policy,
    and has no salt. A version 1 record still reads as version 1.
@@ -53,11 +56,37 @@ product owner decided that the CAIP-2 rule of item 3 follows MIP-0008.
 The MIP-0013 amendment §5 (passport 110cdc9) sets rules for the client. On
 2026/11/30 the product owner decided that the SDK meets each one.
 
-- **A passkey in the profile.** The registration asks for one sign-in with a
-  random challenge after the create, every time. The SDK checks it against
-  the contract profile before it saves the passkey. On a failure it throws
-  `AssertionProfileError` and saves nothing, so the user can try another
-  authenticator.
+- **A passkey in the profile.** The registration asks for one sign-in after
+  the create, every time. Its challenge is the activation challenge of the
+  new key, so the same assertion gives the PRF and approves the activation:
+  a birth takes two prompts. The SDK checks it against the contract profile
+  before the temporary key signs and before it saves the passkey. On a
+  failure it throws
+  `AssertionProfileError` and clears the mark, so the next run can create a
+  passkey on another authenticator. The amendment stores the credential ID
+  before the first sign-in. The SDK does not: after a stop, the mark and a
+  sign-in with no credential ID find the passkey.
+- **No silent replacement.** A dismissed sign-in keeps the mark, so the next
+  run searches again and creates nothing. WebAuthn does not tell a
+  dismissal from a missing passkey. The SDK exports
+  `discardPendingPasskey` for a "start again" action. The app calls it only
+  after the user confirms.
+- **One registration across tabs.** The platform seam has an optional
+  `lock(name, fn)`. The browser adapter uses Web Locks, and the Node.js
+  adapter locks inside the process. `runBirth` holds the lock of the
+  account from the deploy through the activation submit. Inside the lock it
+  reads the record again, waits for a payment in flight, and then reads the
+  chain. A platform with no lock,
+  such as an insecure context, runs as before.
+- **A stored approval.** The registration stores the activation intent,
+  the checked passkey assertion, and the full temporary signature in the
+  record, with the passkey. They hold no secret. A resume on the dormant
+  account builds from them, with no activation prompt and no new
+  signature. It checks the stored intent against the record first. The
+  record drops them with the temporary wrap, once the activation is final.
+  A resume that opens the keys still reads the PRF once. A registration that
+  finds its passkey after a stop stores no approval. Then the activation
+  prompts, and the run stores the approval before the proof.
 
 ## How this refines ADR 0014 and ADR 0015
 
