@@ -1,8 +1,4 @@
-// The dependency graph of docs/architecture.md ("Dependency rules"). Two
-// layers consume it: the import-level lint (scripts/lint-boundaries.mjs) and
-// the manifest and project-reference check (scripts/dependency-rules.mjs,
-// run by tests/dependency-rules.test.mjs). A package that is not scaffolded
-// yet is skipped, so the graph can list the full target.
+// A package that is not scaffolded yet is skipped, so the graph can list the full target.
 export const SCOPE = '@midnight-ntwrk/mn-passport-';
 
 const FOUNDATION = ['core', 'contract', 'protocol'];

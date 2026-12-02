@@ -1,0 +1,149 @@
+import {
+  CancelledError,
+  NetworkError,
+  PassportError,
+  header,
+  hostClock,
+  untilEnded,
+  type Call,
+  type Clock,
+  type HttpResponse,
+  type Platform,
+} from '@midnight-ntwrk/mn-passport-core';
+import {
+  ProverBusyError,
+  ProverRejectedError,
+  ProverUnauthorizedError,
+  ProverUnavailableError,
+} from './errors.js';
+
+function sleep(call: Call, ms: number, clock: Clock): Promise<void> {
+  return untilEnded(
+    call,
+    () =>
+      new Promise<void>((resolve) => {
+        const onAbort = (): void => clock.clearTimeout(timer);
+        const timer = clock.setTimeout(() => {
+          call.signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        call.signal.addEventListener('abort', onAbort);
+      }),
+  );
+}
+
+const LOOPBACK = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?(\/|$)/;
+const SECURE = /^https:\/\/[^/?#@\s]+(\/|$)/;
+
+/** Throws on a URL that is not `https:` or loopback `http:`, or has a query, fragment, or user. */
+export function serviceUrl(url: string): string {
+  if (/[?#@\s]/.test(url) || !(SECURE.test(url) || LOOPBACK.test(url))) {
+    throw new TypeError('The prover URL must be https, or http on a loopback host.');
+  }
+  return url.replace(/\/+$/, '');
+}
+
+export interface Query {
+  readonly key: string;
+  /** Decimal. */
+  readonly binding?: string;
+}
+
+export interface TransportOptions {
+  readonly url: string;
+  readonly platform: Pick<Platform, 'http'>;
+  readonly credential?: () => Promise<string>;
+  readonly clock?: Clock;
+}
+
+export type Transport = (
+  route: 'check' | 'prove',
+  query: Query,
+  body: Uint8Array,
+  call: Call,
+) => Promise<Uint8Array>;
+
+const RETRY_AFTER = /^\d{1,9}$/;
+// A redirect also rejects with `NetworkError`. Each retry sends the preimage and a credential again.
+const MAX_NETWORK_RETRIES = 2;
+// A zero Retry-After would repeat the request with no pause until the deadline.
+const MIN_WAIT_MS = 1000;
+const BACKOFF_MS = [1000, 2000, 4000, 8000, 16_000];
+const LAST_BACKOFF_MS = 30_000;
+
+function retryAfterMs(response: HttpResponse): number | undefined {
+  const value = header(response, 'retry-after')?.trim();
+  // An HTTP date is not read, and the backoff applies.
+  return value !== undefined && RETRY_AFTER.test(value)
+    ? Math.max(Number(value) * 1000, MIN_WAIT_MS)
+    : undefined;
+}
+
+type Outcome =
+  | { readonly kind: 'done'; readonly body: Uint8Array }
+  | { readonly kind: 'final'; readonly error: PassportError }
+  | {
+      readonly kind: 'retry';
+      readonly busy: boolean;
+      readonly status: number | undefined;
+      readonly waitMs: number | undefined;
+    };
+
+function outcome(response: HttpResponse): Outcome {
+  const { status } = response;
+  if (status === 200) return { kind: 'done', body: response.body };
+  if (status === 400 || status === 422) {
+    return { kind: 'final', error: new ProverRejectedError('input', status) };
+  }
+  if (status === 404)
+    return { kind: 'final', error: new ProverRejectedError('unknown-key', status) };
+  if (status === 413) return { kind: 'final', error: new ProverRejectedError('too-large', status) };
+  if (status === 401 || status === 403) {
+    return { kind: 'final', error: new ProverUnauthorizedError(status) };
+  }
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return { kind: 'retry', busy: status === 429, status, waitMs: retryAfterMs(response) };
+  }
+  return { kind: 'final', error: new ProverUnavailableError(status) };
+}
+
+/**
+ * Throws as `serviceUrl` does. A rejection of `credential` rejects the request
+ * with the same error. A network failure is retried twice at most.
+ */
+export function createTransport(options: TransportOptions): Transport {
+  const base = serviceUrl(options.url);
+  const clock = options.clock ?? hostClock;
+  const { credential } = options;
+  return async (route, query, body, call) => {
+    let url = `${base}/${route}?key=${encodeURIComponent(query.key)}`;
+    if (query.binding !== undefined) url += `&binding=${encodeURIComponent(query.binding)}`;
+    for (let attempt = 0, networkFailures = 0; ; attempt++) {
+      const headers: Record<string, string> = { 'content-type': 'application/octet-stream' };
+      if (credential) headers.authorization = `Bearer ${await untilEnded(call, credential)}`;
+      let result: Outcome;
+      try {
+        const response = await untilEnded(call, () =>
+          options.platform.http({ url, method: 'POST', headers, body, signal: call.signal }),
+        );
+        result = outcome(response);
+      } catch (error) {
+        const ended = call.ended();
+        if (ended !== undefined) throw ended;
+        if (error instanceof CancelledError) throw error;
+        // Any other platform error can echo a header, so it is not kept.
+        if (!(error instanceof NetworkError) || ++networkFailures > MAX_NETWORK_RETRIES) {
+          throw new ProverUnavailableError();
+        }
+        result = { kind: 'retry', busy: false, status: undefined, waitMs: undefined };
+      }
+      if (result.kind === 'done') return result.body;
+      if (result.kind === 'final') throw result.error;
+      const waitMs = result.waitMs ?? BACKOFF_MS[attempt] ?? LAST_BACKOFF_MS;
+      if (clock.now() + waitMs > call.deadlineAt) {
+        throw result.busy ? new ProverBusyError(waitMs) : new ProverUnavailableError(result.status);
+      }
+      await sleep(call, waitMs, clock);
+    }
+  };
+}

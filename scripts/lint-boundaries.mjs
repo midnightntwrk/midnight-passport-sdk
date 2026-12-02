@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-// Import-level dependency-boundary lint (docs/architecture.md, "Dependency
-// rules"). Each workspace package can import only the
-// @midnight-ntwrk/mn-passport-* packages that the graph permits. Most
-// important: `connect` and `agent` never import `owner`. Platform-neutral
-// packages must not import Node built-ins. The graph lives in
-// scripts/dependency-graph.mjs.
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALLOWED, PLATFORM_NEUTRAL, SCOPE } from './dependency-graph.mjs';
@@ -14,7 +9,7 @@ import { ALLOWED, PLATFORM_NEUTRAL, SCOPE } from './dependency-graph.mjs';
 // dynamic import() — with ', ", or ` around the specifier.
 const IMPORT_RE =
   /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](@midnight-ntwrk\/mn-passport-[^'"`/]+)/g;
-const NODE_BUILTIN_RE = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](node:[^'"`]+)/g;
+const SPECIFIER_RE = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`]([^'"`]+)['"`]/g;
 // Ambient global declarations bypass import scanning, so they are gated by
 // an explicit allowlist: only cross-platform standards may be assumed.
 const GLOBAL_DECLARATION_RE = /declare\s+(?:const|var|let|function)\s+(\w+)/g;
@@ -84,9 +79,10 @@ export function lintWorkspace(root) {
         }
       }
       if (PLATFORM_NEUTRAL.has(pkg)) {
-        for (const match of text.matchAll(NODE_BUILTIN_RE)) {
+        for (const match of text.matchAll(SPECIFIER_RE)) {
+          if (!isBuiltin(match[1] ?? '')) continue;
           violations.push(
-            `${where}: "${pkg}" must not import "${match[1]}" — it ships to browser/PWA bundles (architecture, Dependency rules).`,
+            `${where}: "${pkg}" must not import "${match[1] ?? ''}" — it ships to browser/PWA bundles (architecture, Dependency rules).`,
           );
         }
         for (const match of text.matchAll(GLOBAL_DECLARATION_RE)) {
