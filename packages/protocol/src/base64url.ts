@@ -43,3 +43,12 @@ export function asciiText(bytes: Uint8Array): string | undefined {
   }
   return text;
 }
+
+/** Throws `RangeError` on a character above 0x7f. The ES2022 lib has no `TextEncoder`. */
+export function ascii(text: string): Uint8Array {
+  return Uint8Array.from(text, (char) => {
+    const code = char.charCodeAt(0);
+    if (code > 0x7f) throw new RangeError('Not ASCII.');
+    return code;
+  });
+}

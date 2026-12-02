@@ -13,6 +13,7 @@ export {
   encodeGrantRequest,
   grantRequestDigest,
 } from './grant-request.js';
+export { ascii } from './base64url.js';
 export type {
   BindingReader,
   GrantProof,
@@ -49,3 +50,14 @@ export {
   parseAgentGrantLink,
 } from './grant-request-agent.js';
 export type { AgentGrantRequest } from './grant-request-agent.js';
+export {
+  checkSignIn,
+  formatSignInMessage,
+  signInDigest,
+  type NameLookup,
+  type SignIn,
+  type SignInCheck,
+  type SignInExpectation,
+  type SignInMessage,
+  type SignInRefusal,
+} from './sign-in.js';
