@@ -10,7 +10,7 @@ import {
   requireDeposited,
 } from '../packages/core/dist/chain.js';
 import { createCoinStore, encodePaymentAddress } from '../packages/core/dist/index.js';
-import { lookupAccount, passkeySigner } from '../packages/owner/dist/index.js';
+import { grantSpendCircuits, lookupAccount, passkeySigner } from '../packages/owner/dist/index.js';
 import { birth, fund, indexed, localSkip, NETWORK_ID, openLocal } from './local-node.mjs';
 
 const NIGHT = new Uint8Array(32);
@@ -61,9 +61,11 @@ test(
       const onChain = await readDeployedCircuits(born.state.bytes);
       const { manifest } = artifact;
       // No birth deploys the legacy activation.
-      const birthSet = [...manifest.circuits.shared, ...manifest.circuits.p256].filter(
-        (c) => c !== 'activate_initial_device_with_p256',
-      );
+      const birthSet = [
+        ...manifest.circuits.shared,
+        ...manifest.circuits.p256,
+        ...grantSpendCircuits(manifest),
+      ].filter((c) => c !== 'activate_initial_device_with_p256');
       assert.deepEqual([...onChain.keys()].sort(), [...new Set(birthSet)].sort());
       assert.deepEqual(armsOf(manifest, onChain).changed, []);
       const { maintenanceAuthority } = local.ledger.ContractState.deserialize(born.state.bytes);

@@ -1,15 +1,7 @@
-import type { AccManifest } from '@midnight-ntwrk/mn-passport-contract';
 import { PassportError } from '@midnight-ntwrk/mn-passport-core';
 import { packWaves, type WavePrice } from './plan.js';
 import type { Ledger } from './price.js';
 import type { SignedBirthRecord } from './record.js';
-
-/** The circuits that let a dApp's JubJub grant key spend under its grant. */
-export function grantSpendCircuits(manifest: AccManifest): readonly string[] {
-  return manifest.circuits.jubjub.filter((circuit) =>
-    /^withdraw_.*_with_grant_jubjub$/.test(circuit),
-  );
-}
 
 /** No maintenance authority is left, so no circuit can be added. */
 export class AuthorityRetiredError extends PassportError {

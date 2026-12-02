@@ -144,9 +144,13 @@ export async function lookupWith(
   if (!ledger.booted) return { state: 'deploying', record, step: 'activate' };
   // The p256 arm also holds the legacy activation, which no birth deploys.
   const { missing } = binding;
-  const lacking = [...missing.shared, ...missing.p256].filter(
-    (c) => c !== LEGACY_ACTIVATION_CIRCUIT,
-  );
+  // A resume adds only what its stored plan names. An older plan has no grant-spend set.
+  const planned = new Set(record.plan.updates.flat());
+  const lacking = [
+    ...missing.shared,
+    ...missing.p256,
+    ...[...missing.jubjub, ...missing.k256].filter((c) => planned.has(c)),
+  ].filter((c) => c !== LEGACY_ACTIVATION_CIRCUIT);
   // A run drops the boot secret once the activation is final, so it is not done until then.
   if (lacking.length > 0 || holdsBootSecret(record)) {
     return { state: 'deploying', record, step: 'update' };

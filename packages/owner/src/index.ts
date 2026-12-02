@@ -23,7 +23,7 @@ export {
   type PasskeyReason,
   type PasskeySite,
 } from './passkey.js';
-export { planBirth, WaveTooLargeError } from './deploy/plan.js';
+export { grantSpendCircuits, planBirth, WaveTooLargeError } from './deploy/plan.js';
 export type { BirthPlan, BirthPlanOptions, WaveKind, WavePrice } from './deploy/plan.js';
 export { createWavePrice } from './deploy/price.js';
 export type { Ledger, WavePriceOptions } from './deploy/price.js';
@@ -68,5 +68,5 @@ export {
 export type { AccLookupModule, AccountLedger, AccountLookup, LookupOptions } from './account.js';
 export { findAccountByPasskey } from './find-account.js';
 export type { FindOptions, PasskeyAccount } from './find-account.js';
-export { AuthorityRetiredError, grantSpendCircuits, planAddition } from './deploy/add.js';
+export { AuthorityRetiredError, planAddition } from './deploy/add.js';
 export type { AdditionOptions } from './deploy/add.js';

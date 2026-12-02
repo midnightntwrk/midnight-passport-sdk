@@ -12,6 +12,7 @@ import { MANIFEST_FILE, openAccArtifact } from '../packages/contract/dist/index.
 import { createSender, proverDisclosure, storeConsentRecord } from '../packages/core/dist/index.js';
 import {
   createWavePrice,
+  grantSpendCircuits,
   Kernel,
   planBirth,
   prepareSignedBirth,
@@ -235,7 +236,8 @@ export async function birth(local, onProgress) {
   };
   const params = await local.indexer.ledgerParameters();
   const keys = new Map();
-  for (const circuit of [...manifest.circuits.shared, ...manifest.circuits.p256]) {
+  const grantSpend = grantSpendCircuits(manifest);
+  for (const circuit of [...manifest.circuits.shared, ...manifest.circuits.p256, ...grantSpend]) {
     keys.set(circuit, await verifierKey(circuit));
   }
   const price = createWavePrice(ledger, {
