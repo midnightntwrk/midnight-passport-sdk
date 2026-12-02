@@ -70,3 +70,13 @@ export { findAccountByPasskey } from './find-account.js';
 export type { FindOptions, PasskeyAccount } from './find-account.js';
 export { AuthorityRetiredError, planAddition, readCircuitSets } from './deploy/add.js';
 export type { AdditionOptions, CircuitSets } from './deploy/add.js';
+export { issueGrant, readGrant } from './grant.js';
+export type {
+  AccGrantModule,
+  GranteeKey,
+  GrantIssue,
+  GrantRecord,
+  GrantsInput,
+  IssuedGrant,
+  WithdrawGrantScope,
+} from './grant.js';

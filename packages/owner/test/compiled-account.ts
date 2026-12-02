@@ -18,6 +18,7 @@ import {
   planBirth,
   prepareSignedBirth,
   registerPasskey,
+  type AccGrantModule,
   type AccSignedBirthModule,
   type SignedActivationOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
@@ -49,7 +50,15 @@ export interface Compiled {
     >;
   };
   pureCircuits: AccSignedBirthModule['pureCircuits'] &
-    SignedActivationOptions['circuits'] & {
+    SignedActivationOptions['circuits'] &
+    AccGrantModule['pureCircuits'] & {
+      derive_grant_object_commit(
+        salt: Uint8Array,
+        color: Uint8Array,
+        recipientKind: bigint,
+        recipient: Uint8Array,
+        maxCoinValue: bigint,
+      ): Uint8Array;
       derive_device_entry_with_p256(
         self: { readonly bytes: Uint8Array },
         pk: object,
