@@ -39,7 +39,8 @@ import { fakeAuthenticator, site as fakeSite } from '../packages/owner/dist-test
  *   Contract: new (witnesses: object) => import('../packages/owner/dist/index.js').AccBirthModule['contract'],
  *   pureCircuits: import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'] &
  *     import('../packages/owner/dist/index.js').AccSignedBirthModule['pureCircuits'] &
- *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'],
+ *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'] &
+ *     import('../packages/owner/dist/index.js').AccK256Module['pureCircuits'],
  *   ledger(data: unknown): AccountState & { enc_key: Uint8Array },
  * }} AccModule
  */
@@ -214,9 +215,9 @@ async function genesisHash() {
  * holds one account. With `grants: false`, the account is born with no grant-spend set.
  * @param {Local} local
  * @param {(progress: DeployProgress) => void} [onProgress]
- * @param {{ grants?: boolean }} [options]
+ * @param {{ grants?: boolean, update?: string[] }} [options] `update`: circuits that one more update wave adds
  */
-export async function birth(local, onProgress, { grants = true } = {}) {
+export async function birth(local, onProgress, { grants = true, update = [] } = {}) {
   const { ledger, artifact, acc, verifierKey } = local;
   const { manifest } = artifact;
   const { authenticator, webauthn } = fakeAuthenticator(randomBytes(32));
@@ -238,7 +239,13 @@ export async function birth(local, onProgress, { grants = true } = {}) {
   const params = await local.indexer.ledgerParameters();
   const keys = new Map();
   const grantSpend = grantSpendCircuits(manifest);
-  for (const circuit of [...manifest.circuits.shared, ...manifest.circuits.p256, ...grantSpend]) {
+  const circuits = [
+    ...manifest.circuits.shared,
+    ...manifest.circuits.p256,
+    ...grantSpend,
+    ...update,
+  ];
+  for (const circuit of circuits) {
     keys.set(circuit, await verifierKey(circuit));
   }
   const price = createWavePrice(ledger, {
@@ -248,9 +255,10 @@ export async function birth(local, onProgress, { grants = true } = {}) {
   });
   const full = planBirth({ manifest, price });
   // The grant-spend set has updates of its own.
-  const plan = grants
+  const base = grants
     ? full
     : { ...full, updates: full.updates.filter((w) => !w.some((c) => grantSpend.includes(c))) };
+  const plan = update.length > 0 ? { ...base, updates: [...base.updates, update] } : base;
   const kernel = new Kernel();
   const born = await prepareSignedBirth({
     ledger,
