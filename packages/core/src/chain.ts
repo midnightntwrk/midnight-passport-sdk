@@ -9,7 +9,13 @@ export {
   type Deposit,
   type DepositInput,
 } from './coins/deposit.js';
-export { readAccountLedger, type AccountLedger, type AccountLedgerOf } from './inbox/ledger.js';
+export {
+  readAccountLedger,
+  readDeviceLedger,
+  type AccountLedger,
+  type AccountLedgerOf,
+  type DeviceLedger,
+} from './inbox/ledger.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
 export {
   AccountMissingError,
@@ -23,6 +29,16 @@ export {
   type OwnerSigner,
   type SignedState,
 } from './coins/withdraw.js';
+export {
+  buildDeviceCall,
+  buildSignedCall,
+  type BuiltSignedCall,
+  type DeviceCall,
+  type K256Authorization,
+  type K256OwnerSigner,
+  type SignedCallInput,
+  type SignedStep,
+} from './coins/signed-call.js';
 export {
   NoCoinLargeEnoughError,
   NotEnoughFundsError,

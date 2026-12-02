@@ -1,29 +1,15 @@
-import { NO_HELD_COIN, buildAccCall, checkAccCircuits, type AccCallInput } from '../acc-call.js';
+import { NO_HELD_COIN } from '../acc-call.js';
 import type { ShieldedAddress, UnshieldedAddress } from '../address.js';
 import { toHex } from '../hex.js';
 import type { CoinDescription } from '../inbox/entry.js';
-import {
-  readAccountLedger,
-  readDeviceLedger,
-  type AccountLedgerOf,
-  type DeviceLedger,
-} from '../inbox/ledger.js';
 import { deviceChallenge } from '../keys/challenge.js';
-import { assertFresh } from '../keys/nonce.js';
-import { PassportError } from '../passport-error.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
-import type { Indexer } from '../seams/indexer.js';
 import type { UnprovenTransaction } from '../seams/transaction.js';
+import { buildSignedCall, type SignedCallInput, type SignedState } from './signed-call.js';
 import type { CoinStore, HeldCoin } from './store.js';
 import { heldCoinWitness } from './witness.js';
 
-/** The account state at the block that a call is built on. */
-export interface SignedState extends Pick<DeviceLedger, 'devices'> {
-  readonly address: ContractAddress;
-  /** The challenge signs over it. */
-  readonly authNonce: bigint;
-  readonly deviceEpoch: bigint;
-}
+export { AccountMissingError, type SignedState } from './signed-call.js';
 
 /** An owner key on the p256 arm. `owner` gives the passkey one. */
 export interface OwnerSigner {
@@ -85,16 +71,8 @@ export type GrantScopeArguments = readonly [
   caller: { readonly is_some: boolean; readonly value: { readonly bytes: Uint8Array } },
 ];
 
-export interface OwnerCallInput extends Pick<
-  AccCallInput,
-  'artifact' | 'contract' | 'networkId' | 'ttlSeconds'
-> {
-  /** The `ledger` function of the module that `artifact` pins. */
-  readonly ledger: AccountLedgerOf;
-  readonly indexer: Pick<Indexer, 'callInputs'>;
-  readonly address: ContractAddress;
+export interface OwnerCallInput extends SignedCallInput {
   readonly signer: OwnerSigner;
-  readonly options?: CallOptions;
 }
 
 export interface BuiltOwnerCall {
@@ -105,17 +83,6 @@ export interface BuiltOwnerCall {
   readonly change: CoinDescription | undefined;
   /** The `auth_nonce` that the signature covers. */
   readonly authNonce: bigint;
-}
-
-/** Nothing was signed. */
-export class AccountMissingError extends PassportError {
-  readonly _tag = 'AccountMissingError';
-  readonly code = 'ACCOUNT_MISSING';
-
-  constructor() {
-    super('The indexer shows no contract at the account address.');
-    this.name = 'AccountMissingError';
-  }
 }
 
 function challengeArgs(call: OwnerCall) {
@@ -197,49 +164,27 @@ export async function buildOwnerCall(
   input: OwnerCallInput,
   call: OwnerCall,
 ): Promise<BuiltOwnerCall> {
-  const circuit = `${call.circuit}_with_${input.signer.arm}`;
-  const read = await input.indexer.callInputs(input.address, input.options);
-  if (read === undefined) throw new AccountMissingError();
-  await checkAccCircuits(input.artifact, read.state.bytes, [circuit]);
-  const ledger = await readAccountLedger(read.state.bytes, input.ledger);
-  const { device_epoch: deviceEpoch, devices } = readDeviceLedger(ledger);
-  const authNonce = ledger.auth_nonce;
-  const challenge = ownerChallenge(call, {
-    address: input.address,
-    publicKey: input.signer.publicKey,
-    authNonce,
-  });
-  const state = { address: input.address, authNonce, deviceEpoch, devices };
-  const auth = await input.signer.authorize(challenge, state, input.options);
-  // The prompt can be long, and the node refuses a stale nonce only after the proof.
-  const fresh = await input.indexer.callInputs(input.address, input.options);
-  if (fresh === undefined) throw new AccountMissingError();
-  assertFresh({ authNonce }, (await readAccountLedger(fresh.state.bytes, input.ledger)).auth_nonce);
+  const { signer } = input;
   const shielded = call.circuit === 'withdraw_shielded' ? call : undefined;
-  // midnight-js encrypts a user output to the call's own key pair, so a shielded send uses the recipient's.
-  const keys = shielded
-    ? {
+  const built = await buildSignedCall(input, {
+    circuit: `${call.circuit}_with_${signer.arm}`,
+    challenge: (authNonce) =>
+      ownerChallenge(call, { address: input.address, publicKey: signer.publicKey, authNonce }),
+    authorize: (challenge, state, options) => signer.authorize(challenge, state, options),
+    args: (auth) => ownerCallArguments(call, auth),
+    witnesses: shielded ? heldCoinWitness(shielded.store, shielded.coin) : NO_HELD_COIN,
+    // midnight-js encrypts a user output to the call's own key pair, so a shielded send uses the recipient's.
+    ...(shielded && {
+      keys: {
         coinPublicKey: toHex(shielded.recipient.coinPublicKey),
         encryptionPublicKey: toHex(shielded.recipient.encryptionPublicKey),
-      }
-    : { coinPublicKey: '00'.repeat(32), encryptionPublicKey: '00'.repeat(32) };
-  const built = await buildAccCall({
-    artifact: input.artifact,
-    contract: input.contract,
-    witnesses: shielded ? heldCoinWitness(shielded.store, shielded.coin) : NO_HELD_COIN,
-    state: fresh.state,
-    ledgerParameters: fresh.ledgerParameters,
-    zswapChainState: fresh.zswapChainState,
-    circuit,
-    args: ownerCallArguments(call, auth),
-    ...keys,
-    networkId: input.networkId,
-    ttlSeconds: input.ttlSeconds,
+      },
+    }),
   });
   return {
-    transaction: { stage: 'unproven', bytes: built.bytes },
-    circuit,
+    transaction: built.transaction,
+    circuit: built.circuit,
     change: shielded ? changeOf(built.result, shielded) : undefined,
-    authNonce,
+    authNonce: built.authNonce,
   };
 }

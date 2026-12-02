@@ -42,6 +42,7 @@ export {
 } from './send.js';
 export {
   be32,
+  bigEndian,
   deviceChallenge,
   envelopeDigest,
   grantOriginHash,
