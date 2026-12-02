@@ -9,7 +9,12 @@ import { createIndexer } from '../packages/adapter-indexer/dist/index.js';
 import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
 import { remoteProver } from '../packages/adapter-prover-remote/dist/index.js';
 import { MANIFEST_FILE, openAccArtifact } from '../packages/contract/dist/index.js';
-import { createSender, proverDisclosure, storeConsentRecord } from '../packages/core/dist/index.js';
+import {
+  createSender,
+  fromHex,
+  proverDisclosure,
+  storeConsentRecord,
+} from '../packages/core/dist/index.js';
 import {
   createWavePrice,
   grantSpendCircuits,
@@ -326,6 +331,29 @@ export async function birth(local, onProgress, { grants = true, update = [] } = 
 }
 
 /** @typedef {Awaited<ReturnType<typeof birth>>} Account */
+
+/**
+ * The account's passkey in a later session: the PRF of one sign-in opens the authority wrap.
+ * @param {Pick<Account, 'record' | 'site'>} account
+ * @returns {import('../packages/owner/dist/index.js').SessionPasskey}
+ */
+export function sessionPasskey({ record, site }) {
+  const credentialId = fromHex(record.passkey?.credentialId ?? '');
+  if (credentialId === undefined || credentialId.length === 0) throw new Error('no passkey');
+  return {
+    readPrf: async ({ first }) => {
+      if (first === undefined) throw new Error('the authority needs the first input');
+      const answer = await site.platform.webauthn.get({
+        rpId: site.rpId,
+        challenge: site.platform.randomBytes(32),
+        allowCredentialIds: [credentialId],
+        prf: { first },
+      });
+      const out = answer.prf?.first;
+      return { ...(out && { first: out }), userVerified: answer.userVerified };
+    },
+  };
+}
 
 /**
  * Pays `proven` through `MN_LOCAL_FUNDER_URL`, whose tokens balance a test deposit, and follows it
