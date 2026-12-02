@@ -5,6 +5,7 @@ import {
   remoteProver,
   type RemoteProverOptions,
 } from '@midnight-ntwrk/mn-passport-adapter-prover-remote';
+import { UpstreamError } from '@midnight-ntwrk/mn-passport-core';
 import { createStubPlatform, type HttpHandler } from '@midnight-ntwrk/mn-passport-dev';
 import { consent } from './consent.js';
 import { fakeService, oneCall, verifierKey } from './one-call.js';
@@ -35,6 +36,7 @@ test('the factory refuses a bad URL with TypeError and a bad default timeout wit
       ...(defaultTimeoutMs === undefined ? {} : { defaultTimeoutMs }),
     });
   assert.throws(make('http://prover.example'), TypeError);
+  assert.throws(make('https://prover.example/?apikey=k'), TypeError);
   assert.throws(make('https://prover.example', Infinity), RangeError);
   assert.doesNotThrow(make('https://prover.example', 1000));
 });
@@ -112,16 +114,37 @@ test('a typed rejection of the service reaches the caller through the ledger', a
   );
 });
 
-test('a check answer the ledger cannot read rejects as an upstream error', async () => {
-  const { prover } = recorded(async (request) =>
+// The first pass runs before any call to `keepCauses`, so it checks the default.
+test('an upstream error of the prover keeps its cause only when the app asks', async (t) => {
+  t.after(() => UpstreamError.keepCauses(false));
+  const unreadable: HttpHandler = async (request) =>
     request.url.includes('/check?')
       ? { status: 200, headers: {}, body: Uint8Array.of(1, 2, 3) }
-      : fakeService(request),
-  );
-  await assert.rejects(
-    prover.prove({ stage: 'unproven', bytes: oneCall().bytes }, ['owner_call']),
-    { _tag: 'UpstreamError', sourceTag: 'parseCheckResult' },
-  );
+      : fakeService(request);
+  for (const keep of [false, true]) {
+    if (keep) UpstreamError.keepCauses(true);
+    const platform = createStubPlatform();
+    const cause = new Error('no WASM');
+    platform.loadFails(cause);
+    const failed = remoteProver({
+      url: 'https://prover.example',
+      platform,
+      verifierKey: async () => verifierKey,
+      consent: consent(),
+    });
+    const load = await failed
+      .prove({ stage: 'unproven', bytes: oneCall().bytes }, ['owner_call'])
+      .catch((error: unknown) => error);
+    assert.ok(load instanceof UpstreamError);
+    assert.equal(UpstreamError.causeOf(load), keep ? cause : undefined);
+
+    const { prover } = recorded(unreadable);
+    const check = await prover
+      .prove({ stage: 'unproven', bytes: oneCall().bytes }, ['owner_call'])
+      .catch((error: unknown) => error);
+    assert.ok(check instanceof UpstreamError && check.sourceTag === 'parseCheckResult');
+    assert.equal(UpstreamError.causeOf(check) !== undefined, keep);
+  }
 });
 
 test('an undeclared call, a false label, or a wrong verifier key sends no request', async () => {

@@ -28,6 +28,13 @@
 
 Each service sits behind a seam, and each one is replaceable.
 
+`adapter-prover-remote`, `adapter-broadcast`, and `adapter-indexer` check each
+service URL when they are made. An HTTP URL must be `https:`, or `http:` on a
+loopback host. A socket URL (`indexerWsUrl`) must be `wss:`, or `ws:` on a
+loopback host. The node URL of `nodeBroadcast` can be either kind. The
+adapter refuses a URL with user info, a query, or a fragment, so no API key
+can go in the query or the user info.
+
 | Service | What it does | What it can see or do | Called through |
 |---|---|---|---|
 | WaaS provider (optional) | Holds the backup owner key of the user, signs ACC challenges, and keeps account metadata | It holds a full-authority key, isolated to the Passport app. It reads the public metadata. | `adapter-waas` |
@@ -46,6 +53,33 @@ flowchart LR
   C -->|"paid transaction"| N[("Midnight network")]
   N -.->|"status from the indexer"| C
 ```
+
+## API keys and proxies
+
+An app never ships the API key of a service. When the indexer, the prover, the
+node, or the sponsor needs an API key, its URL points at a proxy. The app
+operator runs the proxy, and the proxy adds the API key.
+
+The SDK:
+
+- Takes each service URL from the app. It has no default URL.
+- Sends no API key. Its only credential is the prover bearer token from the
+  app's `credential` hook. This token is short-lived, for one user or one dApp
+  origin. It is never the API key of the prover.
+- Puts no URL, header, or token in the text of an error.
+- In each adapter, takes a URL only if it is `https:` or `wss:`, or `http:` or
+  `ws:` on a loopback host, with no user info, query, or fragment.
+- Rejects a redirect. The browser adapter sends no cookie and no referrer.
+
+The operator:
+
+- Keeps each API key on the proxy. An API key is never in the app bundle or in
+  a URL, a query string included.
+- Forwards only the routes that the SDK calls. Otherwise, any caller can use the
+  full service with the operator's API key.
+- For the prover, checks the bearer token, then replaces it with the API key.
+- For the indexer, also proxies the WebSocket endpoint (`indexerWsUrl`).
+- Answers each request directly, with no redirect and no cookie.
 
 ## The WaaS provider
 
@@ -218,8 +252,9 @@ each contract.
 - The adapter also sends built-in zswap and dust preimages, which hold the
   user's coin data.
 
-The self-host path is a stock proof server behind a proxy that holds the keys
-and builds the stock body.
+The self-host path is a stock proof server behind a proxy that holds the
+proving keys and builds the stock body. A prover that needs an API key also
+sits behind a proxy (section "API keys and proxies").
 
 ### Proving keys
 

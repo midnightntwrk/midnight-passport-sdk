@@ -31,9 +31,9 @@ export interface RemoteProverOptions {
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 
-// Its text can hold a preimage or a key, so only a fixed tag passes.
+// Its text can hold a preimage or a key, so only a fixed tag passes, and the cause only on request.
 const upstream = (sourceTag: string) => (error: unknown) => {
-  throw error instanceof PassportError ? error : new UpstreamError({ sourceTag });
+  throw error instanceof PassportError ? error : new UpstreamError({ sourceTag, cause: error });
 };
 
 /**

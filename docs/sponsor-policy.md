@@ -11,7 +11,9 @@
 
 The sponsor runs the Capacity Exchange server, and the provider runs it for
 Preview. It pays fees only. The Capacity Exchange swap route is separate. The
-sponsor returns the paid transaction, and the client submits it.
+sponsor returns the paid transaction, and the client submits it. When the
+sponsor needs an API key, the client calls it through the operator's proxy
+([`provider-integration.md`](./provider-integration.md#api-keys-and-proxies)).
 Enforcing this policy is work on the sponsor service, outside this repo.
 
 ## What the sponsor pays
