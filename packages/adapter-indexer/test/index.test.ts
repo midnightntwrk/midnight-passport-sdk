@@ -15,6 +15,7 @@ test('the entry exports createIndexer only, and an indexer has only the seam met
     'latestBlockTime',
     'ledgerParameters',
     'transaction',
+    'unshieldedOutputs',
     'watchContract',
     'watchTransaction',
     'zswapEvents',

@@ -261,6 +261,35 @@ for (const status of ['MAYBE', 'constructor', '__proto__']) {
   });
 }
 
+test('the unshielded outputs of a transaction name each coin by its intent and output number', async () => {
+  const output = {
+    owner: 'mn_addr_undeployed1acw9exn6ustsqkv40mgl9ku0nr9sm8wfj5xd8lvm5fa3rqdg730s9kn0gc',
+    tokenType: '00'.repeat(32),
+    value: '1000000',
+    intentHash: 'F8'.repeat(32),
+    outputIndex: 1,
+  };
+  const tx = { __typename: 'RegularTransaction', unshieldedCreatedOutputs: [output] };
+  const indexer = reads(async () => ok({ data: { transactions: [tx] } }));
+  assert.deepEqual(await indexer.unshieldedOutputs(id), [
+    {
+      owner: output.owner,
+      color: '00'.repeat(32),
+      value: 1_000_000n,
+      intentHash: 'f8'.repeat(32),
+      outputNo: 1,
+    },
+  ]);
+  const none = reads(async () => ok({ data: { transactions: [] } }));
+  assert.equal(await none.unshieldedOutputs(id), undefined);
+  const bad = reads(async () =>
+    ok({
+      data: { transactions: [{ ...tx, unshieldedCreatedOutputs: [{ ...output, value: '-1' }] }] },
+    }),
+  );
+  await rejectsUnreachable(() => bad.unshieldedOutputs(id), 'response');
+});
+
 test('a list with only system transactions reads as not found', async () => {
   const system = { __typename: 'SystemTransaction', block: { height: 1, hash: 'aa'.repeat(32) } };
   const indexer = reads(async () => ok({ data: { transactions: [system] } }));

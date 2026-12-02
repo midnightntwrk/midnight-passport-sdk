@@ -1,4 +1,4 @@
-export { PassportError } from './passport-error.js';
+export { PassportError, tagOf } from './passport-error.js';
 export { UpstreamError } from './upstream-error.js';
 export { checkServiceUrl } from './service-url.js';
 export { createStateSource, type StateSource } from './state-source.js';
@@ -137,10 +137,12 @@ export {
   replayJournal,
   type FinishedPayment,
   type JournalEntry,
+  type DepositAttempt,
   type PaymentAttempt,
   type PaymentIntent,
   type PaymentJournal,
   type PaymentOutcome,
+  type PaymentRelay,
   type PaymentStep,
   type PendingPayment,
   type SpendAttempt,

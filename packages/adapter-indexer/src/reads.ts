@@ -13,6 +13,7 @@ import {
   type TransactionId,
   type TransactionResult,
   type TransactionStatus,
+  type UnshieldedOutput,
 } from '@midnight-ntwrk/mn-passport-core';
 import { query } from './graphql.js';
 import { decodeHex } from './hex.js';
@@ -33,6 +34,15 @@ const TX_ID_QUERY = `query TX_ID_QUERY($offset: TransactionOffset!) {
     __typename
     block { height hash }
     ... on RegularTransaction { transactionResult { status } }
+  }
+}`;
+
+const UNSHIELDED_OUTPUTS_QUERY = `query UNSHIELDED_OUTPUTS_QUERY($offset: TransactionOffset!) {
+  transactions(offset: $offset) {
+    __typename
+    ... on RegularTransaction {
+      unshieldedCreatedOutputs { owner tokenType value intentHash outputIndex }
+    }
   }
 }`;
 
@@ -267,6 +277,40 @@ export async function readLatestBlockTime(
   return typeof time === 'number' && Number.isSafeInteger(time) && time >= 0 ? time : malformed();
 }
 
+export async function readUnshieldedOutputs(
+  endpoint: Endpoint,
+  id: TransactionId,
+  options?: CallOptions,
+): Promise<readonly UnshieldedOutput[] | undefined> {
+  const data = await query(
+    endpoint,
+    UNSHIELDED_OUTPUTS_QUERY,
+    { offset: { identifier: id } },
+    options,
+  );
+  const found = list(data.transactions);
+  const match = found.find((tx) => field(tx, '__typename') === 'RegularTransaction');
+  if (match === undefined) return undefined;
+  return list(field(match, 'unshieldedCreatedOutputs')).map((output) => {
+    const owner = field(output, 'owner');
+    const outputNo = field(output, 'outputIndex');
+    if (
+      typeof owner !== 'string' ||
+      typeof outputNo !== 'number' ||
+      !Number.isSafeInteger(outputNo)
+    ) {
+      return malformed();
+    }
+    return {
+      owner,
+      color: hexText(field(output, 'tokenType')),
+      value: count(field(output, 'value')),
+      intentHash: hexText(field(output, 'intentHash')),
+      outputNo,
+    };
+  });
+}
+
 export interface ReadOptions {
   /** The indexer's GraphQL endpoint over HTTP. */
   readonly indexerUrl: string;
@@ -299,6 +343,7 @@ export interface Reads extends Pick<
   | 'callInputs'
   | 'zswapEvents'
   | 'contractActions'
+  | 'unshieldedOutputs'
 > {
   /** `contractState` with where the state came from. */
   readState(address: ContractAddress, options?: CallOptions): Promise<StateRead>;
@@ -347,5 +392,6 @@ export function createReads(options: ReadOptions): Reads {
     callInputs: (address, call) => readCallInputs(indexer, address, call),
     zswapEvents: (block, call) => readZswapEvents(indexer, block, call),
     contractActions: (address, limit, call) => readContractActions(indexer, address, limit, call),
+    unshieldedOutputs: (id, call) => readUnshieldedOutputs(indexer, id, call),
   };
 }

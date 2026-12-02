@@ -1,11 +1,11 @@
-import { parsePaymentAddress } from '../address.js';
+import { AddressError, parsePaymentAddress } from '../address.js';
 import { toHex } from '../hex.js';
 import { checkCoin, sealInboxEntry } from '../inbox/entry.js';
 import type { AccountLedger } from '../inbox/ledger.js';
-import { PassportError } from '../passport-error.js';
-import type { CallOptions } from '../seams/common.js';
-import type { Indexer } from '../seams/indexer.js';
-import type { LocalStore, PlatformLock } from '../seams/platform.js';
+import { PassportError, tagOf } from '../passport-error.js';
+import type { CallOptions, ContractAddress } from '../seams/common.js';
+import type { Indexer, UnshieldedOutput } from '../seams/indexer.js';
+import type { LocalStore, Platform, PlatformLock } from '../seams/platform.js';
 import type { Prover } from '../seams/prover.js';
 import type { TransactionStatus } from '../seams/transaction.js';
 import { sleep } from '../timer.js';
@@ -20,8 +20,21 @@ import {
   type PaymentAttempt,
   type PaymentIntent,
   type PaymentOutcome,
+  type PaymentRelay,
   type PaymentStep,
 } from './journal.js';
+import type { BuiltDeposit } from './deposit.js';
+import {
+  DeviceKeysMissingError,
+  RelayKeyLostError,
+  attachWalletInput,
+  dropRelayWallet,
+  loadRelayWallet,
+  newRelayWallet,
+  saveRelayWallet,
+  type RelayPlatform,
+  type RelayWallet,
+} from './relay.js';
 import { contractCommitment, outputPositions } from './positions.js';
 import { saveCoinStore, type CoinStore, type CoinStoreScope } from './store.js';
 import type { BuiltOwnerCall, OwnerCall } from './withdraw.js';
@@ -52,15 +65,34 @@ export interface PaymentsInput {
   readonly lock?: PlatformLock;
   readonly now?: () => number;
   readonly onEvent?: (event: PaymentEvent) => void;
+  /** Needed only to pay an account. */
+  readonly relay?: RelayInput;
+}
+
+export interface RelayInput {
+  /** `buildDeposit` of an unshielded deposit into `to`, with the pinned build's inputs. */
+  readonly deposit: (
+    to: ContractAddress,
+    deposit: { readonly color: Uint8Array; readonly amount: bigint },
+    options: CallOptions,
+  ) => Promise<BuiltDeposit>;
+  readonly indexer: Pick<Indexer, 'unshieldedOutputs'>;
+  /** Seals the wallet key of each payment. */
+  readonly platform: Pick<Platform, 'deviceKeys' | 'randomBytes'>;
 }
 
 export interface PayRequest {
-  readonly kind: 'unshielded' | 'shielded';
+  /** `account`: the send pays a new wallet of this device, and that wallet deposits into `to`. */
+  readonly kind: 'unshielded' | 'shielded' | 'account';
   readonly color: Uint8Array;
   readonly amount: bigint;
-  /** A wallet address of the same kind. */
+  /** A wallet address of the same kind, or an account's contract address. */
   readonly to: string;
+  /** What the pending read shows as the recipient of an account payment, such as its name. */
+  readonly name?: string;
   readonly signal?: CallOptions['signal'];
+  /** Gets the events of this call and of the open send that it finishes first. */
+  readonly onEvent?: (event: PaymentEvent) => void;
 }
 
 export interface PayResult {
@@ -69,6 +101,8 @@ export interface PayResult {
   readonly status: TransactionStatus;
   /** `pending` when the change entry's append did not land: `reconcile` sends it again. */
   readonly changeEntry: 'none' | 'appended' | 'pending';
+  /** Only for an account payment: whether the payee got the value or the payer got it back. */
+  readonly outcome?: 'sent' | 'returned';
 }
 
 /** The contract spends one coin per call. Nothing was sent. */
@@ -100,12 +134,14 @@ export interface Payments {
    * Checks the address and the amount, finishes an open send, then sends. Throws `AddressError` or
    * `RangeError` before anything else; `NoCoinLargeEnoughError` or `PaymentNotSpentError`;
    * `PaymentPendingError` while an open send cannot finish yet; and `SendUncertainError` while a
-   * payment can still land.
+   * payment can still land. An account payment also rejects with a deposit build error or
+   * `DeviceKeysMissingError` before the prompt, and with `PaymentPendingError` after its send.
    */
   pay(request: PayRequest): Promise<PayResult>;
   /**
    * Settles the open send against the chain, as far as it can now. With `append`, it sends a
-   * pending change entry, which prompts. Resolves with the open entry's id, or `undefined`.
+   * pending change entry, which prompts. It sends the deposit of an account payment, which does not
+   * prompt. Resolves with the open entry's id, or `undefined`.
    */
   reconcile(options?: Settle): Promise<string | undefined>;
 }
@@ -116,10 +152,20 @@ export function createPayments(input: PaymentsInput): Payments {
   checkTimerMs('ttlMs', input.ttlMs);
   const { local, scope, store, sender, indexer } = input;
   const now = input.now ?? Date.now;
+  let listener: ((event: PaymentEvent) => void) | undefined;
+  const event = (e: PaymentEvent) => {
+    input.onEvent?.(e);
+    listener?.(e);
+  };
   const emit = (payment: string, step: PaymentStep | 'finished') =>
-    input.onEvent?.({ kind: 'step', payment, step });
+    event({ kind: 'step', payment, step });
   // The journal already holds the change, so a failed save is replayed on the next load.
   const persist = () => saveCoinStore(local, scope, store).catch(() => undefined);
+  const relayPlatform = (): RelayPlatform => {
+    const { platform } = input.relay ?? noRelay();
+    if (platform.deviceKeys === undefined) throw new DeviceKeysMissingError();
+    return { randomBytes: platform.randomBytes, deviceKeys: platform.deviceKeys };
+  };
 
   /** A success first, then `undefined` while any attempt can still land, then the failure or `none`. */
   async function outcome(attempts: readonly PaymentAttempt[], options: CallOptions) {
@@ -152,7 +198,7 @@ export function createPayments(input: PaymentsInput): Payments {
     let builds = 0;
     return sender.send(
       async (o) => {
-        if (builds++ > 0) input.onEvent?.({ kind: 'approval-needed', payment });
+        if (builds++ > 0) event({ kind: 'approval-needed', payment });
         built = await input.build(call, o);
         return input.prover.prove(built.transaction, [built.circuit], o);
       },
@@ -174,9 +220,82 @@ export function createPayments(input: PaymentsInput): Payments {
     if (toHex(store.serialize()) !== saved) await persist();
 
     const finish = async (id: string, outcome: PaymentOutcome) => {
+      const intent = journal.entries().find((e) => e.id === id)?.intent;
       await journal.finish(id, outcome);
+      if (intent?.kind === 'unshielded' && intent.relay) {
+        await dropRelayWallet(local, scope.network, intent.relay.wallet).catch(() => undefined);
+      }
       emit(id, 'finished');
     };
+
+    function deposit(
+      entry: JournalEntry,
+      to: 'payee' | 'payer',
+      account: ContractAddress,
+      wallet: RelayWallet,
+      coin: UnshieldedOutput,
+      options: CallOptions,
+    ): Promise<TransactionStatus> {
+      const relay = input.relay ?? noRelay();
+      return sender.send(
+        async (o) => {
+          const built = await relay.deposit(
+            account,
+            { color: entry.intent.color, amount: coin.value },
+            o,
+          );
+          const proven = await input.prover.prove(built.transaction, ['deposit_unshielded'], o);
+          return attachWalletInput(proven, wallet, coin);
+        },
+        {
+          account: scope.address,
+          until: 'final',
+          timeoutMs: input.timeoutMs,
+          ...options,
+          onSubmitted: async (id) => {
+            await journal.depositAttempt(entry.id, { id, deadline: now() + input.ttlMs, to });
+            emit(entry.id, to === 'payee' ? 'deposit-sent' : 'return-sent');
+          },
+        },
+      );
+    }
+
+    /** The second leg of an account payment, after its send landed. */
+    async function relayed(entry: JournalEntry, relay: PaymentRelay, options: Settle) {
+      const found = entry.deposits.length > 0 ? await outcome(entry.deposits, options) : 'none';
+      if (found === undefined) return entry.id;
+      if (found !== 'none' && found.result === 'succeeded') {
+        const back = entry.deposits.find((d) => d.id === found.id)?.to === 'payer';
+        await finish(entry.id, back ? 'returned' : 'sent');
+        return undefined;
+      }
+      const wallet = await loadRelayWallet(local, relayPlatform(), scope.network, relay.wallet);
+      if (wallet === undefined) throw new RelayKeyLostError(entry.id);
+      const outputs = entry.landed
+        ? await (input.relay ?? noRelay()).indexer.unshieldedOutputs(entry.landed.id, options)
+        : undefined;
+      const coin = outputs?.find((o) => o.owner === relay.wallet);
+      if (coin === undefined) return entry.id;
+      // A deposit that failed on chain, or a return that started, sends the value back.
+      let to: 'payee' | 'payer' =
+        found !== 'none' || entry.deposits.some((d) => d.to === 'payer') ? 'payer' : 'payee';
+      try {
+        await deposit(
+          entry,
+          to,
+          to === 'payee' ? relay.account : scope.address,
+          wallet,
+          coin,
+          options,
+        );
+      } catch (error) {
+        if (to === 'payer' || !refusedByChain(error)) throw error;
+        to = 'payer';
+        await deposit(entry, to, scope.address, wallet, coin, options);
+      }
+      await finish(entry.id, to === 'payer' ? 'returned' : 'sent');
+      return undefined;
+    }
 
     /** `false` while the indexer lacks the change's block. */
     async function land(entry: JournalEntry, status: TransactionStatus, options: CallOptions) {
@@ -202,8 +321,11 @@ export function createPayments(input: PaymentsInput): Payments {
     }
 
     /** Moves the open send on as far as the chain allows. Resolves with its id while it stays open. */
-    async function settle(options: Settle): Promise<string | undefined> {
-      const entry = journal.open();
+    async function settle(options: Settle, id?: string): Promise<string | undefined> {
+      const entry =
+        id === undefined
+          ? journal.open()
+          : journal.entries().find((e) => e.id === id && e.outcome === undefined);
       if (entry === undefined) return undefined;
       if (entry.landed === undefined) {
         // The attempt is saved before its submit, so with none, nothing went out.
@@ -213,7 +335,10 @@ export function createPayments(input: PaymentsInput): Payments {
           await finish(entry.id, found === 'none' ? 'refused' : 'not-spent');
           return undefined;
         }
-        return (await land(entry, found, options)) ? settle(options) : entry.id;
+        return (await land(entry, found, options)) ? settle(options, entry.id) : entry.id;
+      }
+      if (entry.intent.kind === 'unshielded' && entry.intent.relay) {
+        return relayed(entry, entry.intent.relay, options);
       }
       const change = landedChange(entry);
       if (change === undefined || (entry.entry && (await inInbox(entry.entry, options)))) {
@@ -224,7 +349,7 @@ export function createPayments(input: PaymentsInput): Payments {
         const { enc_key } = await input.account(options);
         await journal.sealed(entry.id, await sealInboxEntry(enc_key, change));
         emit(entry.id, 'change-sealed');
-        return settle(options);
+        return settle(options, entry.id);
       }
       // An append that can still land must not be sent twice.
       const found = entry.appends.length > 0 ? await outcome(entry.appends, options) : 'none';
@@ -255,39 +380,68 @@ export function createPayments(input: PaymentsInput): Payments {
 
   return {
     async reconcile(options = {}) {
-      return serial(async () => (await session()).settle(options));
+      return serial(async () => {
+        const { journal, settle } = await session();
+        const open = await settle(options);
+        // A relay whose second leg cannot finish stays open, and the next send passes it.
+        let parked: string | undefined;
+        for (const { id, outcome } of journal.entries()) {
+          if (outcome === undefined && id !== open) {
+            const left = await settle(options, id);
+            parked ??= left;
+          }
+        }
+        return open ?? parked;
+      });
     },
 
     async pay(request) {
-      const options: CallOptions = request.signal ? { signal: request.signal } : {};
-      const { color, amount, to } = request;
-      // Before the open send's append, which prompts and pays.
-      const recipient = parsePaymentAddress(to, scope.network, request.kind);
-      checkCoin({ nonce: new Uint8Array(32), color, value: amount });
       if (paying) throw new PaymentPendingError(paying.id ?? '');
       const running = { id: undefined as string | undefined };
       paying = running;
+      listener = request.onEvent;
       try {
-        return await serial(() => payOnce(request, recipient, options, running));
+        return await serial(() => pay(request, running));
       } finally {
+        listener = undefined;
         paying = undefined;
       }
     },
   };
 
-  async function payOnce(
-    request: PayRequest,
-    recipient: ReturnType<typeof parsePaymentAddress>,
-    options: CallOptions,
-    running: { id: string | undefined },
-  ): Promise<PayResult> {
+  async function pay(request: PayRequest, running: { id: string | undefined }): Promise<PayResult> {
+    const options: CallOptions = request.signal ? { signal: request.signal } : {};
     const { color, amount, to } = request;
+    const account = request.kind === 'account';
+    // Before the open send's append, which prompts and pays.
+    if (account) {
+      relayPlatform();
+      if (!/^[0-9a-f]{64}$/.test(to)) throw new AddressError('malformed');
+      if (to === scope.address) throw new RangeError('An account cannot pay itself.');
+      if (amount === 0n) throw new RangeError('A payment must be worth at least 1.');
+    }
+    const recipient = account ? undefined : parsePaymentAddress(to, scope.network, request.kind);
+    checkCoin({ nonce: new Uint8Array(32), color, value: amount });
     const { journal, finish, land, settle } = await session();
     const pending = await settle({ ...options, append: true });
     if (pending !== undefined) throw new PaymentPendingError(pending);
     let call: OwnerCall;
+    let wallet: RelayWallet | undefined;
     let intent: PaymentIntent = { kind: 'unshielded', color, amount, recipient: to };
-    if (recipient.kind === 'unshielded') {
+    if (recipient === undefined) {
+      const relay = input.relay ?? noRelay();
+      // The payee's deposit and the return must both build before the prompt.
+      await relay.deposit(to, { color, amount }, options);
+      await relay.deposit(scope.address, { color, amount }, options);
+      wallet = await newRelayWallet(relayPlatform(), scope.network);
+      const address = parsePaymentAddress(wallet.address, scope.network, 'unshielded');
+      call = { circuit: 'withdraw_unshielded', color, amount, recipient: address };
+      intent = {
+        ...intent,
+        recipient: request.name ?? to,
+        relay: { account: to, wallet: wallet.address },
+      };
+    } else if (recipient.kind === 'unshielded') {
       call = { circuit: 'withdraw_unshielded', color, amount, recipient };
     } else {
       const coin = store.select(color, amount);
@@ -296,10 +450,19 @@ export function createPayments(input: PaymentsInput): Payments {
       intent = { kind: 'shielded', color, amount, recipient: to, input: coin };
     }
     const { id } = await journal.begin(intent);
+    const landSend = async (sent: TransactionStatus) => {
+      for (let tries = 0; ; tries++) {
+        const entry = journal.entries().find((e) => e.id === id);
+        if (entry?.landed !== undefined || (entry && (await land(entry, sent, options)))) return;
+        if (tries * 1_000 >= input.timeoutMs) throw new PaymentPendingError(id);
+        await sleep(1_000, request.signal);
+      }
+    };
     running.id = id;
     emit(id, 'intent');
     let status: TransactionStatus;
     try {
+      if (wallet) await saveRelayWallet(local, relayPlatform(), scope.network, wallet);
       status = await send(id, call, options, async (tx, deadline, built) => {
         await journal.attempt(id, { id: tx, deadline, change: built?.change });
         emit(id, 'sent');
@@ -311,19 +474,45 @@ export function createPayments(input: PaymentsInput): Payments {
       await finish(id, failed ? 'not-spent' : 'refused').catch(() => undefined);
       throw failed ? new PaymentNotSpentError(failed) : error;
     }
-    for (let tries = 0; ; tries++) {
-      const entry = journal.open();
-      if (entry !== undefined && (await land(entry, status, options))) break;
-      if (tries * 1_000 >= input.timeoutMs) throw new PaymentPendingError(id);
-      await sleep(1_000, request.signal);
+    if (account) {
+      // The send went out, so the payment can only end through `reconcile` now.
+      try {
+        await landSend(status);
+        if ((await settle(options, id)) !== undefined) {
+          throw new PaymentPendingError(id);
+        }
+      } catch (cause) {
+        throw cause instanceof PaymentPendingError ? cause : new PaymentPendingError(id, cause);
+      }
+      const outcome = journal.entries().find((e) => e.id === id)?.outcome;
+      return {
+        payment: id,
+        status,
+        changeEntry: 'none',
+        outcome: outcome === 'returned' ? 'returned' : 'sent',
+      };
     }
-    const landed = journal.open();
+    await landSend(status);
+    const landed = journal.entries().find((e) => e.id === id);
     const change = landed && landedChange(landed);
     // The spend landed, so an error here leaves only the change entry for `reconcile`.
-    const left = await settle({ ...options, append: true }).catch(() => id);
+    const left = await settle({ ...options, append: true }, id).catch(() => id);
     const changeEntry = change === undefined ? 'none' : left === undefined ? 'appended' : 'pending';
     return { payment: id, status, changeEntry };
   }
 }
 
 type Settle = CallOptions & { readonly append?: boolean };
+
+const noRelay = (): never => {
+  throw new TypeError('A payment to an account needs the `relay` input.');
+};
+
+// The target refused the deposit for good, so the value can only go back.
+const CHAIN_REFUSALS = new Set([
+  'CallFailedError',
+  'CircuitNotDeployedError',
+  'VerifierKeyMismatchError',
+  'AccountStateError',
+]);
+const refusedByChain = (error: unknown): boolean => CHAIN_REFUSALS.has(String(tagOf(error)));

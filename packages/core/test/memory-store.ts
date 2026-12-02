@@ -10,6 +10,8 @@ export const memoryStore = (
     entries,
     get: (k) => Promise.resolve(entries.get(k)),
     set: async (k, v) => {
+      // The platform stores refuse a longer key.
+      if (new TextEncoder().encode(k).length > 120) throw new TypeError('The key is too long.');
       beforeSet?.();
       entries.set(k, v);
     },
