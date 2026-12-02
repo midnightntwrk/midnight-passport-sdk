@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { buildOwnerCall } from '../packages/core/dist/chain.js';
+import { buildOwnerCall, readGrant } from '../packages/core/dist/chain.js';
 import { fromHex, toHex, webauthnPolicy } from '../packages/core/dist/index.js';
-import { issueGrant, passkeySigner, readGrant } from '../packages/owner/dist/index.js';
+import { issueGrant, passkeySigner } from '../packages/owner/dist/index.js';
 import { NETWORK_ID, birth, localSkip, openLocal } from './local-node.mjs';
 
 /** A grantee passkey on the account's own site. */
@@ -79,10 +79,8 @@ test(
         caller: null,
       },
     });
-    const live = async (/** @type {Uint8Array} */ id) => {
-      const inputs = await local.indexer.callInputs(address);
-      return (await readGrant(module, inputs?.state.bytes ?? assert.fail(), id))?.live;
-    };
+    const live = async (/** @type {Uint8Array} */ id) =>
+      (await readGrant({ module, indexer: local.indexer, address }, id))?.status === 'live';
 
     const prompts = authenticator.prompts;
     let started = Date.now();

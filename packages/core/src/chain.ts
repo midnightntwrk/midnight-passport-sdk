@@ -16,6 +16,14 @@ export {
   type AccountLedgerOf,
   type DeviceLedger,
 } from './inbox/ledger.js';
+export {
+  grantActiveAt,
+  readGrant,
+  type GrantRead,
+  type GrantReadInput,
+  type GrantRecord,
+  type GrantStatus,
+} from './grants/read.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
 export {
   AccountMissingError,

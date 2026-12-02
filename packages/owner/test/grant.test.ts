@@ -3,12 +3,8 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
 import { processLock, toHex, webauthnPolicy } from '@midnight-ntwrk/mn-passport-core';
-import {
-  issueGrant,
-  readGrant,
-  type GrantIssue,
-  type GrantsInput,
-} from '@midnight-ntwrk/mn-passport-owner';
+import { readGrant } from '@midnight-ntwrk/mn-passport-core/chain';
+import { issueGrant, type GrantIssue, type GrantsInput } from '@midnight-ntwrk/mn-passport-owner';
 import type { GrantBounds, GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
 import { memoryStore } from './fake-chain.js';
 import { bornAccount, dir } from './compiled-account.js';
@@ -129,7 +125,7 @@ test(
       timeoutMs: 1_000,
       sleep: async () => undefined,
     };
-    const live = async (id: Uint8Array) => (await readGrant(compiled, stateBytes(), id))?.live;
+    const live = async (id: Uint8Array) => (await readGrant(input, id))?.status === 'live';
     const jubjub = compiled.pureCircuits.compute_public_point_with_jubjub(7n);
     const be = (n: bigint) => Buffer.from(n.toString(16).padStart(64, '0'), 'hex');
     const prompts = authenticator.prompts;

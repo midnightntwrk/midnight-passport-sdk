@@ -15,11 +15,11 @@ import {
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
-  AccountMissingError,
   AccountStateError,
-  readAccountLedger,
+  readGrant,
   type AccountLedgerOf,
   type BuiltOwnerCall,
+  type GrantRecord,
   type OwnerCall,
 } from '@midnight-ntwrk/mn-passport-core/chain';
 import type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
@@ -37,23 +37,6 @@ export interface GrantIssue {
   readonly grantee: GranteeKey;
   /** Without `read`: the viewing-key handoff is not built, and a shielded withdraw needs it. */
   readonly scope: GrantScope;
-}
-
-export interface GrantRecord {
-  readonly epoch: bigint;
-  readonly gen: bigint;
-  /** The `auth_nonce` of the issue. */
-  readonly issued_at: bigint;
-  readonly nonce: bigint;
-  readonly active: boolean;
-  readonly scope: {
-    readonly op_withdraw_unshielded: boolean;
-    readonly object_commit: Uint8Array;
-    readonly per_call_cap: bigint;
-    readonly cap: bigint;
-    readonly expires_at: bigint;
-    readonly caller_commit: Uint8Array;
-  };
 }
 
 /** The parts of the compiled ACC module that a grant runs. */
@@ -106,39 +89,6 @@ export interface IssuedGrant {
   /** The grants of this origin that the call revoked first. */
   readonly revoked: readonly Uint8Array[];
   readonly status: TransactionStatus;
-}
-
-interface GrantLedger {
-  readonly device_epoch: bigint;
-  readonly grant_generation: bigint;
-  readonly grants: { member(id: Uint8Array): boolean; lookup(id: Uint8Array): GrantRecord };
-}
-
-const isGrantLedger = (value: object): value is GrantLedger => {
-  const { device_epoch, grant_generation, grants } = value as Record<string, unknown>;
-  return (
-    typeof device_epoch === 'bigint' &&
-    typeof grant_generation === 'bigint' &&
-    typeof grants === 'object' &&
-    grants !== null &&
-    typeof (grants as Record<string, unknown>).lookup === 'function'
-  );
-};
-
-/** `undefined` when the account has no record under `grantId`. */
-export async function readGrant(
-  module: Pick<AccGrantModule, 'ledger'>,
-  stateBytes: Uint8Array,
-  grantId: Uint8Array,
-): Promise<{ readonly record: GrantRecord; readonly live: boolean } | undefined> {
-  const ledger = await readAccountLedger(stateBytes, module.ledger);
-  if (!isGrantLedger(ledger)) throw new AccountStateError();
-  if (!ledger.grants.member(grantId)) return undefined;
-  const record = ledger.grants.lookup(grantId);
-  // The contract's own test. An expired grant stays live until a revoke.
-  const live =
-    record.active && record.epoch === ledger.device_epoch && record.gen === ledger.grant_generation;
-  return { record, live };
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -220,16 +170,13 @@ async function issueUnlocked(
   const salt = input.randomBytes(32);
   const { scopeDigest } = grantCommitments(salt, scope, binding);
 
-  const read = async (id: Uint8Array) => {
-    const inputs = await input.indexer.callInputs(address, options);
-    if (inputs === undefined) throw new AccountMissingError();
-    return readGrant(module, inputs.state.bytes, id);
-  };
+  const read = (id: Uint8Array) =>
+    readGrant({ module, indexer: input.indexer, address }, id, options);
   const waitFor = async (id: Uint8Array, live: boolean) => {
     const deadline = Date.now() + input.timeoutMs;
     for (;;) {
       const grant = await read(id);
-      if ((grant?.live ?? false) === live) return grant;
+      if ((grant?.status === 'live') === live) return grant;
       if (Date.now() > deadline) throw new TimeoutError(input.timeoutMs);
       await input.sleep(1_000);
     }
@@ -248,7 +195,7 @@ async function issueUnlocked(
   const ids = [...new Set([earlier, toHex(grantId)].filter((id) => id !== undefined))];
   const revoked: Uint8Array[] = [];
   for (const id of ids.map(fromHex)) {
-    if (!(await read(id))?.live) continue;
+    if ((await read(id))?.status !== 'live') continue;
     await run({ circuit: 'revoke_grant', grantId: id });
     // The issue must sign the `auth_nonce` that the revoke left.
     await waitFor(id, false);
