@@ -196,6 +196,7 @@ test('the walk gives our coins once each, at their first index, and skips the re
       { ...coinNo(2), inboxIndex: 5n },
     ],
     next: 6n,
+    unopened: 3,
   });
 });
 

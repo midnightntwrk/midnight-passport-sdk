@@ -21,6 +21,7 @@ import {
   type Holdings,
   type HoldingsInput,
 } from '@midnight-ntwrk/mn-passport-core/chain';
+import { ADDRESS, CHANGE, fakeChain } from './fake-chain.js';
 
 const fixture: unknown = JSON.parse(
   readFileSync(new URL('../test/fixtures/deposit-events.json', import.meta.url), 'utf8'),
@@ -96,6 +97,7 @@ function setup(options: Partial<HoldingsInput> = {}) {
               block: indexed,
             }),
       zswapEvents: (block) => Promise.resolve(block.hash === depositBlock.hash ? events : []),
+      contractActions: () => Promise.resolve([]),
     },
     key: (ephemeral) => deriveInboxKey(secret, ephemeral),
     store,
@@ -249,4 +251,36 @@ test('the unshielded read needs no inbox key, and keys each balance by the hex c
     unshielded_balances: new Map([[new Uint8Array(32), 100_000_000n]]),
   }));
   assert.equal(balances.get(NIGHT_COLOR), 100_000_000n);
+});
+
+test('a deposit that a later account action followed is held and spendable', async () => {
+  const f = fakeChain();
+  const first = { nonce: new Uint8Array(32).fill(1), color: CHANGE.color, value: 100n };
+  await f.deposit(first);
+  await f.deposit({ ...first, nonce: new Uint8Array(32).fill(2), value: 200n });
+  const block = f.chain.actions.at(-1)?.block ?? assert.fail();
+  const store = createCoinStore();
+  const holdings = watchHoldings({
+    address: ADDRESS,
+    ledger: () => ({ ...f.ledger(), unshielded_balances: new Map() }),
+    indexer: {
+      ...f.indexer,
+      watchContract: () =>
+        createStateSource((emit) => {
+          emit({ found: true, value: { address: ADDRESS, bytes: emptyState, block } });
+          return () => undefined;
+        }),
+    },
+    key: (e) => deriveInboxKey(f.chain.encSecret.slice(), e),
+    store,
+    retryMs: 1,
+  });
+  const seen: Holdings[] = [];
+  const stop = holdings.subscribe((value) => seen.push(value));
+  for (const end = Date.now() + 5_000; rows(seen.at(-1))?.[0]?.[2] !== 300n;) {
+    assert.ok(Date.now() < end, 'the first deposit is never held');
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  assert.deepEqual(store.select(first.color, first.value)?.nonce, first.nonce);
+  stop();
 });
