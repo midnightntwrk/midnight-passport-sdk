@@ -9,6 +9,7 @@ import {
   type GrantIssue,
   type GrantsInput,
 } from '@midnight-ntwrk/mn-passport-owner';
+import type { GrantBounds, GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
 import { memoryStore } from './fake-chain.js';
 import { bornAccount, dir } from './compiled-account.js';
 import { site } from './fake-webauthn.js';
@@ -21,12 +22,16 @@ const keys = Array.from({ length: 2 }, () => {
   const coordinate = (c = '') => Buffer.from(c, 'base64url');
   return new Uint8Array([...coordinate(jwk.x), ...coordinate(jwk.y)]);
 });
-const scope = {
-  operation: 'withdraw_unshielded',
-  color: new Uint8Array(32).fill(4),
+const bounds: GrantBounds = {
+  color: '04'.repeat(32),
   perCallCap: 100n,
   cap: 1000n,
-} as const;
+  maxCoinValue: 100n,
+  expiresAt: null,
+  recipient: null,
+  caller: null,
+};
+const scope: GrantScope = { operations: ['withdraw_unshielded'], read: false, bounds };
 const p256 = (n: 0 | 1) =>
   ({
     scheme: 'p256',
@@ -34,7 +39,7 @@ const p256 = (n: 0 | 1) =>
     rpIdHash: webauthnPolicy(site.rpId, site.origin).rpIdHash,
   }) as const;
 
-test('a grant the contract would refuse stops before the prompt', async () => {
+test('an invalid or already expired grant stops before the prompt', async () => {
   const store = new Map<string, Uint8Array>();
   const input: GrantsInput = {
     module: {
@@ -42,12 +47,14 @@ test('a grant the contract would refuse stops before the prompt', async () => {
       pureCircuits: {
         derive_grant_id_with_p256: () => new Uint8Array(32),
         derive_grant_id_with_jubjub: () => new Uint8Array(32),
-        derive_grant_scope_digest: () => new Uint8Array(32),
       },
     },
     address: 'ab'.repeat(32),
     local: memoryStore(store),
-    indexer: { callInputs: () => assert.fail('no state read') },
+    indexer: {
+      callInputs: () => assert.fail('no state read'),
+      latestBlockTime: async () => 2_000_500,
+    },
     build: () => assert.fail('no prompt'),
     prover: { prove: () => assert.fail('no proof') },
     sender: { send: () => assert.fail('no send') },
@@ -58,9 +65,16 @@ test('a grant the contract would refuse stops before the prompt', async () => {
   };
   const issue = (request: Partial<GrantIssue>) =>
     issueGrant(input, { origin: site.origin, grantee: p256(1), scope, ...request });
-  await assert.rejects(issue({ scope: { ...scope, cap: 0n, perCallCap: 0n } }), RangeError);
-  await assert.rejects(issue({ scope: { ...scope, perCallCap: 1001n } }), RangeError);
-  await assert.rejects(issue({ scope: { ...scope, expiresAt: 1n << 64n } }), RangeError);
+  await assert.rejects(
+    issue({ scope: { ...scope, bounds: { ...bounds, perCallCap: 1001n } } }),
+    /per_call_above_cap/,
+  );
+  const expiring = (expiresAt: number) =>
+    issue({ scope: { ...scope, bounds: { ...bounds, expiresAt } } });
+  await assert.rejects(expiring(2_000), /expired/);
+  await assert.rejects(expiring(2_001), /no state read/);
+  // Rotate-before-share is not built, so a grantee must not get the viewing key.
+  await assert.rejects(issue({ scope: { operations: [], read: true } }), RangeError);
   // The p256 grant spend rebuilds the client data from an origin of the profile's length.
   await assert.rejects(issue({ origin: 'https://bank.example' }), RangeError);
   // Without the index, the earlier grant of the origin would stay live.
@@ -85,6 +99,7 @@ test(
       address,
       local: memoryStore(),
       indexer: {
+        latestBlockTime: async () => Date.now(),
         callInputs: async () => ({
           state: { address, bytes: stateBytes(), block },
           ledgerParameters: new Uint8Array(),
@@ -123,7 +138,7 @@ test(
     // The openings that the grantee gets must open the record's commitment, or it cannot spend.
     const opened = compiled.pureCircuits.derive_grant_object_commit(
       first.salt,
-      scope.color,
+      Buffer.from(bounds.color, 'hex'),
       0n,
       new Uint8Array(32),
       first.maxCoinValue,
@@ -177,6 +192,7 @@ test(
       address,
       local: memoryStore(),
       indexer: {
+        latestBlockTime: async () => Date.now(),
         callInputs: async () => {
           state.data = born.state();
           return {

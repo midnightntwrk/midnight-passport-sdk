@@ -78,7 +78,6 @@ export type {
   GrantRecord,
   GrantsInput,
   IssuedGrant,
-  WithdrawGrantScope,
 } from './grant.js';
 export {
   BackupKeyRefusedError,

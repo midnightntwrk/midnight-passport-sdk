@@ -1,11 +1,12 @@
 import {
   TimeoutError,
+  grantCommitments,
   grantOriginHash,
+  grantScopeArguments,
   isProfileOrigin,
   toHex,
   type CallOptions,
   type ContractAddress,
-  type GrantScopeArguments,
   type Indexer,
   type LocalStore,
   type PlatformLock,
@@ -21,23 +22,9 @@ import {
   type BuiltOwnerCall,
   type OwnerCall,
 } from '@midnight-ntwrk/mn-passport-core/chain';
+import type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 import { contractPoint } from './deploy/birth.js';
-
-/** A withdraw grant on one unshielded color. The shared scope type of #193 replaces it. */
-export interface WithdrawGrantScope {
-  readonly operation: 'withdraw_unshielded';
-  readonly color: Uint8Array;
-  readonly perCallCap: bigint;
-  /** For the whole life of the grant. */
-  readonly cap: bigint;
-  /** A block time in seconds. Without it, the grant does not expire. */
-  readonly expiresAt?: bigint;
-  /** Only this contract can make the call, and a direct call is refused. */
-  readonly caller?: ContractAddress;
-  /** The one unshielded address that can get the coins. */
-  readonly recipient?: Uint8Array;
-}
 
 /** 64 bytes, `x` then `y`, big-endian. A p256 grantee's RP and origin are its passkey's. */
 export type GranteeKey =
@@ -48,7 +35,8 @@ export interface GrantIssue {
   /** The normalized origin or client id. A grant replaces the earlier grant of this origin. */
   readonly origin: string;
   readonly grantee: GranteeKey;
-  readonly scope: WithdrawGrantScope;
+  /** Without `read`: the viewing-key handoff is not built, and a shielded withdraw needs it. */
+  readonly scope: GrantScope;
 }
 
 export interface GrantRecord {
@@ -84,7 +72,6 @@ export interface AccGrantModule {
       originHash: Uint8Array,
       slot: bigint,
     ): Uint8Array;
-    derive_grant_scope_digest(salt: Uint8Array, ...scope: GrantScopeArguments): Uint8Array;
   };
 }
 
@@ -93,7 +80,7 @@ export interface GrantsInput {
   readonly address: ContractAddress;
   /** Holds which grant each origin has. */
   readonly local: LocalStore;
-  readonly indexer: Pick<Indexer, 'callInputs'>;
+  readonly indexer: Pick<Indexer, 'callInputs' | 'latestBlockTime'>;
   /** `buildOwnerCall` with the account's inputs and signer. Each build prompts once. */
   readonly build: (call: OwnerCall, options: CallOptions) => Promise<BuiltOwnerCall>;
   readonly prover: Pick<Prover, 'prove'>;
@@ -114,7 +101,6 @@ export interface IssuedGrant {
   readonly slot: 0;
   /** The grantee needs it, and `scope`, to spend. */
   readonly salt: Uint8Array;
-  /** Equal to the per-call cap. */
   readonly maxCoinValue: bigint;
   readonly record: GrantRecord;
   /** The grants of this origin that the call revoked first. */
@@ -155,46 +141,7 @@ export async function readGrant(
   return { record, live };
 }
 
-const U64 = 1n << 64n;
-const U128 = 1n << 128n;
 const HEX64 = /^[0-9a-f]{64}$/;
-
-// The signature comes before the circuit runs, so a contract refusal would cost a tap.
-function scopeArguments(scope: WithdrawGrantScope, rpIdHash: Uint8Array): GrantScopeArguments {
-  const { color, perCallCap, cap, expiresAt = 0n, caller, recipient } = scope;
-  if (scope.operation !== 'withdraw_unshielded') throw new RangeError('Unknown grant operation.');
-  if (color.length !== 32) throw new RangeError('color must be 32 bytes.');
-  if (recipient !== undefined && recipient.length !== 32) {
-    throw new RangeError('recipient must be 32 bytes.');
-  }
-  if (caller !== undefined && !HEX64.test(caller))
-    throw new RangeError('caller is not an address.');
-  if (cap <= 0n || cap >= U128) throw new RangeError('cap must be above 0 and below 2^128.');
-  if (perCallCap < 0n || perCallCap > cap) {
-    throw new RangeError('perCallCap must be from 0 to cap.');
-  }
-  if (expiresAt < 0n || expiresAt >= U64) throw new RangeError('expiresAt must fit 64 bits.');
-  return [
-    true,
-    false,
-    false,
-    false,
-    color,
-    recipient === undefined ? 0n : 1n,
-    recipient ?? new Uint8Array(32),
-    perCallCap,
-    perCallCap,
-    cap,
-    expiresAt,
-    rpIdHash,
-    new Uint8Array(32),
-    0n,
-    0n,
-    caller === undefined
-      ? { is_some: false, value: { bytes: new Uint8Array(32) } }
-      : { is_some: true, value: { bytes: fromHex(caller) } },
-  ];
-}
 
 const indexKey = (address: string) => `passport:grant-origins:v1:${address}`;
 
@@ -239,15 +186,25 @@ async function issueUnlocked(
   options: CallOptions,
 ): Promise<IssuedGrant> {
   const { module, address } = input;
-  const { grantee } = request;
+  const { grantee, scope } = request;
+  if (scope.read) throw new RangeError('The owner does not issue a grant that reads yet.');
   if (grantee.publicKey.length !== 64) throw new RangeError('publicKey must be 64 bytes.');
   const rpIdHash = grantee.scheme === 'p256' ? grantee.rpIdHash : new Uint8Array(32);
-  if (rpIdHash.length !== 32) throw new RangeError('rpIdHash must be 32 bytes.');
   // The p256 grant spend rebuilds the origin from the grantee's signed client data.
   if (grantee.scheme === 'p256' && !isProfileOrigin(request.origin, input.originLength)) {
     throw new RangeError(`A p256 grantee's origin must be ${String(input.originLength)} bytes.`);
   }
-  const scope = scopeArguments(request.scope, rpIdHash);
+  const binding = { rpIdHash, readPkHash: new Uint8Array(32) };
+  // The signature comes before the circuit runs, so a contract refusal would cost a tap.
+  const scopeArguments = grantScopeArguments(scope, binding);
+  const { expiresAt } = scope.bounds;
+  // The contract issues an expired grant, and a replacement revokes the live one first.
+  if (
+    expiresAt !== null &&
+    expiresAt * 1000 <= ((await input.indexer.latestBlockTime(options)) ?? 0)
+  ) {
+    throw new RangeError('The grant is already expired at the chain head.');
+  }
   const originHash = grantOriginHash(request.origin);
   const self = { bytes: fromHex(address) };
   const point = contractPoint(grantee.publicKey);
@@ -261,7 +218,7 @@ async function issueUnlocked(
           0n,
         );
   const salt = input.randomBytes(32);
-  const scopeDigest = module.pureCircuits.derive_grant_scope_digest(salt, ...scope);
+  const { scopeDigest } = grantCommitments(salt, scope, binding);
 
   const read = async (id: Uint8Array) => {
     const inputs = await input.indexer.callInputs(address, options);
@@ -300,7 +257,13 @@ async function issueUnlocked(
   // Before the issue goes out, so a stop after it still finds this grant next time.
   const next = { ...index, [request.origin]: toHex(grantId) };
   await input.local.set(indexKey(address), ascii(JSON.stringify(next)));
-  const status = await run({ circuit: 'issue_grant', grantId, scopeDigest, scope, salt });
+  const status = await run({
+    circuit: 'issue_grant',
+    grantId,
+    scopeDigest,
+    scope: scopeArguments,
+    salt,
+  });
   const issued = await waitFor(grantId, true);
   if (issued === undefined) throw new AccountStateError();
   return {
@@ -308,7 +271,7 @@ async function issueUnlocked(
     originHash,
     slot: 0,
     salt,
-    maxCoinValue: request.scope.perCallCap,
+    maxCoinValue: scope.bounds.maxCoinValue,
     record: issued.record,
     revoked,
     status,

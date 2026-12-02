@@ -67,10 +67,17 @@ test(
     };
     const { rpIdHash } = webauthnPolicy(site.rpId, site.origin);
     const scope = /** @type {const} */ ({
-      operation: 'withdraw_unshielded',
-      color: new Uint8Array(32),
-      perCallCap: 100n,
-      cap: 1000n,
+      operations: ['withdraw_unshielded'],
+      read: false,
+      bounds: {
+        color: '00'.repeat(32),
+        perCallCap: 100n,
+        cap: 1000n,
+        maxCoinValue: 100n,
+        expiresAt: null,
+        recipient: null,
+        caller: null,
+      },
     });
     const live = async (/** @type {Uint8Array} */ id) => {
       const inputs = await local.indexer.callInputs(address);
