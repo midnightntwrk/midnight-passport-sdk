@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { webcrypto } from 'node:crypto';
 import * as ledger from '@midnightntwrk/ledger-v9';
@@ -14,7 +15,11 @@ import {
   type Sender,
   type TransactionResult,
 } from '@midnight-ntwrk/mn-passport-core';
-import type { AccLookupModule, SignedBirthRecord } from '@midnight-ntwrk/mn-passport-owner';
+import type {
+  AccLookupModule,
+  AccSignedBirthModule,
+  SignedBirthRecord,
+} from '@midnight-ntwrk/mn-passport-owner';
 import { VERIFIER_KEY_HEX } from './fixtures/verifier-key.js';
 
 export const verifierKey = async (): Promise<Uint8Array> => Buffer.from(VERIFIER_KEY_HEX, 'hex');
@@ -286,4 +291,44 @@ export function testRecord(
 /** The same record before its passkey is registered: its wraps are under a device key. */
 export function testUnregisteredRecord(record: SignedBirthRecord): SignedBirthRecord {
   return { ...record, deviceKey: 'birth:00', passkey: undefined };
+}
+
+const fill = (byte: number): Uint8Array => new Uint8Array(32).fill(byte);
+
+/** A mode 1 ACC module with no compiled code. `sent` gets the constructor arguments and the boot key. */
+export function stubModule(
+  sent: { args: unknown[]; bootKey: unknown; signatures?: number } = {
+    args: [],
+    bootKey: undefined,
+  },
+): AccSignedBirthModule {
+  return {
+    contract: {
+      initialState: async (...args) => {
+        sent.args = args.slice(1);
+        return {
+          currentContractState: { serialize: () => new ledger.ContractState().serialize() },
+        };
+      },
+    },
+    pureCircuits: {
+      derive_bootstrap_network: (_length, _id, genesisHash, height, anchor) => {
+        assert.deepEqual([height, anchor], [0n, genesisHash], 'the default anchor is genesis');
+        return genesisHash.map((b) => b + 1);
+      },
+      derive_signed_boot_commitment: (_network, temporaryPk) => {
+        sent.bootKey = temporaryPk;
+        return fill(4);
+      },
+      challenge_signed_boot_jubjub: () => {
+        sent.signatures = (sent.signatures ?? 0) + 1;
+        return fill(0);
+      },
+      compute_public_point_with_jubjub: (scalar) => ({ x: scalar, y: scalar + 1n }),
+      // Bound to the passkey, so an approval of another key does not match.
+      derive_signed_boot_intent: (_network, _address, _boot, passkey) =>
+        fill(Number(passkey.x % 256n)),
+      challenge_signed_boot_passkey: (intent) => intent.map((byte) => byte ^ 0xff),
+    },
+  };
 }

@@ -109,13 +109,14 @@ test('package shape', async () => {
   }
 });
 
-test('the root build references every package', async () => {
+test('the root build references every package and example', async () => {
   const solution = /** @type {{ references: { path: string }[] }} */ (
     parseJson(await read('../tsconfig.build.json'))
   );
   const built = solution.references.map((ref) => ref.path);
-  assert.deepEqual(
-    built.sort(),
-    packageDirs.map((dir) => `packages/${dir}/tsconfig.test.json`),
-  );
+  const examples = (await readdir(new URL('../examples', import.meta.url))).sort();
+  assert.deepEqual(built.sort(), [
+    ...examples.map((dir) => `examples/${dir}/tsconfig.test.json`),
+    ...packageDirs.map((dir) => `packages/${dir}/tsconfig.test.json`),
+  ]);
 });
