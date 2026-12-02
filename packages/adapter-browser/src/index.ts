@@ -1,6 +1,6 @@
 import { fetchHttp, loadOnce, randomBytes, type Platform } from '@midnight-ntwrk/mn-passport-core';
 import { loadRuntimes } from './runtimes.js';
-import { indexedDbStore } from './store.js';
+import { indexedDatabase, indexedDbDeviceKeys, indexedDbStore } from './store.js';
 import { browserWebAuthn } from './webauthn.js';
 
 export { WebAuthnError } from './webauthn.js';
@@ -14,11 +14,13 @@ export interface BrowserPlatformOptions {
 export function browserPlatform(options: BrowserPlatformOptions = {}): Platform {
   const namespace = options.namespace ?? 'mn-passport';
   if (namespace === '') throw new TypeError('namespace is empty.');
+  const db = indexedDatabase(namespace);
   return {
     http: fetchHttp,
     randomBytes,
     loadRuntimes: loadOnce(loadRuntimes),
-    store: indexedDbStore(namespace),
+    store: indexedDbStore(db),
+    deviceKeys: indexedDbDeviceKeys(db),
     webauthn: typeof PublicKeyCredential === 'function' ? browserWebAuthn : undefined,
   };
 }

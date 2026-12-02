@@ -37,6 +37,7 @@ The inbox tag comes from MIP-0012 (section 6.4) and keeps its name.
 | `midnight:passport:prf:viewing:v1` | The PRF input of the viewing-key wrap, hashed with SHA-256. | Account creation, session start. | SDK |
 | `midnight:passport:authority:wrap:v1` | The HKDF info of the authority wrap key. | Account creation, maintenance updates. | SDK |
 | `midnight:passport:viewing:wrap:v1` | The HKDF info of the viewing-key wrap key. | Account creation, session start. | SDK |
+| `midnight:passport:temporary:wrap:v1` | The HKDF info of the temporary boot key wrap key, from the authority PRF output. | Signed-bootstrap birth, until activation. | SDK |
 | `midnight:passport:store:key:v1` | The HKDF info of the local store key, from the viewing secret. | The local private-state store. | SDK |
 | `midnight:custody:inbox:v1` | The HKDF info of the inbox entry key. | The inbox codec. | MIP-0012 |
 

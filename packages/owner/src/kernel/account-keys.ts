@@ -1,4 +1,4 @@
-import { PassportError, toHex } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, toHex, type DeviceKey } from '@midnight-ntwrk/mn-passport-core';
 import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
 import type { Signature, SignatureVerifyingKey, SigningKey } from '@midnightntwrk/ledger-v9';
 import type { Ledger } from '../deploy/price.js';
@@ -69,14 +69,22 @@ const WRAP_VERSION = 0x01;
 const NONCE_BYTES = 12;
 
 export interface WrappedKey {
-  /** The associated data of the wrap. */
+  /** Bound in the associated data of the wrap. */
   readonly publicKey: Uint8Array;
   /** `version ‖ nonce ‖ AES-256-GCM(secret)`. */
   readonly wrap: Uint8Array;
 }
 
-async function wrapKey(prf: Uint8Array, info: string): Promise<CryptoKey> {
-  const bytes = await hkdf32(prf, info);
+/** A PRF output, or the device key while no passkey exists. */
+export type WrapSource = Uint8Array | DeviceKey;
+
+async function wrapKey(source: WrapSource, info: string): Promise<CryptoKey> {
+  if (!(source instanceof Uint8Array)) {
+    // An extractable key lets any script on the origin read the secrets.
+    if (source.extractable) throw new TypeError('A device key must not be extractable.');
+    return source;
+  }
+  const bytes = await hkdf32(source, info);
   try {
     return await subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
   } finally {
@@ -84,8 +92,13 @@ async function wrapKey(prf: Uint8Array, info: string): Promise<CryptoKey> {
   }
 }
 
-async function wrap(
-  prf: Uint8Array,
+// A PRF wrap binds its tag through the HKDF info. One device key opens every slot, so its wraps
+// bind the tag in the associated data.
+const associatedData = (source: WrapSource, info: string, publicKey: Uint8Array): Uint8Array =>
+  source instanceof Uint8Array ? publicKey : Uint8Array.of(...ascii(info), ...publicKey);
+
+export async function wrap(
+  source: WrapSource,
   info: string,
   publicKey: Uint8Array,
   secret: Uint8Array,
@@ -93,24 +106,28 @@ async function wrap(
   const nonce = randomBytes(NONCE_BYTES);
   const sealed = new Uint8Array(
     await subtle.encrypt(
-      { name: 'AES-GCM', iv: nonce, additionalData: publicKey },
-      await wrapKey(prf, info),
+      { name: 'AES-GCM', iv: nonce, additionalData: associatedData(source, info, publicKey) },
+      await wrapKey(source, info),
       secret,
     ),
   );
   return { publicKey, wrap: Uint8Array.of(WRAP_VERSION, ...nonce, ...sealed) };
 }
 
-async function unwrap(
-  prf: Uint8Array,
+export async function unwrap(
+  source: WrapSource,
   info: string,
   key: WrappedKey,
 ): Promise<Uint8Array | undefined> {
   if (key.wrap[0] !== WRAP_VERSION) return undefined;
   const secret = await subtle
     .decrypt(
-      { name: 'AES-GCM', iv: key.wrap.subarray(1, 1 + NONCE_BYTES), additionalData: key.publicKey },
-      await wrapKey(prf, info),
+      {
+        name: 'AES-GCM',
+        iv: key.wrap.subarray(1, 1 + NONCE_BYTES),
+        additionalData: associatedData(source, info, key.publicKey),
+      },
+      await wrapKey(source, info),
       key.wrap.subarray(1 + NONCE_BYTES),
     )
     // A failed tag is the only rejection here.
@@ -132,10 +149,10 @@ export class AuthorityKey {
     this.verifyingKey = ledger.signatureVerifyingKey(this.#key);
   }
 
-  /** A new key and its wrap under `prf`. Zeros `prf`. Only a test replaces `random`. */
+  /** A new key and its wrap under `source`. Zeros a PRF output. Only a test replaces `random`. */
   static async create(
     ledger: Ledger,
-    prf: Uint8Array,
+    source: WrapSource,
     random: (length: number) => Uint8Array = randomBytes,
   ): Promise<{ readonly key: AuthorityKey; readonly wrapped: WrappedKey }> {
     let secret = random(32);
@@ -147,10 +164,10 @@ export class AuthorityKey {
       }
       const key = new AuthorityKey(ledger, secret);
       const publicKey = fromHex(key.verifyingKey.value);
-      return { key, wrapped: await wrap(prf, DOMAIN_TAGS.authorityWrap, publicKey, secret) };
+      return { key, wrapped: await wrap(source, DOMAIN_TAGS.authorityWrap, publicKey, secret) };
     } finally {
       zeroize(secret);
-      zeroize(prf);
+      zeroSource(source);
     }
   }
 
@@ -189,6 +206,10 @@ export class AuthorityKey {
   }
 }
 
+function zeroSource(source: WrapSource): void {
+  if (source instanceof Uint8Array) zeroize(source);
+}
+
 function inOrder(secret: Uint8Array): boolean {
   const scalar = BigInt(`0x${toHex(secret)}`);
   return scalar > 0n && scalar < SECP256K1_ORDER;
@@ -196,10 +217,10 @@ function inOrder(secret: Uint8Array): boolean {
 
 /**
  * A fresh X25519 viewing secret, held by `hold` and also returned wrapped. The public key is
- * the constructor's `encryption_key`. Zeros `prf`.
+ * the constructor's `encryption_key`. Zeros a PRF output.
  */
 export async function createViewingKey(
-  prf: Uint8Array,
+  source: WrapSource,
   hold: (secret: Uint8Array) => void,
 ): Promise<WrappedKey> {
   try {
@@ -208,11 +229,11 @@ export async function createViewingKey(
     const pkcs8 = new Uint8Array(await subtle.exportKey('pkcs8', pair.privateKey));
     const secret = pkcs8.slice(X25519_PKCS8_HEADER_BYTES);
     zeroize(pkcs8);
-    const wrapped = await wrap(prf, DOMAIN_TAGS.viewingWrap, publicKey, secret);
+    const wrapped = await wrap(source, DOMAIN_TAGS.viewingWrap, publicKey, secret);
     hold(secret);
     return wrapped;
   } finally {
-    zeroize(prf);
+    zeroSource(source);
   }
 }
 
@@ -225,5 +246,53 @@ export async function openViewingKey(
     return await unwrap(prf, DOMAIN_TAGS.viewingWrap, key);
   } finally {
     zeroize(prf);
+  }
+}
+
+export class DeviceKeyLostError extends PassportError {
+  readonly _tag = 'DeviceKeyLostError';
+  readonly code = 'DEVICE_KEY_LOST';
+
+  constructor() {
+    super('This device no longer holds the key of the birth secrets.');
+    this.name = 'DeviceKeyLostError';
+  }
+}
+
+/** The three birth secrets, each bound to its public key. */
+export interface BirthWraps {
+  readonly authority: WrappedKey;
+  readonly viewing: WrappedKey;
+  readonly temporary: WrappedKey;
+}
+
+/** The device wraps again under the PRF. The temporary key uses the authority output. Zeros `prf`. */
+export async function rewrapUnderPrf(
+  device: DeviceKey,
+  prf: PrfResult,
+  wraps: BirthWraps,
+): Promise<BirthWraps> {
+  let first: Uint8Array | undefined;
+  let second: Uint8Array | undefined;
+  const again = async (key: WrappedKey, info: string, to: Uint8Array): Promise<WrappedKey> => {
+    const secret = await unwrap(device, info, key);
+    if (secret === undefined) throw new DeviceKeyLostError();
+    try {
+      return await wrap(to, info, key.publicKey, secret);
+    } finally {
+      zeroize(secret);
+    }
+  };
+  try {
+    first = takePrf(prf, 'first');
+    second = takePrf(prf, 'second');
+    return {
+      authority: await again(wraps.authority, DOMAIN_TAGS.authorityWrap, first),
+      viewing: await again(wraps.viewing, DOMAIN_TAGS.viewingWrap, second),
+      temporary: await again(wraps.temporary, DOMAIN_TAGS.temporaryWrap, first),
+    };
+  } finally {
+    if (first !== undefined) zeroize(first);
+    if (second !== undefined) zeroize(second);
   }
 }

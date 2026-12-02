@@ -115,3 +115,41 @@ browserTest('a wipe that an outside connection blocks times out', async (bin) =>
   );
   assert.equal(value, 'TimeoutError');
 });
+
+browserTest(
+  'a device key cannot leave Web Crypto, outlives a reload, and goes with a wipe; a version 1 store keeps its entries',
+  async (bin) => {
+    const value = await inPage(
+      bin,
+      `
+      const old = await new Promise((done) => {
+        const request = indexedDB.open('keys', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('entries').put(Uint8Array.of(4), 'a');
+        request.onsuccess = () => done(request.result);
+      });
+      old.close();
+      const { store, deviceKeys } = browserPlatform({ namespace: 'keys' });
+      const kept = Array.from((await store.get('a')) ?? []);
+      const key = await deviceKeys.create('k');
+      const iv = new Uint8Array(12);
+      const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, Uint8Array.of(1, 2));
+      const exported = await crypto.subtle.exportKey('raw', key).then(() => 'exported', () => 'refused');
+      const again = await browserPlatform({ namespace: 'keys' }).deviceKeys.get('k');
+      const opened = Array.from(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, again, sealed)));
+      await deviceKeys.delete('k');
+      const deleted = await deviceKeys.get('k');
+      await deviceKeys.create('w');
+      await store.wipe();
+      const wiped = await browserPlatform({ namespace: 'keys' }).deviceKeys.get('w');
+      return { kept, exported, opened, deleted: deleted === undefined, wiped: wiped === undefined };
+    `,
+    );
+    assert.deepEqual(value, {
+      kept: [4],
+      exported: 'refused',
+      opened: [1, 2],
+      deleted: true,
+      wiped: true,
+    });
+  },
+);

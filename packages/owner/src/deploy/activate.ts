@@ -15,7 +15,7 @@ export interface ActivationOptions {
  * Builds the unproven activation of the record's passkey. On this pin it needs
  * no prompt: only the committed key can activate.
  */
-// TODO: use the temporary JubJub bootstrap when the contract has it.
+// TODO: use the signed bootstrap (mode 1) when the SDK has its birth.
 export function activationCall(
   options: ActivationOptions,
 ): (record: BirthRecord, inputs: CallInputs, ttlSeconds: number) => Promise<Uint8Array> {

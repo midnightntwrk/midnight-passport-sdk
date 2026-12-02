@@ -4,7 +4,14 @@ import { randomBytes } from '@noble/hashes/utils.js';
 import { CancelledError } from '../seams/errors.js';
 import type { CallOptions } from '../seams/common.js';
 import type { KeyProvider } from '../seams/key-provider.js';
-import { JUBJUB_ORDER, be32, bigEndian, envelopeDigest, littleEndian } from './challenge.js';
+import {
+  JUBJUB_ORDER,
+  be32,
+  bigEndian,
+  envelopeDigest,
+  littleEndian,
+  randomJubjubScalar,
+} from './challenge.js';
 
 export interface SoftwareKeyOptions {
   readonly scheme: 'k256' | 'jubjub';
@@ -43,9 +50,7 @@ function jubjubProvider(secretKey: Uint8Array): SoftwareJubjubProvider {
     },
     sign: async (challenge, callOptions?: CallOptions) => {
       checkAbort(callOptions);
-      // 64 random bytes, so the reduction bias is below 2^-250. A zero k would leak the key.
-      let k = 0n;
-      while (k === 0n) k = bigEndian(randomBytes(64)) % JUBJUB_ORDER;
+      const k = randomJubjubScalar(randomBytes);
       const commitment = pointBytes(GENERATOR.multiply(k));
       const { bytes, grindNonce } = challenge.bind(commitment);
       const response = be32((k + littleEndian(bytes) * sk) % JUBJUB_ORDER);

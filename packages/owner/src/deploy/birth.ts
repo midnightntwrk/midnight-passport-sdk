@@ -18,6 +18,8 @@ import {
   type PrfInputs,
   type PrfResult,
   type SecretHandle,
+  type WrappedKey,
+  type WrapSource,
 } from '../kernel/index.js';
 import type { BirthPlan } from './plan.js';
 import { VERIFIER_KEY_VERSION, type Ledger } from './price.js';
@@ -78,7 +80,7 @@ export async function openViewing(
   return kernel.holdSecret(secret);
 }
 
-interface ContractPolicy {
+export interface ContractPolicy {
   readonly rp_id_hash: Uint8Array;
   readonly origin: Uint8Array;
 }
@@ -93,6 +95,8 @@ export interface AccBirthModule {
       recoveryPk: JubjubPoint,
       recoveryWrap: Uint8Array,
       vetoWindowSeconds: bigint,
+      bootstrapMode: bigint,
+      bootstrapNetwork: Uint8Array,
     ): Promise<{ readonly currentContractState: { serialize(): Uint8Array } }>;
   };
   readonly pureCircuits: {
@@ -146,48 +150,23 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
       ? created
       : await passkey.readPrf(await prfInputs());
   const { key: authority, wrapped } = await AuthorityKey.create(ledger, takePrf(prf, 'first'));
-  let handle: SecretHandle | undefined;
-  const viewing = await createViewingKey(takePrf(prf, 'second'), (secret) => {
-    handle = kernel.holdSecret(secret);
-  });
-  if (handle === undefined) throw new Error('The viewing secret was not held.');
+  const { viewing, handle } = await holdViewing(kernel, takePrf(prf, 'second'));
 
   const salt = options.randomBytes(32);
   const pk = contractPoint(passkey.publicKey);
   const policy = contractPolicy(passkey.policy);
-  // TODO: use the temporary JubJub bootstrap when the contract has it.
+  // TODO: use the signed bootstrap (mode 1) when the SDK has its birth.
   const boot = module.pureCircuits.derive_boot_commitment_with_p256(salt, pk, policy);
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
-  const constructed = await module.contract.initialState(
-    runtime.createConstructorContext({}, toHex(options.randomBytes(32))),
+  // Mode 0 is the legacy boot commitment. It requires a zero network.
+  const constructed = await construct(
+    module.contract,
+    options.randomBytes,
     boot,
     viewing.publicKey,
-    // The identity point: the recover gate refuses it, so there is no birth recovery.
-    { x: 0n, y: 1n },
-    new Uint8Array(64),
-    VETO_WINDOW_SECONDS,
-  );
-
-  // Only the data: the constructor's state lists every circuit, with no keys.
-  const state = new ledger.ContractState();
-  state.data = ledger.ContractState.deserialize(constructed.currentContractState.serialize()).data;
-  state.maintenanceAuthority = new ledger.ContractMaintenanceAuthority(
-    [authority.verifyingKey],
-    1,
     0n,
+    new Uint8Array(32),
   );
-  for (const circuit of plan.waveOne) {
-    const op = new ledger.ContractOperation();
-    op.verifierKey = await options.verifierKey(circuit);
-    state.setOperation(circuit, op);
-  }
-  const deploy = new ledger.ContractDeploy(state);
-  const tx = ledger.Transaction.fromParts(
-    options.networkId,
-    undefined,
-    undefined,
-    ledger.Intent.new(new Date(Date.now() + 60_000)).addDeploy(deploy),
-  );
+  const deploy = await deployOf(options, constructed, authority);
   return {
     authority,
     viewing: handle,
@@ -195,7 +174,7 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
       version: 1,
       networkId: options.networkId,
       address: deploy.address,
-      deploy: toHex(tx.serialize()),
+      deploy: toHex(deploy.tx),
       plan,
       authority: { publicKey: toHex(wrapped.publicKey), wrap: toHex(wrapped.wrap) },
       passkey: {
@@ -209,6 +188,70 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
       inFlight: undefined,
     },
   };
+}
+
+export async function holdViewing(
+  kernel: Kernel,
+  source: WrapSource,
+): Promise<{ readonly viewing: WrappedKey; readonly handle: SecretHandle }> {
+  let handle: SecretHandle | undefined;
+  const viewing = await createViewingKey(source, (secret) => {
+    handle = kernel.holdSecret(secret);
+  });
+  if (handle === undefined) throw new Error('The viewing secret was not held.');
+  return { viewing, handle };
+}
+
+export async function construct(
+  contract: AccBirthModule['contract'],
+  randomBytes: (length: number) => Uint8Array,
+  boot: Uint8Array,
+  encryptionKey: Uint8Array,
+  mode: bigint,
+  network: Uint8Array,
+): Promise<{ readonly currentContractState: { serialize(): Uint8Array } }> {
+  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  return contract.initialState(
+    runtime.createConstructorContext({}, toHex(randomBytes(32))),
+    boot,
+    encryptionKey,
+    // The identity point: the recover gate refuses it, so there is no birth recovery.
+    { x: 0n, y: 1n },
+    new Uint8Array(64),
+    VETO_WINDOW_SECONDS,
+    mode,
+    network,
+  );
+}
+
+/** The unproven deploy: the constructor's data, the authority, and the wave 1 keys. */
+export async function deployOf(
+  options: Pick<BirthOptions, 'ledger' | 'plan' | 'verifierKey' | 'networkId'>,
+  constructed: { readonly currentContractState: { serialize(): Uint8Array } },
+  authority: AuthorityKey,
+): Promise<{ readonly address: string; readonly tx: Uint8Array }> {
+  const { ledger } = options;
+  // Only the data: the constructor's state lists every circuit, with no keys.
+  const state = new ledger.ContractState();
+  state.data = ledger.ContractState.deserialize(constructed.currentContractState.serialize()).data;
+  state.maintenanceAuthority = new ledger.ContractMaintenanceAuthority(
+    [authority.verifyingKey],
+    1,
+    0n,
+  );
+  for (const circuit of options.plan.waveOne) {
+    const op = new ledger.ContractOperation();
+    op.verifierKey = await options.verifierKey(circuit);
+    state.setOperation(circuit, op);
+  }
+  const deploy = new ledger.ContractDeploy(state);
+  const tx = ledger.Transaction.fromParts(
+    options.networkId,
+    undefined,
+    undefined,
+    ledger.Intent.new(new Date(Date.now() + 60_000)).addDeploy(deploy),
+  );
+  return { address: deploy.address, tx: tx.serialize() };
 }
 
 /** The record's deploy in a new intent. The nonce and so the address stay. */
