@@ -35,6 +35,8 @@ export type {
   RequestedGrant,
   RequestedGrantJson,
 } from './grant-scope.js';
+export { describeGrantScope } from './grant-scope-text.js';
+export type { ScopeTextOptions } from './grant-scope-text.js';
 export {
   grantRequestUrl,
   readGrantFragment,
