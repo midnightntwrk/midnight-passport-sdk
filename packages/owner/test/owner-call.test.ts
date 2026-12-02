@@ -1,73 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { ChargedState } from '@midnight-ntwrk/compact-runtime';
-import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
-import { createCoinStore, deviceChallenge, webauthnPolicy } from '@midnight-ntwrk/mn-passport-core';
-import {
-  ownerCallArguments,
-  ownerChallenge,
-  type OwnerCall,
-  type OwnerSigner,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+import { createCoinStore, deviceChallenge } from '@midnight-ntwrk/mn-passport-core';
+import type { OwnerSigner } from '@midnight-ntwrk/mn-passport-core/chain';
 import {
   AccountMismatchError,
   createPasskey,
-  Kernel,
   passkeySigner,
-  planBirth,
-  prepareSignedBirth,
-  registerPasskey,
-  type AccSignedBirthModule,
-  type SignedActivationOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
-import { signedActivationArguments } from '../dist/deploy/activate.js';
-import { contractPoint, contractPolicy } from '../dist/deploy/birth.js';
-import { fakeEntry, fakePureCircuits, memoryDeviceKeys, memoryStore } from './fake-chain.js';
+import { contractPoint } from '../dist/deploy/birth.js';
+import { fakeEntry, fakePureCircuits } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
-
-const MANIFEST = new URL('../../contract/generated/passport-manifest.json', import.meta.url);
-const dir = process.env.ACC_ARTIFACT_DIR;
-
-interface CallResult {
-  readonly result: unknown;
-  readonly context: {
-    readonly callContext: {
-      readonly currentQueryContext: { readonly state: ChargedState };
-      readonly currentZswapLocalState: {
-        readonly inputs: unknown[];
-        readonly outputs: { readonly coinInfo: { readonly value: bigint } }[];
-      };
-    };
-  };
-}
-interface Compiled {
-  Contract: new (witnesses: object) => AccSignedBirthModule['contract'] & {
-    readonly impureCircuits: Record<
-      string,
-      (context: unknown, ...args: unknown[]) => Promise<CallResult>
-    >;
-  };
-  pureCircuits: AccSignedBirthModule['pureCircuits'] &
-    SignedActivationOptions['circuits'] & {
-      derive_device_entry_with_p256(
-        self: { readonly bytes: Uint8Array },
-        pk: object,
-        policy: object,
-        epoch: bigint,
-        counter: bigint,
-      ): Uint8Array;
-    };
-  ledger(state: ChargedState): {
-    readonly auth_nonce: bigint;
-    readonly inbox_count: bigint;
-    readonly device_epoch: bigint;
-    readonly devices: { member(entry: Uint8Array): boolean };
-  };
-}
+import { bornAccount, dir } from './compiled-account.js';
 
 async function newPasskey(secretKey?: Uint8Array<ArrayBuffer>) {
   const { authenticator, webauthn } = fakeAuthenticator(secretKey);
@@ -118,82 +61,9 @@ test(
   'with the compiled module, the passkey signer and the owner call arguments pass the p256 circuits, also for a second passkey after a removal',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
-    const artifact = await openAccArtifact(async (path) =>
-      path === MANIFEST_FILE
-        ? new Uint8Array(await readFile(MANIFEST))
-        : new Uint8Array(await readFile(join(dir ?? '', path))),
-    );
-    // Its own name, because test files run at the same time.
-    const copy = new URL('acc-module-owner-call.js', import.meta.url);
-    await writeFile(copy, await artifact.read('contract/index.js'));
-    const compiled = (await import(copy.href)) as Compiled;
-    const runtime = await import('@midnight-ntwrk/compact-runtime');
-
-    const noCoin = { held_coin: () => assert.fail('no coin read') };
-    const { authenticator, webauthn } = fakeAuthenticator();
-    const passkeySite = { ...site, platform: fakePlatform(webauthn) };
-    const deviceKeys = memoryDeviceKeys();
-    const birth = await prepareSignedBirth({
-      ledger,
-      kernel: new Kernel(),
-      module: { contract: new compiled.Contract(noCoin), pureCircuits: compiled.pureCircuits },
-      plan: planBirth({ manifest: artifact.manifest, price: () => 0 }),
-      verifierKey: (circuit) => artifact.read(`keys/${circuit}.verifier`),
-      networkId: 'undeployed',
-      network: { caip2Id: 'midnight:undeployed', genesisHash: new Uint8Array(32).fill(9) },
-      allowUnregistered: true,
-      site: passkeySite,
-      deviceKeys,
-      randomBytes: (n) => new Uint8Array(randomBytes(n)),
-    });
-    const { record, passkey } = await registerPasskey({
-      record: birth.record,
-      circuits: compiled.pureCircuits,
-      store: memoryStore(),
-      deviceKeys,
-      site: { ...passkeySite, rpName: 'Passport', user: { name: 'a', displayName: 'A' } },
-    });
-    const signer = passkeySigner({ ...passkeySite, ...passkey, module: compiled });
-    const policy = contractPolicy(webauthnPolicy(site.rpId, site.origin));
-    const coinPublicKey = { bytes: new Uint8Array(randomBytes(32)) };
-    const { address } = record;
-    const tx = ledger.Transaction.deserialize(
-      'signature',
-      'pre-proof',
-      'pre-binding',
-      Buffer.from(record.deploy, 'hex'),
-    );
-    const deploy = [...(tx.intents?.values() ?? [])].flatMap((i) => i.actions)[0];
-    assert.ok(deploy instanceof ledger.ContractDeploy);
-    // The module reads state through compact-runtime, a different WASM instance from the ledger's.
-    let state = runtime.ContractState.deserialize(deploy.initialState.serialize()).data;
-    const run = async (witnesses: object, circuit: string, args: readonly unknown[]) => {
-      const context = runtime.createCircuitContext({
-        circuitId: circuit,
-        contractAddress: address,
-        coinPublicKeyOrZswapState: coinPublicKey,
-        contractState: state,
-        privateState: undefined,
-      });
-      const impure = new compiled.Contract(witnesses).impureCircuits[circuit];
-      assert.ok(impure, circuit);
-      const done = await impure(context, ...args);
-      state = done.context.callContext.currentQueryContext.state;
-      return done;
-    };
-    const authorize = (by: OwnerSigner, challenge: (authNonce: bigint) => Uint8Array) => {
-      const { auth_nonce: authNonce, device_epoch: deviceEpoch, devices } = compiled.ledger(state);
-      return by.authorize(challenge(authNonce), { address, authNonce, deviceEpoch, devices });
-    };
-    const signed = async (call: OwnerCall, witnesses: object = noCoin, by = signer) => {
-      const auth = await authorize(by, (authNonce) =>
-        ownerChallenge(call, { address, publicKey: by.publicKey, authNonce }),
-      );
-      return run(witnesses, `${call.circuit}_with_p256`, ownerCallArguments(call, auth));
-    };
-    const temporary = birth.temporary;
-    const activation = { circuits: compiled.pureCircuits, temporary, site: passkeySite };
-    await run(noCoin, 'activate_initial_passkey', signedActivationArguments(record, activation));
+    const born = await bornAccount('acc-module-owner-call.js');
+    const { compiled, address, signer, authenticator, passkey, policy, noCoin } = born;
+    const { authorize, signed, run } = born;
     const prompts = authenticator.prompts;
 
     const color = new Uint8Array(32).fill(4);
@@ -228,10 +98,10 @@ test(
       [true, 30n],
     );
 
-    const before = compiled.ledger(state).inbox_count;
+    const before = compiled.ledger(born.state()).inbox_count;
     await signed({ circuit: 'append_inbox', entry: new Uint8Array(192).fill(3) });
-    assert.equal(compiled.ledger(state).inbox_count, before + 1n);
-    assert.equal(compiled.ledger(state).auth_nonce, 2n);
+    assert.equal(compiled.ledger(born.state()).inbox_count, before + 1n);
+    assert.equal(compiled.ledger(born.state()).auth_nonce, 2n);
     assert.equal(authenticator.prompts - prompts, 2);
 
     const second = await newPasskey(new Uint8Array(32).fill(6));
@@ -269,6 +139,6 @@ test(
       noCoin,
       secondSigner,
     );
-    assert.equal(compiled.ledger(state).auth_nonce, 5n);
+    assert.equal(compiled.ledger(born.state()).auth_nonce, 5n);
   },
 );
