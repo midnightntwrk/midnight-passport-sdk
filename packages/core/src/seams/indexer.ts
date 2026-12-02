@@ -62,6 +62,8 @@ export interface Indexer {
   zswapEvents(block: BlockRef, options?: CallOptions): Promise<readonly Uint8Array[] | undefined>;
   /** `undefined` when no block holds the transaction yet. */
   transaction(id: TransactionId, options?: CallOptions): Promise<TransactionStatus | undefined>;
+  /** Milliseconds since the epoch. `undefined` before the indexer's first block. */
+  latestBlockTime(options?: CallOptions): Promise<number | undefined>;
   watchContract(address: ContractAddress): StateSource<Lookup<ContractState>>;
   /** Starts at not found and ends at `final`. The level never goes back; `in-block` may not appear. */
   watchTransaction(id: TransactionId): StateSource<Lookup<TransactionStatus>>;

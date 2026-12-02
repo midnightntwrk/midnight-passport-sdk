@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import {
   createSender,
@@ -11,10 +12,26 @@ import {
   type Sender,
   type TransactionResult,
 } from '@midnight-ntwrk/mn-passport-core';
-import type { BirthRecord } from '@midnight-ntwrk/mn-passport-owner';
+import type { AccLookupModule, BirthRecord } from '@midnight-ntwrk/mn-passport-owner';
 import { VERIFIER_KEY_HEX } from './fixtures/verifier-key.js';
 
 export const verifierKey = async (): Promise<Uint8Array> => Buffer.from(VERIFIER_KEY_HEX, 'hex');
+
+/** Hex. A stand-in for the compiled derivation: one entry for each address, key, epoch, and counter. */
+export const fakeEntry = (
+  address: string,
+  pk: { readonly x: bigint; readonly y: bigint },
+  epoch: bigint,
+  counter: bigint,
+): string =>
+  createHash('sha256')
+    .update([address, pk.x, pk.y, epoch, counter].map(String).join(':'))
+    .digest('hex');
+
+export const fakePureCircuits: AccLookupModule['pureCircuits'] = {
+  derive_device_entry_with_p256: (self, pk, _policy, epoch, counter) =>
+    Buffer.from(fakeEntry(Buffer.from(self.bytes).toString('hex'), pk, epoch, counter), 'hex'),
+};
 
 /** The activation builder of a test returns these bytes, so the fake chain can tell it apart. */
 export const ACTIVATION = Uint8Array.of(0xac);
@@ -77,6 +94,7 @@ export class FakeChain {
     ledgerParameters: () => Promise.reject(new Error('not used')),
     zswapEvents: () => Promise.reject(new Error('not used')),
     transaction: () => Promise.reject(new Error('not used')),
+    latestBlockTime: () => Promise.reject(new Error('not used')),
     watchContract: () => {
       throw new Error('not used');
     },

@@ -85,7 +85,7 @@ export async function buildDeposit(input: DepositInput): Promise<BuiltDeposit> {
     const { enc_key } = await readAccountLedger(read.state.bytes, input.ledger);
     args = [coin, await sealInboxEntry(enc_key, coin)];
   }
-  const bytes = await buildAccCall({
+  const { bytes } = await buildAccCall({
     artifact: input.artifact,
     contract: input.contract,
     coinPublicKey: input.coinPublicKey,

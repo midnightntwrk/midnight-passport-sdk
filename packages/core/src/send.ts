@@ -11,7 +11,8 @@ import { CancelledError, TimeoutError } from './seams/errors.js';
 import type { Fees } from './seams/fees.js';
 import type { Indexer } from './seams/indexer.js';
 import type { PaidTransaction, ProvenTransaction, TransactionStatus } from './seams/transaction.js';
-import { clearTimer, setTimer } from './timer.js';
+import { clearTimer, setTimer, sleep } from './timer.js';
+import { checkTimerMs } from './timer-ms.js';
 
 export interface SendSeams {
   readonly fees: Fees;
@@ -124,8 +125,6 @@ export interface Sender {
 }
 
 const MAX_WAIT_MS = 30_000;
-// A host timer fires a longer delay at once.
-const MAX_TIMER_MS = 2_147_483_647;
 const isSponsorRetry = (error: unknown): error is PassportError & { retryAfterMs?: number } =>
   (tagOf(error) === 'SponsorBusyError' || tagOf(error) === 'SponsorUnavailableError') &&
   (error as { action?: unknown }).action === 'retry';
@@ -140,32 +139,11 @@ function succeeded(status: TransactionStatus): TransactionStatus {
   return status;
 }
 
-function count(name: string, value: number | undefined, fallback: number, max = Infinity): number {
+function count(name: string, value: number | undefined, fallback: number): number {
   const n = value ?? fallback;
-  if (!Number.isInteger(n) || n < 0 || n > max) {
-    const range = max === Infinity ? 'of 0 or more' : `from 0 to ${max}`;
-    throw new RangeError(`${name} must be an integer ${range}.`);
-  }
+  if (!Number.isInteger(n) || n < 0)
+    throw new RangeError(`${name} must be an integer of 0 or more.`);
   return n;
-}
-
-/** Resolves after `ms`. An abort rejects it with `CancelledError`. */
-function sleep(ms: number, signal: AbortSignalLike | undefined): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new CancelledError('caller'));
-    const onAbort = (): void => {
-      clearTimer(timer);
-      reject(new CancelledError('caller'));
-    };
-    const timer = setTimer(
-      () => {
-        signal?.removeEventListener('abort', onAbort);
-        resolve();
-      },
-      Math.max(0, ms),
-    );
-    signal?.addEventListener('abort', onAbort);
-  });
 }
 
 /**
@@ -177,13 +155,8 @@ export function createSender(seams: SendSeams, limits: SendLimits = {}): Sender 
   const { fees, broadcast, indexer } = seams;
   const sponsorRetries = count('sponsorRetries', limits.sponsorRetries, 4);
   const rebuilds = count('rebuilds', limits.rebuilds, 3);
-  const lostWaitMs = count('lostWaitMs', limits.lostWaitMs, 300_000, MAX_TIMER_MS);
-  const contentionPauseMs = count(
-    'contentionPauseMs',
-    limits.contentionPauseMs,
-    3_000,
-    MAX_TIMER_MS,
-  );
+  const lostWaitMs = checkTimerMs('lostWaitMs', limits.lostWaitMs ?? 300_000);
+  const contentionPauseMs = checkTimerMs('contentionPauseMs', limits.contentionPauseMs ?? 3_000);
   const tails = new Map<ContractAddress, Promise<void>>();
 
   async function inQueue<A>(
@@ -258,10 +231,10 @@ export function createSender(seams: SendSeams, limits: SendLimits = {}): Sender 
   return {
     final,
     send(build, { account, until, timeoutMs, signal, onSubmitted }) {
-      if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMER_MS) {
-        return Promise.reject(
-          new RangeError(`timeoutMs must be an integer from 0 to ${MAX_TIMER_MS}.`),
-        );
+      try {
+        checkTimerMs('timeoutMs', timeoutMs);
+      } catch (error) {
+        return Promise.reject(error);
       }
       const options: CallOptions = signal ? { signal } : {};
 

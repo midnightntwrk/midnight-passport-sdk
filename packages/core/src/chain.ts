@@ -10,3 +10,24 @@ export {
 } from './coins/deposit.js';
 export { readAccountLedger, type AccountLedger, type AccountLedgerOf } from './inbox/ledger.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
+export {
+  AccountMissingError,
+  buildOwnerCall,
+  ownerCallArguments,
+  ownerChallenge,
+  type BuiltOwnerCall,
+  type OwnerCall,
+  type OwnerCallInput,
+  type OwnerSigner,
+  type SignedState,
+} from './coins/withdraw.js';
+export {
+  NoCoinLargeEnoughError,
+  PaymentNotSpentError,
+  createPayments,
+  type PayRequest,
+  type PayResult,
+  type PaymentEvent,
+  type Payments,
+  type PaymentsInput,
+} from './coins/pay.js';

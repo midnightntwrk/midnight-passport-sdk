@@ -84,6 +84,9 @@ export interface WebAuthn {
   get(options: WebAuthnGetOptions): Promise<WebAuthnAssertion>;
 }
 
+/** Gives the result of `fn`. A throw from `fn` releases the name. */
+export type PlatformLock = <A>(name: string, fn: () => Promise<A>) => Promise<A>;
+
 export interface Platform {
   /**
    * Does not follow a redirect. A redirect or a network failure rejects with

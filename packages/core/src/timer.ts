@@ -105,3 +105,22 @@ export function untilEnded<A>(call: Call, start: () => Promise<A>): Promise<A> {
     );
   });
 }
+
+/** Resolves after `ms`. An abort rejects it with `CancelledError`. */
+export function sleep(ms: number, signal: AbortSignalLike | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new CancelledError('caller'));
+    const onAbort = (): void => {
+      clearTimer(timer);
+      reject(new CancelledError('caller'));
+    };
+    const timer = setTimer(
+      () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      },
+      Math.max(0, ms),
+    );
+    signal?.addEventListener('abort', onAbort);
+  });
+}

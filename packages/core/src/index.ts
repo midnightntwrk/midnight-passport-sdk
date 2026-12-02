@@ -81,6 +81,14 @@ export { walkInbox, type InboxLedger, type InboxWalk } from './inbox/walk.js';
 export { fromHex, toHex } from './hex.js';
 export { decodeUtf8 } from './utf8.js';
 export {
+  AddressError,
+  encodePaymentAddress,
+  parsePaymentAddress,
+  type AddressErrorReason,
+  type ShieldedAddress,
+  type UnshieldedAddress,
+} from './address.js';
+export {
   CoinStoreFormatError,
   createCoinStore,
   loadCoinStore,
@@ -93,3 +101,22 @@ export {
   type StoredCoin,
 } from './coins/store.js';
 export { CoinNotHeldError, heldCoinWitness, type HeldCoinWitnesses } from './coins/witness.js';
+export {
+  PaymentJournalFormatError,
+  PaymentPendingError,
+  finishedPayments,
+  landedChange,
+  loadPaymentJournal,
+  pendingPayments,
+  replayJournal,
+  type FinishedPayment,
+  type JournalEntry,
+  type PaymentAttempt,
+  type PaymentIntent,
+  type PaymentJournal,
+  type PaymentOutcome,
+  type PaymentStep,
+  type PendingPayment,
+  type SpendAttempt,
+} from './coins/journal.js';
+export { sleep } from './timer.js';
