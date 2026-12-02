@@ -11,7 +11,12 @@ const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const needles = ['midnight:' + 'passport:', 'midnight:' + 'account:', 'midnight:' + 'custody:'];
 const tagModule = join('packages', 'protocol', 'src', 'domain-tags.ts');
 // The grant scope strings share the prefix, but they are names, not tags.
-const exempt = [tagModule, join('packages', 'protocol', 'src', 'requested-scope.ts')];
+const exempt = [
+  tagModule,
+  join('packages', 'protocol', 'src', 'requested-scope.ts'),
+  // The vectors spell the tag out, so a wrong constant fails them.
+  join('scripts', 'grant-request-vectors.mjs'),
+];
 
 /**
  * @param {string} dir

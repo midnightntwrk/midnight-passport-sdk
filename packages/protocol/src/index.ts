@@ -29,3 +29,15 @@ export type {
   GrantRecipient,
   RequestedGrant,
 } from './requested-scope.js';
+export {
+  grantRequestUrl,
+  readGrantFragment,
+  verifyBrowserGrantRequest,
+  webauthnGrantProof,
+} from './browser-binding.js';
+export type {
+  BrowserBinding,
+  BrowserGrantCheck,
+  BrowserGrantRequest,
+  WebAuthnAssertion,
+} from './browser-binding.js';
