@@ -116,12 +116,15 @@ export async function viteServe(entry) {
       const work = await mkdtemp(join(root, 'node_modules/.mn-passport-vite-'));
       dirs.push(work);
       let wasm = 0;
+      /** @type {string[]} */
+      const requests = [];
       /** @type {import('vite').Plugin} */
       const page = {
         name: 'test-page',
         configureServer(server) {
           server.middlewares.use((request, response, next) => {
             const path = request.url ?? '/';
+            requests.push(path);
             if (path === '/') {
               response.writeHead(200, { 'content-type': 'text/html' });
               return response.end(`<script type="module" src="/@fs${entry}"></script>`);
@@ -154,7 +157,7 @@ export async function viteServe(entry) {
         await server.listen();
         const address = server.httpServer?.address();
         assert.ok(address && typeof address === 'object');
-        await run(`http://localhost:${address.port}/`, () => wasm);
+        await run(`http://localhost:${address.port}/`, () => wasm, requests);
       } finally {
         await close();
       }
@@ -170,25 +173,29 @@ const open = new Set();
 const TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
 /**
- * @typedef {(run: (url: string, wasmRequests: () => number) => Promise<void>,
+ * @typedef {(run: (url: string, wasmRequests: () => number, requests: readonly string[]) => Promise<void>,
  *   options: { files: Record<string, Uint8Array>, routes: Record<string, () => Promise<void>>,
  *   host: string }) => Promise<void>} Serve
  */
 
 /**
- * Serves the bundle and counts the WASM requests. A request to a route waits for it, then gets 204.
+ * Serves the bundle, counts the WASM requests, and records each path. A request to a route waits
+ * for it, then gets 204.
  * @param {string} outdir
- * @param {(url: string, wasmRequests: () => number) => Promise<void>} run
+ * @param {(url: string, wasmRequests: () => number, requests: readonly string[]) => Promise<void>} run
  * @param {{ files: Record<string, Uint8Array>, routes: Record<string, () => Promise<void>>,
  *   host: string }} options
  */
 async function serve(outdir, run, { files, routes, host }) {
   let wasm = 0;
+  /** @type {string[]} */
+  const requests = [];
   /** @type {Error | undefined} */
   let failure;
   /** @type {(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse) => Promise<unknown>} */
   const answer = async (request, response) => {
     const path = request.url ?? '/';
+    requests.push(path);
     if (path === '/') {
       response.writeHead(200, { 'content-type': 'text/html' });
       return response.end('<script type="module" src="/page.js"></script>');
@@ -217,7 +224,7 @@ async function serve(outdir, run, { files, routes, host }) {
     });
   });
   const base = await listen(server, (close) => open.add(async () => close()), 'localhost');
-  await run(`http://${host}:${new URL(base).port}/`, () => wasm);
+  await run(`http://${host}:${new URL(base).port}/`, () => wasm, requests);
   if (failure !== undefined) throw failure;
 }
 
@@ -250,10 +257,10 @@ export async function runPage(bin, contents, options = {}) {
       : await bundle(contents, [passportWasm()], options.build);
     await serve(outdir, run, served);
   };
-  /** @type {{ value: unknown, errors: string[], wasmRequests: number }} */
-  let out = { value: undefined, errors: [], wasmRequests: 0 };
+  /** @type {{ value: unknown, errors: string[], wasmRequests: number, requests: readonly string[] }} */
+  let out = { value: undefined, errors: [], wasmRequests: 0, requests: [] };
   await (options.serve ?? built)(
-    async (url, wasmRequests) => {
+    async (url, wasmRequests, requests) => {
       // Another host maps to localhost and counts as a secure context.
       const flags =
         host === 'localhost'
@@ -267,7 +274,7 @@ export async function runPage(bin, contents, options = {}) {
       try {
         await before?.(page);
         const value = await page.evaluate(expression);
-        out = { value, errors: page.errors, wasmRequests: wasmRequests() };
+        out = { value, errors: page.errors, wasmRequests: wasmRequests(), requests };
       } finally {
         await page.close();
       }
