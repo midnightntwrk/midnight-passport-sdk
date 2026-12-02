@@ -15,8 +15,6 @@ export interface Timing {
 export interface Poller {
   /** Reads at once. During a read, it reads once more after it. During an outage, it does nothing. */
   readNow(): void;
-  /** While `slow`, the polling interval is `maxBackoffMs`. */
-  setSlow(slow: boolean): void;
   stop(): void;
 }
 
@@ -35,8 +33,6 @@ export function startPolling<A>(
   let timer: unknown;
   let running: OwnSignal | undefined;
   let again = false;
-  let slow = false;
-  const interval = (): number => (slow ? timing.maxBackoffMs : timing.pollMs);
 
   const next = (ms: number): void => {
     // A listener can unsubscribe inside `onValue` or `onError`.
@@ -59,7 +55,7 @@ export function startPolling<A>(
         if (stopped) return;
         running = undefined;
         failures = 0;
-        if (onValue(value)) next(interval());
+        if (onValue(value)) next(timing.pollMs);
         else stopped = true;
       },
       (error: unknown) => {
@@ -83,10 +79,6 @@ export function startPolling<A>(
       if (stopped || failures > 0) return;
       if (running) again = true;
       else next(0);
-    },
-    setSlow(value) {
-      slow = value;
-      if (!slow && !stopped && !running && failures === 0) next(timing.pollMs);
     },
     stop() {
       stopped = true;

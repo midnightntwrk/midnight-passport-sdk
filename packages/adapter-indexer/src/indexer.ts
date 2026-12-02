@@ -103,11 +103,7 @@ export function createIndexer(options: IndexerOptions): Indexer {
         const unfollow =
           wsUrl === undefined || webSocket === undefined
             ? undefined
-            : followContractActions(webSocket, wsUrl, address, socketTiming, {
-                onAction: poller.readNow,
-                // The events come from final blocks only, so a node read keeps the normal polling.
-                onLive: options.nodeUrl === undefined ? poller.setSlow : () => undefined,
-              });
+            : followContractActions(webSocket, wsUrl, address, socketTiming, poller.readNow);
         return () => {
           poller.stop();
           unfollow?.();

@@ -430,7 +430,6 @@ const endings: readonly (readonly [string, string])[] = [
   ['a bad frame', '{not json'],
   ['a frame over 16 MiB', JSON.stringify({ ...event, pad: ' '.repeat(16 * 1024 * 1024) })],
   ['a next with errors', JSON.stringify({ ...event, payload: { errors: [{ message: 'x' }] } })],
-  ['a second acknowledgement', JSON.stringify({ type: 'connection_ack' })],
 ];
 
 for (const [name, frame] of endings) {
@@ -460,7 +459,7 @@ test('an event during a read starts one more read after it', async (t) => {
       if (slow) await new Promise<void>((resolve) => (release = resolve));
       return answer;
     },
-    // The slow polling must not do the second read.
+    // The polling must not do the second read.
     { pollMs: 60_000, maxBackoffMs: 60_000 },
   );
   await until(() => watch.values.length === 1);
@@ -497,33 +496,6 @@ for (const [name, setUp] of stopsDuring) {
     assert.equal(timers(), before);
     await new Promise((resolve) => setTimeout(resolve, 40));
     assert.equal(FakeSocket.all.length, 1);
-  });
-}
-
-for (const node of [false, true]) {
-  const name = node
-    ? 'with a node, a live subscription keeps the normal polling'
-    : 'a live subscription slows the polling, and polling is fast again when the socket ends';
-  test(name, async (t) => {
-    fakeTime(t);
-    const fake = counting(() => stateAnswer('01'));
-    // The node has no contract, so only the indexer reads count.
-    const http = route(fake.http, nodeWith(undefined, 1).http);
-    socketWatch(http, { pollMs: 5, maxBackoffMs: 1_000, ...(node ? { nodeUrl: NODE_URL } : {}) });
-    const socket = await acked(0);
-    await wait(15);
-    const live = fake.calls;
-    await wait(60);
-    const reads = fake.calls - live;
-    assert.ok(node ? reads >= 4 : reads <= 1, `${reads} reads in 60 ms while live`);
-    if (node) return;
-    socket.close();
-    const ended = fake.calls;
-    await wait(60);
-    assert.ok(
-      fake.calls - ended >= 4,
-      `${fake.calls - ended} reads in 60 ms after the socket ended`,
-    );
   });
 }
 
@@ -624,24 +596,3 @@ for (const [name, server, everyMs, [least, most]] of keepAlive) {
     assert.ok(pingsOf(socket) >= least && pingsOf(socket) <= most, `${pingsOf(socket)} pings`);
   });
 }
-
-test('the backoff grows while each socket ends soon after its ack, and resets after a stable one', async (t) => {
-  fakeTime(t);
-  socketWatch(async () => stateAnswer('01'), { pollMs: 5, maxBackoffMs: 40 });
-  const at: number[] = [];
-  for (let n = 0; n < 5; n++) {
-    const socket = await acked(n);
-    at.push(Date.now());
-    if (n < 4) {
-      // A server can ack, send one event, and end.
-      socket.server(event);
-      socket.server({ id: '1', type: 'error', payload: [] });
-    } else {
-      await wait(41);
-      socket.close();
-    }
-  }
-  await opened(5);
-  at.push(Date.now());
-  assert.deepEqual(gaps(at), [10, 20, 40, 40, 51]);
-});

@@ -17,12 +17,6 @@ export interface SubscriptionTiming extends Timing {
   readonly keepAliveMs: number;
 }
 
-export interface ActionHandlers {
-  readonly onAction: () => void;
-  /** `true` while the subscription is acknowledged, `false` when its socket ends. */
-  readonly onLive: (live: boolean) => void;
-}
-
 // The plain protocol only, so every frame is text.
 const PROTOCOL = 'graphql-transport-ws';
 const MAX_FRAME_CHARS = 16 * 1024 * 1024;
@@ -58,7 +52,7 @@ export function followContractActions(
   url: string,
   address: ContractAddress,
   timing: SubscriptionTiming,
-  { onAction, onLive }: ActionHandlers,
+  onAction: () => void,
 ): () => void {
   let stopped = false;
   let failures = 0;
@@ -90,7 +84,6 @@ export function followContractActions(
     const ackDeadline = setTimer(() => drop(), timing.maxBackoffMs);
     let pingTimer: unknown;
     let idleDeadline: unknown;
-    let stable: unknown;
     // The indexer sends no keep-alive of its own and only answers a ping. Any message proves
     // that the socket is alive. A socket can die with no close event.
     const heard = (): void => {
@@ -105,9 +98,7 @@ export function followContractActions(
       clearTimer(ackDeadline);
       clearTimer(pingTimer);
       clearTimer(idleDeadline);
-      clearTimer(stable);
       mine.close();
-      if (live) onLive(false);
       if (socket === mine) reconnect();
     };
     dropCurrent = drop;
@@ -122,17 +113,10 @@ export function followContractActions(
       if (live) heard();
       switch (message?.type) {
         case 'connection_ack':
-          // A second ack is a protocol error. It would also set a second backoff timer.
-          if (live) {
-            drop();
-            return;
-          }
           clearTimer(ackDeadline);
           heard();
-          // Only a socket that stays up resets the backoff. A server can ack, send one event, and end.
-          stable = setTimer(() => (failures = 0), timing.maxBackoffMs);
+          failures = 0;
           live = true;
-          onLive(true);
           send({
             id: '1',
             type: 'subscribe',
