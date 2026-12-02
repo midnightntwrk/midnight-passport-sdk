@@ -2,6 +2,7 @@ import {
   CancelledError,
   NetworkError,
   PassportError,
+  header,
   hostClock,
   untilEnded,
   type Call,
@@ -71,12 +72,10 @@ const BACKOFF_MS = [1000, 2000, 4000, 8000, 16_000];
 const LAST_BACKOFF_MS = 30_000;
 
 function retryAfterMs(response: HttpResponse): number | undefined {
-  const entry = Object.entries(response.headers).find(
-    ([name]) => name.toLowerCase() === 'retry-after',
-  );
+  const value = header(response, 'retry-after')?.trim();
   // An HTTP date is not read, and the backoff applies.
-  return entry !== undefined && RETRY_AFTER.test(entry[1].trim())
-    ? Math.max(Number(entry[1].trim()) * 1000, MIN_WAIT_MS)
+  return value !== undefined && RETRY_AFTER.test(value)
+    ? Math.max(Number(value) * 1000, MIN_WAIT_MS)
     : undefined;
 }
 

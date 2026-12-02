@@ -1,15 +1,10 @@
-import { TimeoutError, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import { TimeoutError, checkStoreKey, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
 
 const ENTRIES = 'entries';
-const MAX_KEY_BYTES = 120;
 const BLOCKED_MS = 5_000;
 
 function checked(key: string): string {
-  // The Node.js store cannot keep a lone surrogate apart, so both stores refuse it.
-  if (/\p{Cs}/u.test(key)) throw new TypeError('A store key must be well-formed UTF-16.');
-  if (new TextEncoder().encode(key).length > MAX_KEY_BYTES) {
-    throw new TypeError(`A store key has at most ${MAX_KEY_BYTES} UTF-8 bytes.`);
-  }
+  checkStoreKey(key);
   return key;
 }
 

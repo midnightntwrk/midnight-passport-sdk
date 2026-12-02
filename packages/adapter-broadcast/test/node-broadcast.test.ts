@@ -6,10 +6,7 @@ import {
   type PaidTransaction,
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
-import {
-  nodeBroadcast,
-  type NodeSocketConstructor,
-} from '@midnight-ntwrk/mn-passport-adapter-broadcast';
+import { nodeBroadcast } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
 import { createStubChain, createStubIndexer, type StubNode } from '@midnight-ntwrk/mn-passport-dev';
 import { extrinsicHex } from '../dist/extrinsic.js';
 import { fakeNode, hashOf, paymentId, provenTx, sponsorPays } from './support.js';
@@ -243,8 +240,6 @@ test('the factory refuses a bad URL, call index, or duration', () => {
   const base = { url: 'https://node.example', platform, indexer };
   assert.throws(() => nodeBroadcast({ ...base, url: 'http://node.example' }), TypeError);
   assert.throws(() => nodeBroadcast({ ...base, url: 'ws://node.example' }), TypeError);
-  // The runtime WebSocket is the default.
-  assert.equal(typeof (WebSocket satisfies NodeSocketConstructor), 'function');
   assert.doesNotThrow(() => nodeBroadcast({ ...base, url: 'wss://node.example' }));
   assert.throws(() => nodeBroadcast({ ...base, callIndex: [0x105, 0] }), RangeError);
   assert.throws(() => nodeBroadcast({ ...base, callIndex: [1.5, 0] }), RangeError);

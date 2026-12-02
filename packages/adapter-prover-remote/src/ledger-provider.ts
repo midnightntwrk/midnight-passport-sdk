@@ -2,23 +2,13 @@ import type { ProvingKeyMaterial, ProvingProvider } from '@midnightntwrk/ledger-
 import {
   PassportError,
   UpstreamError,
+  sha256Hex,
   untilEnded,
   type Call,
 } from '@midnight-ntwrk/mn-passport-core';
 import { ProverRejectedError } from './errors.js';
 import { parseKeyLocation, type KeyLocation, type ParsedKeyLocation } from './key-location.js';
 import type { Transport } from './transport.js';
-
-interface SubtleDigest {
-  digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer>;
-}
-
-async function sha256Hex(data: Uint8Array): Promise<string> {
-  const { subtle } = (globalThis as typeof globalThis & { crypto: { subtle: SubtleDigest } })
-    .crypto;
-  const digest = new Uint8Array(await subtle.digest('SHA-256', data));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 export interface LedgerProviderOptions {
   readonly transport: Transport;

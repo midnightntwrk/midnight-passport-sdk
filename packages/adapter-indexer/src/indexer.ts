@@ -1,5 +1,6 @@
 import {
   createStateSource,
+  sameBytes,
   type ContractState,
   type HttpRequest,
   type HttpResponse,
@@ -8,7 +9,6 @@ import {
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
 import { globalWebSocket } from './globals.js';
-import { sameBytes } from './merge.js';
 import { startPolling, type Timing } from './poll.js';
 import { createReads } from './reads.js';
 import { followContractActions, type WebSocketConstructorLike } from './subscription.js';

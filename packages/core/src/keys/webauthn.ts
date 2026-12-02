@@ -2,7 +2,8 @@ import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { RefusalError } from '../refusals.js';
 import type { Authorization } from '../seams/key-provider.js';
-import { ascii, bytes, hash } from './challenge.js';
+import { ascii, sameBytes } from '../bytes.js';
+import { bytes, hash } from './challenge.js';
 
 export interface WebAuthnPolicy {
   /** SHA-256 of the RP ID. */
@@ -74,9 +75,6 @@ export function webauthnDigest(
   return hash([bytes(authenticatorData, 37, 'authenticatorData'), sha256(clientDataJSON)]);
 }
 
-const equal = (a: Uint8Array, b: Uint8Array): boolean =>
-  a.length === b.length && a.every((byte, i) => byte === b[i]);
-
 /**
  * Throws `AssertionProfileError` where the contract would refuse the assertion. `publicKey` is
  * the enrolled key, 64 bytes, `x` then `y`, big-endian. `chromeGrease` goes into `P256Auth`.
@@ -98,11 +96,11 @@ export function checkP256Assertion(
   if (policy.origin.length !== originLength || !ORIGIN.test(policy.origin)) fail('origin');
   const { clientDataJSON, authenticatorData, signature } = assertion;
   const shape = (grease: boolean) =>
-    equal(clientDataJSON, webauthnClientData(challenge, policy.origin, grease));
+    sameBytes(clientDataJSON, webauthnClientData(challenge, policy.origin, grease));
   const chromeGrease = shape(true);
   if (!chromeGrease && !shape(false)) fail('client-data');
   if (authenticatorData.length !== 37) fail('authenticator-data');
-  if (!equal(authenticatorData.subarray(0, 32), policy.rpIdHash)) fail('rp-id-hash');
+  if (!sameBytes(authenticatorData.subarray(0, 32), policy.rpIdHash)) fail('rp-id-hash');
   if (!FLAGS.has(authenticatorData[32])) fail('flags');
   const digest = webauthnDigest(authenticatorData, clientDataJSON);
   // The contract takes a high S as valid. noble returns false for r or s out of range.

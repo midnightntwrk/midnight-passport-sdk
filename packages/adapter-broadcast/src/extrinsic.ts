@@ -1,3 +1,4 @@
+import { concat } from '@midnight-ntwrk/mn-passport-core';
 import { toHex } from './request.js';
 
 export type CallIndex = readonly [number, number];
@@ -22,16 +23,6 @@ function compact(n: number): Uint8Array {
   }
   throw new RangeError('The transaction is too large for one extrinsic.');
 }
-
-const concat = (...parts: readonly Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-};
 
 // An unsigned version 4 extrinsic for `send_mn_transaction(Vec<u8>)`. A block
 // lists it in this exact form, so the hex also finds it in a block.

@@ -17,3 +17,4 @@ export {
 } from './errors.js';
 export type { AccArm, AccFile, AccManifest } from './manifest.js';
 export { ACC_MANIFEST_SHA256 } from './pin.js';
+export { sha256 } from './sha256.js';

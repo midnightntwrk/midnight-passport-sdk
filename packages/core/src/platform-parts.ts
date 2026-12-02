@@ -61,6 +61,29 @@ function requestInit(request: HttpRequest, signal: object): [object, object] {
   ];
 }
 
+/** Header names are matched without case. */
+export function header(response: HttpResponse, name: string): string | undefined {
+  const wanted = name.toLowerCase();
+  return Object.entries(response.headers).find(([key]) => key.toLowerCase() === wanted)?.[1];
+}
+
+/** Throws `TypeError` unless `key` is well-formed UTF-16 of at most 120 UTF-8 bytes. */
+export function checkStoreKey(key: string): void {
+  // A file store names an entry by the key's UTF-8, where a lone surrogate becomes U+FFFD.
+  if (/\p{Cs}/u.test(key)) throw new TypeError('A store key must be well-formed UTF-16.');
+  let bytes = 0;
+  for (const char of key) {
+    const code = char.codePointAt(0) ?? 0;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+  }
+  if (bytes > MAX_STORE_KEY_BYTES) {
+    throw new TypeError(`A store key has at most ${MAX_STORE_KEY_BYTES} UTF-8 bytes.`);
+  }
+}
+
+// A file store's name has at most 255 bytes, and two hex digits for each key byte.
+const MAX_STORE_KEY_BYTES = 120;
+
 /** `Platform.http` over the global `fetch`. A redirect rejects with `NetworkError`. */
 export async function fetchHttp(request: HttpRequest): Promise<HttpResponse> {
   const controller = new host.AbortController();

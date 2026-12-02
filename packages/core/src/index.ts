@@ -2,7 +2,8 @@ export { PassportError } from './passport-error.js';
 export { UpstreamError } from './upstream-error.js';
 export { createStateSource, type StateSource } from './state-source.js';
 export * from './seams/index.js';
-export { fetchHttp, loadOnce, randomBytes } from './platform-parts.js';
+export { checkStoreKey, fetchHttp, header, loadOnce, randomBytes } from './platform-parts.js';
+export { headerHeight, isNodeHash } from './node-rpc.js';
 export {
   clearTimer,
   hostClock,
@@ -13,6 +14,8 @@ export {
   type Clock,
 } from './timer.js';
 export { checkTimerMs } from './timer-ms.js';
+export { ascii, concat, sameBytes } from './bytes.js';
+export { sha256 as sha256Hex } from '@midnight-ntwrk/mn-passport-contract';
 export * from './refusals.js';
 export * from './prover-consent.js';
 export { proverDisclosure } from './prover-disclosure.js';

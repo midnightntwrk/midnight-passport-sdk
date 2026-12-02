@@ -1,4 +1,4 @@
-import { PassportError } from './passport-error.js';
+import { PassportError, tagOf } from './passport-error.js';
 import type { NodeRefusedError } from './refusals.js';
 import type { Broadcast } from './seams/broadcast.js';
 import type {
@@ -123,8 +123,6 @@ export interface Sender {
 const MAX_WAIT_MS = 30_000;
 // A host timer fires a longer delay at once.
 const MAX_TIMER_MS = 2_147_483_647;
-const tagOf = (error: unknown): unknown =>
-  typeof error === 'object' && error !== null && '_tag' in error ? error._tag : undefined;
 const isSponsorRetry = (error: unknown): error is PassportError & { retryAfterMs?: number } =>
   (tagOf(error) === 'SponsorBusyError' || tagOf(error) === 'SponsorUnavailableError') &&
   (error as { action?: unknown }).action === 'retry';

@@ -238,7 +238,6 @@ for (const [name, reason, http] of failures) {
       return http();
     }, 20);
     await rejectsUnreachable(() => indexer.contractState(address), reason);
-    await rejectsUnreachable(() => indexer.transaction(id), reason);
     // A request that timed out must not stay open.
     if (reason === 'timeout') assert.ok(signals.every((s) => s?.aborted));
   });

@@ -3,6 +3,8 @@ import {
   PaymentExpiredError,
   checkTimerMs,
   clearTimer,
+  headerHeight,
+  isNodeHash,
   openCall as openCoreCall,
   setTimer,
   untilEnded,
@@ -56,8 +58,6 @@ const KEPT_PAYMENTS = 64;
 // A refused send is looked for this far below its start, because a block can
 // already hold it from an earlier send.
 const REFUSAL_LOOKBACK = 64;
-const HASH = /^0x[0-9a-fA-F]{64}$/;
-
 /**
  * "In a block" comes from the node, and "final" from `indexer`. The status at
  * `in-block` can still be undone by a reorg. The status can name another
@@ -294,14 +294,8 @@ function openCall(signal: AbortSignalLike | undefined, timeoutMs: number) {
 
 async function bestHeight(node: NodeClient, signal: AbortSignalLike): Promise<number | undefined> {
   const answer = await node.call('chain_getHeader', [], signal);
-  return answer.kind === 'result' ? height(answer.result) : undefined;
+  return answer.kind === 'result' ? headerHeight(answer.result) : undefined;
 }
-
-const height = (header: unknown): number | undefined => {
-  const number = field(header, 'number');
-  if (typeof number !== 'string' || !/^0x[0-9a-fA-F]{1,13}$/.test(number)) return undefined;
-  return Number.parseInt(number, 16);
-};
 
 interface Scan {
   /** Lowers the height where the walk stops. */
@@ -328,11 +322,11 @@ function createScan(node: NodeClient, hex: string, signal: AbortSignalLike): Sca
       const walked = new Set<string>();
       while (!(typeof hash === 'string' && read.has(hash))) {
         // A bad hash or a cycle is a failed read, so the walk never spins.
-        if (typeof hash !== 'string' || !HASH.test(hash) || walked.has(hash)) return 'failed';
+        if (!isNodeHash(hash) || walked.has(hash)) return 'failed';
         const answer = await node.call('chain_getBlock', [hash], signal);
         const block = answer.kind === 'result' ? field(answer.result, 'block') : undefined;
         const header = field(block, 'header');
-        const number = height(header);
+        const number = headerHeight(header);
         const extrinsics = field(block, 'extrinsics');
         if (number === undefined || !Array.isArray(extrinsics)) return 'failed';
         if (number < lowest) break;

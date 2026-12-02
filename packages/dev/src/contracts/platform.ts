@@ -1,8 +1,9 @@
-import type {
-  AbortSignalLike,
-  Platform,
-  WebAuthnCreateOptions,
-  WebAuthnGetOptions,
+import {
+  sameBytes,
+  type AbortSignalLike,
+  type Platform,
+  type WebAuthnCreateOptions,
+  type WebAuthnGetOptions,
 } from '@midnight-ntwrk/mn-passport-core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
@@ -27,9 +28,6 @@ const createOptions: WebAuthnCreateOptions = {
 };
 const getOptions: WebAuthnGetOptions = { rpId: 'example.test', challenge: new Uint8Array(32) };
 
-const same = (a: Uint8Array | undefined, b: Uint8Array): boolean =>
-  a?.length === b.length && a.every((byte, i) => byte === b[i]);
-
 /** The random case cannot tell a counter from a cryptographic source. */
 export function platformContract(
   make: () => Promise<PlatformHarness>,
@@ -44,7 +42,10 @@ export function platformContract(
           const value = new Uint8Array([1, 2, 3]);
           await store.set('a', value);
           value[0] = 9;
-          check(same(await store.get('a'), new Uint8Array([1, 2, 3])), 'the store lost the value');
+          check(
+            sameBytes((await store.get('a')) ?? new Uint8Array(), new Uint8Array([1, 2, 3])),
+            'the store lost the value',
+          );
           check((await store.get('missing')) === undefined, 'a missing key has a value');
           check((await store.keys()).includes('a'), 'keys() does not list the key');
           await store.delete('a');
@@ -90,7 +91,7 @@ export function platformContract(
           const { platform } = await make();
           const first = platform.randomBytes(32);
           check(first.length === 32, `got ${first.length} bytes`);
-          check(!same(first, platform.randomBytes(32)), 'two calls gave the same bytes');
+          check(!sameBytes(first, platform.randomBytes(32)), 'two calls gave the same bytes');
         },
       },
       {

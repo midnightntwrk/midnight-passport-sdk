@@ -13,6 +13,7 @@ import {
   RefusalError,
   SponsorUnavailableError,
   checkTimerMs,
+  header,
   sponsorRefusal,
   type Fees,
   type HttpResponse,
@@ -21,7 +22,7 @@ import {
 } from '@midnight-ntwrk/mn-passport-core';
 import { checkUrl } from './host.js';
 import { earliestTtl, loadLedger, type Ledger } from './ledger.js';
-import { field, fromHex, header, json, send, toHex } from './request.js';
+import { field, fromHex, json, send, toHex } from './request.js';
 
 export interface SponsorFeesOptions {
   /** The sponsor endpoint. `https:`, or `http:` on a loopback host. */

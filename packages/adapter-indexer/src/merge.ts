@@ -1,9 +1,10 @@
-import type { ContractAddress, ContractState } from '@midnight-ntwrk/mn-passport-core';
+import {
+  sameBytes,
+  type ContractAddress,
+  type ContractState,
+} from '@midnight-ntwrk/mn-passport-core';
 import type { NodeStateRead } from './node.js';
 import type { IndexerStateRead } from './reads.js';
-
-export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
-  a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /**
  * The node's state wins only when its block is above the indexer's head and the indexer has no

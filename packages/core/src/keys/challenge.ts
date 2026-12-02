@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
+import { ascii, concat } from '../bytes.js';
 import {
   DEVICE_AUTH_TAG_PREFIXES,
   K256_CONNECTOR_PREFIX,
@@ -76,9 +77,6 @@ export const JUBJUB_ORDER = 0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d09
 // About 1 try in 18 passes, so 2^16 tries all fail with a chance below 2^-5000.
 const GRIND_LIMIT = 1n << 16n;
 const FIELD_MODULUS = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001n;
-// Every tag and prefix is ASCII. The ES2022 lib has no TextEncoder.
-export const ascii = (text: string): Uint8Array =>
-  Uint8Array.from(text, (char) => char.charCodeAt(0));
 const CONNECTOR_PREFIX = ascii(K256_CONNECTOR_PREFIX);
 
 export function bytes(value: Uint8Array, length: number, name: string): Uint8Array {
@@ -167,13 +165,7 @@ const ENCODERS: {
 };
 
 export function hash(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return sha256(out);
+  return sha256(concat(...parts));
 }
 
 function tagHash(tag: string): Uint8Array {

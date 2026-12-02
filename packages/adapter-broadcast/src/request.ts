@@ -37,15 +37,6 @@ export async function send(
   }
 }
 
-/** Header names are matched without case. */
-export function header(response: HttpResponse, name: string): string | undefined {
-  const wanted = name.toLowerCase();
-  for (const [key, value] of Object.entries(response.headers)) {
-    if (key.toLowerCase() === wanted) return value;
-  }
-  return undefined;
-}
-
 // A body comes from the network, so callers check its shape field by field.
 /** `undefined` when the body is not UTF-8 JSON. */
 export function json(body: Uint8Array | string): unknown {
