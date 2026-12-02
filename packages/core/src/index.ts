@@ -56,6 +56,14 @@ export {
   type DeviceOperationArgs,
   type ShieldedCoin,
 } from './keys/challenge.js';
+export {
+  grantCommitments,
+  grantScopeArguments,
+  grantSpentCommit,
+  type GrantCommitments,
+  type GrantScopeArguments,
+  type GranteeBinding,
+} from './grants/scope.js';
 export { checkAgentGrantRequest, type AgentGrantRequestCheck } from './keys/grant-request.js';
 export { StaleNonceError, assertFresh } from './keys/nonce.js';
 export {

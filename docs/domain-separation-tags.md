@@ -25,6 +25,11 @@ The inbox tag comes from MIP-0012 (section 6.4) and keeps its name.
 | `midnight:passport:grant:request:v1` | The grant request message. | The grant request, browser and agent. | SDK |
 | `midnight:passport:grant:possession:v1` | The possession proof. | The grant ceremony. | SDK |
 | `midnight:account:grant:origin:v1` | The origin hash in a grant id. | Grant issue and grant calls. | Scoped-grants MIP |
+| `midnight:account:grant:obj:v1` | The commitment to a grant's color, recipient, and coin bound. | Grant issue, grant calls, and grant reads. | Scoped-grants MIP |
+| `midnight:account:grant:spent:v1` | The commitment to a grant's spent total. | Grant calls and grant reads. | Scoped-grants MIP |
+| `midnight:account:grant:rp:v1` | The commitment to a p256 grantee's RP. | Grant issue and p256 grant calls. | Scoped-grants MIP |
+| `midnight:account:grant:caller:v1` | The commitment to a grant's caller contract. | Grant issue and grant calls. | Scoped-grants MIP |
+| `midnight:account:grant:scope:v2` | The scope digest that the owner signs at issue. | Grant issue. | Scoped-grants MIP |
 | `midnight:passport:signin:message:v1` | The sign-in message. | The sign-in message. | SDK |
 | `midnight:account:recovery:guardian:v1` | The guardian-secret derivation. | Guardian recovery. | MIP-0022 |
 | `midnight:account:recovery:share:v1` | The share derivation. | Guardian recovery. | MIP-0022 |

@@ -93,7 +93,7 @@ export function bytes(value: Uint8Array, length: number, name: string): Uint8Arr
   return value;
 }
 
-function uint(value: bigint, bits: number, name: string): Uint8Array {
+export function uint(value: bigint, bits: number, name: string): Uint8Array {
   if (value < 0n || value >= 1n << BigInt(bits)) {
     throw new RangeError(`${name} must fit in Uint<${bits}>.`);
   }

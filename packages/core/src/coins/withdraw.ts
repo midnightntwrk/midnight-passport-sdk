@@ -2,6 +2,7 @@ import { NO_HELD_COIN } from '../acc-call.js';
 import type { ShieldedAddress, UnshieldedAddress } from '../address.js';
 import { toHex } from '../hex.js';
 import type { CoinDescription } from '../inbox/entry.js';
+import type { GrantScopeArguments } from '../grants/scope.js';
 import { deviceChallenge } from '../keys/challenge.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
 import type { UnprovenTransaction } from '../seams/transaction.js';
@@ -44,32 +45,12 @@ export type OwnerCall =
   | {
       readonly circuit: 'issue_grant';
       readonly grantId: Uint8Array;
-      /** `derive_grant_scope_digest` of `salt` and `scope`. The circuit recomputes it. */
+      /** `grantCommitments` gives it. The circuit recomputes it from `salt` and `scope`. */
       readonly scopeDigest: Uint8Array;
       readonly scope: GrantScopeArguments;
       readonly salt: Uint8Array;
     }
   | { readonly circuit: 'revoke_grant'; readonly grantId: Uint8Array };
-
-/** The arguments of `issue_grant` between `grant_id` and `scope_salt`, in the contract's order. */
-export type GrantScopeArguments = readonly [
-  opWithdrawUnshielded: boolean,
-  opWithdrawShielded: boolean,
-  opWithdrawShieldedToContract: boolean,
-  read: boolean,
-  color: Uint8Array,
-  recipientKind: bigint,
-  recipient: Uint8Array,
-  maxCoinValue: bigint,
-  perCallCap: bigint,
-  cap: bigint,
-  expiresAt: bigint,
-  rpIdHash: Uint8Array,
-  readPkHash: Uint8Array,
-  windowLength: bigint,
-  windowCap: bigint,
-  caller: { readonly is_some: boolean; readonly value: { readonly bytes: Uint8Array } },
-];
 
 export interface OwnerCallInput extends SignedCallInput {
   readonly signer: OwnerSigner;

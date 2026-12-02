@@ -5,6 +5,7 @@ import {
   toHex,
   type CallOptions,
   type ContractAddress,
+  type GrantScopeArguments,
   type Indexer,
   type LocalStore,
   type PlatformLock,
@@ -18,7 +19,6 @@ import {
   readAccountLedger,
   type AccountLedgerOf,
   type BuiltOwnerCall,
-  type GrantScopeArguments,
   type OwnerCall,
 } from '@midnight-ntwrk/mn-passport-core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
