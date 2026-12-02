@@ -1,5 +1,4 @@
-import { concat } from '@midnight-ntwrk/mn-passport-core';
-import { toHex } from './request.js';
+import { concat, toHex } from '@midnight-ntwrk/mn-passport-core';
 
 export type CallIndex = readonly [number, number];
 

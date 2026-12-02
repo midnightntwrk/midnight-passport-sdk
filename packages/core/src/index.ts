@@ -67,3 +67,29 @@ export {
   type WebAuthnPolicy,
 } from './keys/webauthn.js';
 export type { CallInputs, LedgerParametersRead } from './seams/indexer.js';
+export {
+  InboxKeyError,
+  InboxRecipientKeyError,
+  checkCoin,
+  deriveInboxKey,
+  openInboxEntry,
+  sealInboxEntry,
+  type CoinDescription,
+  type InboxKey,
+} from './inbox/entry.js';
+export { walkInbox, type InboxLedger, type InboxWalk } from './inbox/walk.js';
+export { fromHex, toHex } from './hex.js';
+export { decodeUtf8 } from './utf8.js';
+export {
+  CoinStoreFormatError,
+  createCoinStore,
+  loadCoinStore,
+  saveCoinStore,
+  type CoinState,
+  type CoinStore,
+  type CoinStoreScope,
+  type HeldCoin,
+  type InboxCandidate,
+  type StoredCoin,
+} from './coins/store.js';
+export { CoinNotHeldError, heldCoinWitness, type HeldCoinWitnesses } from './coins/witness.js';

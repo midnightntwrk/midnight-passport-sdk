@@ -1,8 +1,8 @@
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, toHex } from '@midnight-ntwrk/mn-passport-core';
 import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
 import type { Signature, SignatureVerifyingKey, SigningKey } from '@midnightntwrk/ledger-v9';
 import type { Ledger } from '../deploy/price.js';
-import { ascii, fromHex, toHex } from '../bytes.js';
+import { ascii, fromHex } from '../bytes.js';
 import { hkdf32, randomBytes, sha256, subtle, type CryptoKey } from './web-crypto.js';
 import { zeroize } from './zeroize.js';
 

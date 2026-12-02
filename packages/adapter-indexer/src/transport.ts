@@ -7,8 +7,8 @@ import {
   type CallOptions,
   type HttpRequest,
   type HttpResponse,
+  decodeUtf8,
 } from '@midnight-ntwrk/mn-passport-core';
-import { decodeUtf8 } from './globals.js';
 
 export interface Endpoint {
   readonly url: string;
