@@ -10,12 +10,15 @@ import {
   type DeviceKeys,
   type Fees,
   type Indexer,
+  type AccountMetadata,
   type LocalStore,
+  type MetadataEntry,
   type Prover,
   type Sender,
   type TransactionResult,
 } from '@midnight-ntwrk/mn-passport-core';
 import type {
+  AccK256Module,
   AccLookupModule,
   AccSignedBirthModule,
   SignedBirthRecord,
@@ -39,6 +42,43 @@ export const fakePureCircuits: AccLookupModule['pureCircuits'] = {
   derive_device_entry_with_p256: (self, pk, _policy, epoch, counter) =>
     Buffer.from(fakeEntry(Buffer.from(self.bytes).toString('hex'), pk, epoch, counter), 'hex'),
 };
+
+/** The k256 entry of the fake: the envelope is part of the key, as in the contract. */
+export const fakeK256Circuits: AccK256Module['pureCircuits'] = {
+  derive_device_entry_with_k256: (self, pk, envelope, epoch, counter) =>
+    Buffer.from(
+      fakeEntry(
+        Buffer.from(self.bytes).toString('hex'),
+        { x: pk.x, y: pk.y + envelope },
+        epoch,
+        counter,
+      ),
+      'hex',
+    ),
+};
+
+/** Whole-entry writes with revisions. The provider fake of the WaaS adapter replaces it. */
+export function memoryMetadata(): AccountMetadata & { readonly writes: MetadataEntry[] } {
+  const entries = new Map<string, MetadataEntry>();
+  const writes: MetadataEntry[] = [];
+  return {
+    maxEntryBytes: 1024,
+    writes,
+    read: async (namespace) => entries.get(namespace),
+    write: async (namespace, data, revision) => {
+      assert.equal(
+        revision,
+        entries.get(namespace)?.revision,
+        'a write names the revision it read',
+      );
+      const entry = { namespace, revision: (revision ?? 0) + 1, data: data.slice() };
+      entries.set(namespace, entry);
+      writes.push(entry);
+      return entry;
+    },
+    delete: async (namespace) => void entries.delete(namespace),
+  };
+}
 
 /** The activation builder of a test returns these bytes, so the fake chain can tell it apart. */
 export const ACTIVATION = Uint8Array.of(0xac);

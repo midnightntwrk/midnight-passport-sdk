@@ -80,3 +80,19 @@ export type {
   IssuedGrant,
   WithdrawGrantScope,
 } from './grant.js';
+export {
+  BackupKeyRefusedError,
+  BackupMetadataMismatchError,
+  enrollBackupKey,
+  k256Signer,
+  readBackupKey,
+} from './backup-key.js';
+export type {
+  AccK256Module,
+  BackupKeyInput,
+  BackupKeyReason,
+  BackupKeyState,
+  EnrollOptions,
+  K256KeyProvider,
+  KeyIsolation,
+} from './backup-key.js';

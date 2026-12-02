@@ -192,17 +192,21 @@ export function liveUseCounter(
 ): bigint | undefined {
   const pk = contractPoint(passkey.publicKey);
   const policy = contractPolicy(passkey.policy);
+  const self = { bytes: fromHex(passkey.address) };
+  return liveCounter(state, (counter) =>
+    module.pureCircuits.derive_device_entry_with_p256(self, pk, policy, state.deviceEpoch, counter),
+  );
+}
+
+/** The use counter whose entry in the ledger's epoch is live, or `undefined`. */
+export function liveCounter(
+  state: Pick<SignedState, 'authNonce' | 'devices'>,
+  entryAt: (counter: bigint) => Uint8Array,
+): bigint | undefined {
   // Each signature moves the entry's counter and `auth_nonce` together, so a live counter is at
   // most `auth_nonce`. The search starts there.
   for (let counter = state.authNonce; counter >= 0n; counter--) {
-    const entry = module.pureCircuits.derive_device_entry_with_p256(
-      { bytes: fromHex(passkey.address) },
-      pk,
-      policy,
-      state.deviceEpoch,
-      counter,
-    );
-    if (state.devices.member(entry)) return counter;
+    if (state.devices.member(entryAt(counter))) return counter;
   }
   return undefined;
 }

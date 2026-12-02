@@ -19,6 +19,7 @@ import {
   prepareSignedBirth,
   registerPasskey,
   type AccGrantModule,
+  type AccK256Module,
   type AccSignedBirthModule,
   type SignedActivationOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
@@ -51,7 +52,8 @@ export interface Compiled {
   };
   pureCircuits: AccSignedBirthModule['pureCircuits'] &
     SignedActivationOptions['circuits'] &
-    AccGrantModule['pureCircuits'] & {
+    AccGrantModule['pureCircuits'] &
+    AccK256Module['pureCircuits'] & {
       derive_grant_object_commit(
         salt: Uint8Array,
         color: Uint8Array,
