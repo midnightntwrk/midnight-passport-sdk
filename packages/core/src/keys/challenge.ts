@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { ascii, concat } from '../bytes.js';
 import {
   DEVICE_AUTH_TAG_PREFIXES,
+  DOMAIN_TAGS,
   K256_CONNECTOR_PREFIX,
 } from '@midnight-ntwrk/mn-passport-protocol';
 import type { ContractAddress } from '../seams/common.js';
@@ -178,6 +179,18 @@ const ENCODERS: {
 
 export function hash(parts: readonly Uint8Array[]): Uint8Array {
   return sha256(concat(...parts));
+}
+
+/**
+ * The `origin_hash` of a grant id. `clientId` is already normalized: GrantRequest checks its
+ * grammar. Throws `RangeError` on a byte that is not printable ASCII.
+ */
+export function grantOriginHash(clientId: string): Uint8Array {
+  if (!/^[\x21-\x7e]+$/.test(clientId))
+    throw new RangeError('The client id is not printable ASCII.');
+  const tag = new Uint8Array(32);
+  tag.set(ascii(DOMAIN_TAGS.grantOrigin));
+  return hash([tag, ascii(clientId)]);
 }
 
 function tagHash(tag: string): Uint8Array {

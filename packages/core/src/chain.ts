@@ -17,6 +17,7 @@ export {
   ownerCallArguments,
   ownerChallenge,
   type BuiltOwnerCall,
+  type GrantScopeArguments,
   type OwnerCall,
   type OwnerCallInput,
   type OwnerSigner,

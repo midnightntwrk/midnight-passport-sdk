@@ -7,6 +7,7 @@ test('the domain tags are the registry strings', () => {
   assert.deepEqual(DOMAIN_TAGS, {
     grantRequest: 'midnight:passport:grant:request:v1',
     grantPossession: 'midnight:passport:grant:possession:v1',
+    grantOrigin: 'midnight:account:grant:origin:v1',
     signIn: 'midnight:passport:signin:message:v1',
     recoveryGuardian: 'midnight:account:recovery:guardian:v1',
     recoveryShare: 'midnight:account:recovery:share:v1',

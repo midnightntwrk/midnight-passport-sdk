@@ -54,7 +54,36 @@ export type OwnerCall =
       readonly coin: HeldCoin;
       readonly store: CoinStore;
     }
-  | { readonly circuit: 'append_inbox'; readonly entry: Uint8Array };
+  | { readonly circuit: 'append_inbox'; readonly entry: Uint8Array }
+  | {
+      readonly circuit: 'issue_grant';
+      readonly grantId: Uint8Array;
+      /** `derive_grant_scope_digest` of `salt` and `scope`. The circuit recomputes it. */
+      readonly scopeDigest: Uint8Array;
+      readonly scope: GrantScopeArguments;
+      readonly salt: Uint8Array;
+    }
+  | { readonly circuit: 'revoke_grant'; readonly grantId: Uint8Array };
+
+/** The arguments of `issue_grant` between `grant_id` and `scope_salt`, in the contract's order. */
+export type GrantScopeArguments = readonly [
+  opWithdrawUnshielded: boolean,
+  opWithdrawShielded: boolean,
+  opWithdrawShieldedToContract: boolean,
+  read: boolean,
+  color: Uint8Array,
+  recipientKind: bigint,
+  recipient: Uint8Array,
+  maxCoinValue: bigint,
+  perCallCap: bigint,
+  cap: bigint,
+  expiresAt: bigint,
+  rpIdHash: Uint8Array,
+  readPkHash: Uint8Array,
+  windowLength: bigint,
+  windowCap: bigint,
+  caller: { readonly is_some: boolean; readonly value: { readonly bytes: Uint8Array } },
+];
 
 export interface OwnerCallInput extends Pick<
   AccCallInput,
@@ -102,6 +131,10 @@ function challengeArgs(call: OwnerCall) {
       };
     case 'append_inbox':
       return { entry: call.entry };
+    case 'issue_grant':
+      return { grantId: call.grantId, scopeDigest: call.scopeDigest };
+    case 'revoke_grant':
+      return { grantId: call.grantId };
   }
 }
 
@@ -114,6 +147,10 @@ export function ownerCallArguments(call: OwnerCall, auth: unknown): readonly unk
       return [{ bytes: call.recipient.coinPublicKey }, call.color, call.amount, auth];
     case 'append_inbox':
       return [call.entry, auth];
+    case 'issue_grant':
+      return [call.grantId, ...call.scope, call.salt, auth];
+    case 'revoke_grant':
+      return [call.grantId, auth];
   }
 }
 

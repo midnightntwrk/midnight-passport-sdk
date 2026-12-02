@@ -44,6 +44,7 @@ export {
   be32,
   deviceChallenge,
   envelopeDigest,
+  grantOriginHash,
   grindJubjubChallenge,
   JUBJUB_ORDER,
   littleEndian,
