@@ -10,9 +10,8 @@ import {
 import { fromHex } from '../bytes.js';
 import type { TemporaryBootKey } from '../kernel/index.js';
 import { passkeyProvider, type PasskeySite } from '../passkey.js';
-import { contractPoint, contractPolicy } from './birth.js';
 import { ACTIVATION_CIRCUIT } from './plan.js';
-import type { ActivationApproval, AnyBirthRecord, SignedBirthRecord } from './record.js';
+import type { ActivationApproval, SignedBirthRecord } from './record.js';
 import { signedBootIntent, type SignedBootCircuits } from './signed-boot.js';
 
 export interface ActivationOptions {
@@ -23,7 +22,7 @@ export interface ActivationOptions {
 }
 
 type ActivationCall = (
-  record: AnyBirthRecord,
+  record: SignedBirthRecord,
   inputs: CallInputs,
   ttlSeconds: number,
   keep: (approved: SignedBirthRecord) => Promise<void>,
@@ -54,23 +53,6 @@ async function buildActivation(
     ttlSeconds,
   });
   return bytes;
-}
-
-/**
- * Builds the unproven activation of a mode 0 record's passkey. It needs no prompt: only the
- * committed key can activate.
- */
-export function activationCall(options: ActivationOptions): ActivationCall {
-  return async (record, inputs, ttlSeconds) => {
-    if (record.version !== 1) throw new RangeError('This call activates a mode 0 record only.');
-    if (record.salt === undefined) throw new RangeError('The record has no boot salt left.');
-    const policy = { rpIdHash: fromHex(record.passkey.rpIdHash), origin: record.passkey.origin };
-    return buildActivation(options, inputs, ttlSeconds, ACTIVATION_CIRCUIT[0], [
-      contractPoint(fromHex(record.passkey.publicKey)),
-      fromHex(record.salt),
-      contractPolicy(policy),
-    ]);
-  };
 }
 
 export interface SignedActivationOptions {
@@ -212,8 +194,7 @@ export function signedActivationCall(
   options: ActivationOptions & SignedActivationOptions,
 ): ActivationCall {
   return async (record, inputs, ttlSeconds, keep) => {
-    if (record.version !== 2) throw new RangeError('This call activates a mode 1 record only.');
-    const circuit = ACTIVATION_CIRCUIT[1];
+    const circuit = ACTIVATION_CIRCUIT;
     // A prompt or a proof is wasted on an account that lacks the pinned circuit.
     const { checkAccCircuits } = await import('@midnight-ntwrk/mn-passport-core/chain');
     await checkAccCircuits(options.artifact, inputs.state.bytes, [circuit]);

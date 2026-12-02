@@ -16,19 +16,13 @@ import { deployTransaction, updateTransaction } from './birth.js';
 import { ACTIVATION_CIRCUIT } from './plan.js';
 import { dropStaleDeviceKey } from './signed-birth.js';
 import type { Ledger } from './price.js';
-import {
-  holdsBootSecret,
-  loadRecord,
-  writeRecord,
-  type AnyBirthRecord,
-  type BirthRecord,
-  type SignedBirthRecord,
-} from './record.js';
+import { holdsBootSecret, loadRecord, writeRecord, type SignedBirthRecord } from './record.js';
 
-const withoutBootSecret = (record: AnyBirthRecord): AnyBirthRecord =>
-  record.version === 1
-    ? { ...record, salt: undefined }
-    : { ...record, temporary: { ...record.temporary, wrap: undefined }, approval: undefined };
+const withoutBootSecret = (record: SignedBirthRecord): SignedBirthRecord => ({
+  ...record,
+  temporary: { ...record.temporary, wrap: undefined },
+  approval: undefined,
+});
 
 export type DeployProgress =
   | { readonly kind: 'planned'; readonly waves: number }
@@ -64,14 +58,15 @@ export interface RunOptions {
    * new approval goes to `keep` before the build, so the run stores it before the proof.
    */
   readonly activate?: (
-    record: AnyBirthRecord,
+    record: SignedBirthRecord,
     inputs: CallInputs,
     ttlSeconds: number,
     keep: (approved: SignedBirthRecord) => Promise<void>,
   ) => Promise<Uint8Array>;
   /**
-   * Mode 1 only: registers the passkey once the account is on chain, and saves the record, as
-   * `registerPasskey` does. It prompts, so the app can wait for a tap before it starts.
+   * Registers the passkey once the account is on chain, and saves the record, as
+   * `registerPasskey` does. A record with no passkey needs it. It prompts, so the app can wait for
+   * a tap before it starts.
    */
   readonly register?: (record: SignedBirthRecord) => Promise<SignedBirthRecord>;
   /**
@@ -79,7 +74,7 @@ export interface RunOptions {
    * one of them can activate.
    */
   readonly lock?: PlatformLock;
-  /** Mode 1: deletes a device key that a stop after the registration left. */
+  /** Deletes a device key that a stop after the registration left. */
   readonly deviceKeys?: DeviceKeys;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
   /** Bounds each wait on the chain. */
@@ -90,18 +85,14 @@ export interface RunOptions {
 }
 
 /**
- * Sends what the chain lacks, in order: wave 1, the passkey of a mode 1 birth, activation, then
- * each update.
+ * Sends what the chain lacks, in order: wave 1, the passkey, activation, then each update.
  * A stop at any point resumes from the record and the chain. A wave in flight
  * is never paid again before its TTL passes.
  */
-export function runBirth(start: BirthRecord, options: RunOptions): Promise<BirthRecord>;
-export function runBirth(start: SignedBirthRecord, options: RunOptions): Promise<SignedBirthRecord>;
-export function runBirth(start: AnyBirthRecord, options: RunOptions): Promise<AnyBirthRecord>;
 export async function runBirth(
-  start: AnyBirthRecord,
+  start: SignedBirthRecord,
   options: RunOptions,
-): Promise<AnyBirthRecord> {
+): Promise<SignedBirthRecord> {
   const { ledger, indexer, sender, prover } = options;
   const now = options.now ?? Date.now;
   // It must cover a proof.
@@ -113,8 +104,8 @@ export async function runBirth(
   }
   // A retry can pass an older copy. The stored record holds the payment in flight, the mark, and
   // the PRF wraps of the run that stopped.
-  let record: AnyBirthRecord = (await loadRecord(options.store, start.address)) ?? start;
-  const save = async (next: AnyBirthRecord): Promise<void> => {
+  let record: SignedBirthRecord = (await loadRecord(options.store, start.address)) ?? start;
+  const save = async (next: SignedBirthRecord): Promise<void> => {
     record = next;
     await writeRecord(options.store, next);
   };
@@ -181,12 +172,13 @@ export async function runBirth(
   const { activate, register } = options;
   const needsActivate = (): RangeError =>
     new RangeError('The account is not active, so the run needs `activate`.');
-  const needsRegister = (): RangeError => new RangeError('A mode 1 birth needs `register`.');
+  const needsRegister = (): RangeError =>
+    new RangeError('A birth with no passkey needs `register`.');
   // Before any send: a run that cannot activate or register must not pay for the deploy.
   if (activate === undefined && (state === undefined || !options.booted(state))) {
     throw needsActivate();
   }
-  if (record.version === 2 && record.passkey === undefined && register === undefined) {
+  if (record.passkey === undefined && register === undefined) {
     throw needsRegister();
   }
   const lock = options.lock ?? (<A>(_name: string, fn: () => Promise<A>): Promise<A> => fn());
@@ -195,7 +187,7 @@ export async function runBirth(
     record = (await loadRecord(options.store, record.address)) ?? record;
     // A second birth on this device stops here, before anything is paid.
     await saveRecord(options.store, record);
-    if (record.version === 2 && options.deviceKeys !== undefined) {
+    if (options.deviceKeys !== undefined) {
       record = await dropStaleDeviceKey(options.store, options.deviceKeys, record);
     }
     await settle();
@@ -211,7 +203,7 @@ export async function runBirth(
     } else {
       options.onProgress?.({ kind: 'skipped', n: 1, of });
     }
-    if (record.version === 2 && record.passkey === undefined) {
+    if (record.passkey === undefined) {
       if (register === undefined) throw needsRegister();
       // It saved the PRF wraps and dropped the device key, so every later save starts from it.
       const registered = await register(record);
@@ -233,7 +225,7 @@ export async function runBirth(
             Math.floor(ttlMs / 1000),
             save,
           ),
-        [ACTIVATION_CIRCUIT[record.version === 2 ? 1 : 0]],
+        [ACTIVATION_CIRCUIT],
         'final',
       );
       // At `final`, the sender rejects a failed call with `CallFailedError`.

@@ -42,14 +42,18 @@ product owner decided that the CAIP-2 rule of item 3 follows MIP-0008.
      an explicit local mode.
    - The SDK does not read the block 0 hash from the node or the indexer
      yet (MIP-0008 "Chain-instance verification", step 3).
-4. **`user.id`.** A mode 1 birth registers the passkey with the 32-byte
-   account address as `user.id`. A mode 0 birth keeps the random one.
-   The SDK marks the record before the create. After a stop before the save,
+4. **`user.id`.** A birth registers the passkey with the 32-byte account
+   address as `user.id`. The SDK marks the record before the create. After a stop before the save,
    a sign-in finds the passkey by that user handle, and a second
    signature gives its public key.
-5. **Record.** A mode 1 birth writes record version 2. It keeps the network
+5. **Record.** A birth writes record version 2. It keeps the network
    domain, the boot commitment, the temporary public key, and the policy,
-   and has no salt. A version 1 record still reads as version 1.
+   and has no salt.
+6. **No mode 0 birth.** The product owner decided on 2026/11/30 that the SDK
+   births in mode 1 only. The contract keeps mode 0 and its activation
+   circuit, but no birth plan deploys that circuit. A stored version 1
+   record (mode 0) does not read, so the SDK does not support a local dev
+   account from a mode 0 birth.
 
 ## Client rules of the amendment
 
@@ -97,7 +101,7 @@ The MIP-0013 amendment §5 (passport 110cdc9) sets rules for the client. On
 - ADR 0014 "No network id goes in": in mode 1 the network domain goes in.
   The activation reads it from the account state, so it does not stop a
   replay on another network.
-- ADR 0015 decision 2 holds for mode 0 only.
+- ADR 0015 decision 2 (a random `user.id`) no longer applies.
 - ADR 0011 item 5: the platform seam also gives non-extractable device
   keys. Only the kernel encrypts with them.
 

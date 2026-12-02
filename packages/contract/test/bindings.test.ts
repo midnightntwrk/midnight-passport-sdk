@@ -89,6 +89,13 @@ test('a one-arm account is identified, and its missing arms are listed', async (
   assert.deepEqual(id.missing.k256, pin.circuits.k256);
 });
 
+test('a born account reads p256 complete without the legacy activation', async () => {
+  const { account, identify } = setup(fixtureBytes());
+  const born = pin.circuits.p256.filter((c) => c !== 'activate_initial_device_with_p256');
+  const id = await identify(account(PIN_BYTES, [...pin.circuits.shared, ...born]));
+  assert.equal(id.arms.p256, 'complete');
+});
+
 test('an account with only the keys that both builds share is ambiguous, never a pick', async () => {
   const { boot, account, identify } = setup(fixtureBytes());
   await assert.rejects(

@@ -1,11 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
 import {
   buildDeposit,
   buildOwnerCall,
@@ -19,11 +15,9 @@ import {
   fromHex,
   loadCoinStore,
   openInboxEntry,
-  p256AuthArgument,
   saveCoinStore,
-  webauthnPolicy,
 } from '../packages/core/dist/index.js';
-import { liveUseCounter } from '../packages/owner/dist/index.js';
+import { passkeySigner } from '../packages/owner/dist/index.js';
 import { NETWORK_ID, birth, fund, indexed, localSkip, openLocal } from './local-node.mjs';
 
 /**
@@ -31,9 +25,6 @@ import { NETWORK_ID, birth, fund, indexed, localSkip, openLocal } from './local-
  * @typedef {import('../packages/core/dist/chain.js').Deposit} Deposit
  */
 
-// The software key of `birth` signs for this origin.
-const ORIGIN = 'http://localhost:5173';
-const POLICY = webauthnPolicy('localhost', ORIGIN);
 const NIGHT = new Uint8Array(32);
 const SHIELDED_COLOR = process.env.MN_LOCAL_SHIELDED_COLOR;
 
@@ -43,10 +34,20 @@ test(
   async (t) => {
     const local = await openLocal();
     const account = await birth(local);
-    const { address } = account;
-    const publicKey = await account.key.publicKey();
-    const tally = { prompts: 0, proofs: 0 };
-    const store = nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-send-')) }).store;
+    const { address, record, site, store, authenticator } = account;
+    const passkey = record.passkey ?? assert.fail('no passkey');
+    const signer = passkeySigner({
+      ...site,
+      credentialId: fromHex(passkey.credentialId) ?? assert.fail(),
+      publicKey: fromHex(passkey.publicKey) ?? assert.fail(),
+      module: local.acc,
+    });
+    const tally = {
+      proofs: 0,
+      get prompts() {
+        return authenticator.prompts;
+      },
+    };
     const scope = { network: NETWORK_ID, address };
     const ledger = local.acc.ledger;
     const common = {
@@ -74,28 +75,7 @@ test(
           {
             ...common,
             options,
-            signer: {
-              arm: 'p256',
-              publicKey,
-              async authorize(challenge, state) {
-                const useCounter = liveUseCounter(
-                  local.acc,
-                  { address, publicKey, policy: POLICY },
-                  state,
-                );
-                assert.ok(useCounter !== undefined);
-                tally.prompts++;
-                const assertion = await account.key.sign(challenge);
-                assert.ok(assertion.scheme === 'p256');
-                return p256AuthArgument(assertion, {
-                  challenge,
-                  publicKey,
-                  policy: POLICY,
-                  originLength: ORIGIN.length,
-                  useCounter,
-                });
-              },
-            },
+            signer,
           },
           call,
         ),

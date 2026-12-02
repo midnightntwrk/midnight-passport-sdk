@@ -39,8 +39,8 @@ rejects an account that matches no row or more than one row. Nothing checks
 the status before a call yet.
 
 The binding `941b1b3` is provisional. It is built with compactf-0.36.1, which
-alone reproduces `--check` (ADR 0004). It adds the signed bootstrap, but the
-SDK still births in mode 0.
+alone reproduces `--check` (ADR 0004). It adds the signed bootstrap, and the
+SDK births in mode 1 only (ADR 0016).
 
 The earlier binding `6497e22` (spec version 3) is unsupported and has no row.
 Its accounts exist only on dev networks, and `identifyBinding` rejects them as

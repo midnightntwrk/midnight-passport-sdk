@@ -13,7 +13,7 @@ const PAGE = `
     };
     const origin = location.origin;
     const site = { platform: { ...platform, webauthn: counted }, rpId: 'localhost', origin, originLength: origin.length };
-    const { passkey } = await createPasskey({ ...site, rpName: 'Test', user: { name: 'u', displayName: 'U' } });
+    const { passkey } = await createPasskey({ ...site, rpName: 'Test', user: { name: 'u', displayName: 'U' }, userId: new Uint8Array(32).fill(1) });
     const provider = passkeyProvider({ ...site, ...passkey });
     const out = { created: prompts, signed: 0, grease: 0, refused: [] };
     for (let i = 0; i < n; i++) {
