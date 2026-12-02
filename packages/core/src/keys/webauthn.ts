@@ -3,12 +3,19 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { RefusalError } from '../refusals.js';
 import type { Authorization } from '../seams/key-provider.js';
 import { ascii, sameBytes } from '../bytes.js';
-import { bytes, hash } from './challenge.js';
+import { bigEndian, bytes, hash } from './challenge.js';
 
 export interface WebAuthnPolicy {
   /** SHA-256 of the RP ID. */
   readonly rpIdHash: Uint8Array;
   readonly origin: string;
+}
+
+/** The policy that the account binds for a passkey on this RP and origin. */
+export function webauthnPolicy(rpId: string, origin: string): WebAuthnPolicy {
+  // A domain name is ASCII; a non-ASCII one would hash to an RP that the authenticator never signs.
+  if (!/^[!-~]+$/.test(rpId)) throw new RangeError('rpId must be an ASCII domain name.');
+  return { rpIdHash: sha256(ascii(rpId)), origin };
 }
 
 export type P256Assertion = Extract<Authorization, { readonly scheme: 'p256' }>;
@@ -51,6 +58,16 @@ function base64url(data: Uint8Array): string {
   return out;
 }
 
+/** The 43 unpadded base64url characters that carry the challenge in `clientDataJSON`. */
+export function webauthnChallenge(challenge: Uint8Array): string {
+  return base64url(bytes(challenge, 32, 'challenge'));
+}
+
+/** The contract can rebuild the client data of this origin: its length and its bytes. */
+export function isProfileOrigin(origin: string, originLength: number): boolean {
+  return origin.length === originLength && ORIGIN.test(origin);
+}
+
 /** The exact `clientDataJSON` that the contract rebuilds. Chrome sometimes adds the GREASE member. */
 export function webauthnClientData(
   challenge: Uint8Array,
@@ -60,7 +77,7 @@ export function webauthnClientData(
   if (!ORIGIN.test(origin)) {
     throw new RangeError('origin must be printable ASCII with no quote and no backslash.');
   }
-  const c = base64url(bytes(challenge, 32, 'challenge'));
+  const c = webauthnChallenge(challenge);
   const extra = chromeGrease ? GREASE : '';
   return ascii(
     `{"type":"webauthn.get","challenge":"${c}","origin":"${origin}","crossOrigin":false${extra}}`,
@@ -75,25 +92,27 @@ export function webauthnDigest(
   return hash([bytes(authenticatorData, 37, 'authenticatorData'), sha256(clientDataJSON)]);
 }
 
+export interface P256CheckContext {
+  readonly challenge: Uint8Array;
+  readonly publicKey: Uint8Array;
+  readonly policy: WebAuthnPolicy;
+  readonly originLength: number;
+}
+
 /**
  * Throws `AssertionProfileError` where the contract would refuse the assertion. `publicKey` is
  * the enrolled key, 64 bytes, `x` then `y`, big-endian. `chromeGrease` goes into `P256Auth`.
  */
 export function checkP256Assertion(
   assertion: P256Assertion,
-  context: {
-    readonly challenge: Uint8Array;
-    readonly publicKey: Uint8Array;
-    readonly policy: WebAuthnPolicy;
-    readonly originLength: number;
-  },
+  context: P256CheckContext,
 ): { readonly chromeGrease: boolean } {
   const { challenge, policy, originLength } = context;
   const publicKey = Uint8Array.from([4, ...bytes(context.publicKey, 64, 'publicKey')]);
   const fail = (reason: AssertionProfileReason): never => {
     throw new AssertionProfileError(reason);
   };
-  if (policy.origin.length !== originLength || !ORIGIN.test(policy.origin)) fail('origin');
+  if (!isProfileOrigin(policy.origin, originLength)) fail('origin');
   const { clientDataJSON, authenticatorData, signature } = assertion;
   const shape = (grease: boolean) =>
     sameBytes(clientDataJSON, webauthnClientData(challenge, policy.origin, grease));
@@ -109,4 +128,73 @@ export function checkP256Assertion(
     fail('signature');
   }
   return { chromeGrease };
+}
+
+// DER of SEQUENCE { SEQUENCE { id-ecPublicKey, prime256v1 }, BIT STRING { 04 ‖ x ‖ y } }.
+const SPKI_PREFIX = Uint8Array.from(
+  '3059301306072a8648ce3d020106082a8648ce3d030107034200'.match(/../g) ?? [],
+  (byte) => parseInt(byte, 16),
+);
+
+/** The 64-byte key of a P-256 SPKI, as `getPublicKey()` gives it. Throws `RangeError` otherwise. */
+export function p256KeyFromSpki(spki: Uint8Array): Uint8Array {
+  const point = spki.subarray(SPKI_PREFIX.length);
+  const prefix = spki.subarray(0, SPKI_PREFIX.length);
+  if (
+    spki.length !== 91 ||
+    !sameBytes(prefix, SPKI_PREFIX) ||
+    !p256.utils.isValidPublicKey(point, false)
+  ) {
+    throw new RangeError('spki must be an uncompressed P-256 key on the curve.');
+  }
+  return point.slice(1);
+}
+
+/** The 64-byte `r ‖ s` of an ES256 assertion signature. A malformed one is refused as `signature`. */
+export function p256SignatureFromDer(der: Uint8Array): Uint8Array {
+  try {
+    return p256.Signature.fromBytes(der, 'der').toBytes('compact');
+  } catch {
+    throw new AssertionProfileError('signature');
+  }
+}
+
+/** The `P256Auth` argument of a p256 owner circuit, in the contract's own field names. */
+export interface P256AuthArgument {
+  readonly pk: { readonly x: bigint; readonly y: bigint; readonly identity: false };
+  readonly use_counter: bigint;
+  readonly policy: { readonly rp_id_hash: Uint8Array; readonly origin: Uint8Array };
+  readonly authenticator_data: Uint8Array;
+  readonly sig: { readonly r: bigint; readonly s: bigint };
+  readonly chrome_grease: boolean;
+}
+
+/**
+ * Checks the assertion as `checkP256Assertion` does, then encodes it. `useCounter` is the
+ * counter of the device entry; with one device and no removal it equals `auth_nonce`.
+ */
+export function p256AuthArgument(
+  assertion: P256Assertion,
+  context: P256CheckContext & { readonly useCounter: bigint },
+): P256AuthArgument {
+  if (context.useCounter < 0n || context.useCounter >= 1n << 64n) {
+    throw new RangeError('useCounter must be a Uint<64>.');
+  }
+  const { chromeGrease } = checkP256Assertion(assertion, context);
+  const { publicKey, policy } = context;
+  return {
+    pk: {
+      x: bigEndian(publicKey.subarray(0, 32)),
+      y: bigEndian(publicKey.subarray(32)),
+      identity: false,
+    },
+    use_counter: context.useCounter,
+    policy: { rp_id_hash: policy.rpIdHash.slice(), origin: ascii(policy.origin) },
+    authenticator_data: assertion.authenticatorData.slice(),
+    sig: {
+      r: bigEndian(assertion.signature.subarray(0, 32)),
+      s: bigEndian(assertion.signature.subarray(32)),
+    },
+    chrome_grease: chromeGrease,
+  };
 }
