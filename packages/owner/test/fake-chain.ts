@@ -93,6 +93,7 @@ export class FakeChain {
     },
     ledgerParameters: () => Promise.reject(new Error('not used')),
     zswapEvents: () => Promise.reject(new Error('not used')),
+    contractActions: () => Promise.reject(new Error('not used')),
     transaction: () => Promise.reject(new Error('not used')),
     latestBlockTime: () => Promise.reject(new Error('not used')),
     watchContract: () => {

@@ -25,6 +25,8 @@ export type { Fees } from './fees.js';
 export type { Broadcast, SubmitOptions } from './broadcast.js';
 export {
   IndexerUnreachableError,
+  MAX_CONTRACT_ACTIONS,
+  type ContractAction,
   type ContractState,
   type Indexer,
   type Lookup,

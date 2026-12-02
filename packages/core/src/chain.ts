@@ -31,3 +31,10 @@ export {
   type Payments,
   type PaymentsInput,
 } from './coins/pay.js';
+export {
+  readUnshielded,
+  watchHoldings,
+  type ColorHolding,
+  type Holdings,
+  type HoldingsInput,
+} from './coins/holdings.js';

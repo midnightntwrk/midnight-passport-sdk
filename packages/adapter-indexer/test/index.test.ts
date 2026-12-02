@@ -10,6 +10,7 @@ test('the entry exports createIndexer only, and an indexer has only the seam met
   });
   assert.deepEqual(Object.keys(indexer).sort(), [
     'callInputs',
+    'contractActions',
     'contractState',
     'latestBlockTime',
     'ledgerParameters',

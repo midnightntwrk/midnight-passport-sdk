@@ -79,6 +79,7 @@ export {
 } from './inbox/entry.js';
 export { walkInbox, type InboxLedger, type InboxWalk } from './inbox/walk.js';
 export { fromHex, toHex } from './hex.js';
+export { NIGHT_COLOR, NIGHT_DECIMALS, formatAmount } from './amount.js';
 export { decodeUtf8 } from './utf8.js';
 export {
   AddressError,
@@ -88,6 +89,17 @@ export {
   type ShieldedAddress,
   type UnshieldedAddress,
 } from './address.js';
+export {
+  AccountNotFoundError,
+  readActivity,
+  type ActivityAmount,
+  type ActivityCursor,
+  type ActivityInput,
+  type ActivityKind,
+  type ActivityPage,
+  type ActivityRecord,
+  type PaymentsRead,
+} from './activity.js';
 export {
   CoinStoreFormatError,
   createCoinStore,

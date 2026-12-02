@@ -56,7 +56,7 @@ function chainHttp(chain, ids) {
   /** @param {HttpRequest} request @returns {Promise<HttpResponse>} */
   const indexer = async (request) => {
     const body =
-      /** @type {{ query: string, variables: { address: string, offset: { identifier: string, hash: string } } }} */ (
+      /** @type {{ query: string, variables: { address: string, limit?: number, offset: { identifier: string, hash: string } } }} */ (
         parseJson(String(request.body))
       );
     const state = body.variables?.address ? chain.contract(body.variables.address) : undefined;
@@ -66,6 +66,29 @@ function chainHttp(chain, ids) {
       return ok({ data: { block: head, contract: contractData } });
     }
     if (body.query.includes('HEAD_QUERY')) return ok({ data: { block: head } });
+    if (body.query.includes('CONTRACT_ACTIONS_QUERY')) {
+      const deploy = state && {
+        __typename: 'ContractDeploy',
+        unshieldedBalances: [],
+        transaction: {
+          hash: state.block.hash,
+          block: { ...state.block, timestamp: 1 },
+          identifiers: [],
+          zswapStartIndex: 0,
+          zswapEndIndex: 0,
+          transactionResult: { status: 'SUCCESS' },
+        },
+      };
+      const call = deploy && {
+        ...deploy,
+        __typename: 'ContractCall',
+        entryPoint: 'deposit_unshielded',
+        transaction: { ...deploy.transaction, block: { ...deploy.transaction.block, height: 99 } },
+      };
+      const limit = body.variables.limit ?? 2;
+      const actions = call && deploy && [call, deploy].slice(0, limit);
+      return ok({ data: { contract: actions ? { actions } : null } });
+    }
     if (body.query.includes('LEDGER_PARAMETERS_QUERY')) {
       return ok({ data: { block: head && { ...head, ledgerParameters: '01' } } });
     }
