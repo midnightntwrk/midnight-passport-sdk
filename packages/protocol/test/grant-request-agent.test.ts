@@ -17,7 +17,7 @@ const request = {
   client_id: 'rdns:com.example.agent',
   grantee: { scheme: 'schnorr_jubjub', pk: 'ab'.repeat(64) },
   grants: [{ slot: 0, scope: ['midnight:account:read'] }],
-  read_pk: 'cd'.repeat(32),
+  read_pk: '2a'.repeat(32),
   nonce: '11'.repeat(32),
 };
 const errorOf = (members: Record<string, unknown>) => {

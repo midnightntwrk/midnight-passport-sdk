@@ -24,12 +24,17 @@ export type {
   GrantRequestError,
   GranteeKey,
 } from './grant-request.js';
+export { checkGrantScope, readRequestedGrants, requestedGrantsJson } from './grant-scope.js';
 export type {
   GrantBounds,
   GrantOperation,
   GrantRecipient,
+  GrantScope,
+  GrantScopeCheck,
+  GrantScopeRule,
   RequestedGrant,
-} from './requested-scope.js';
+  RequestedGrantJson,
+} from './grant-scope.js';
 export {
   grantRequestUrl,
   readGrantFragment,

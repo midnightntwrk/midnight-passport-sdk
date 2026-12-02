@@ -10,14 +10,16 @@ import {
   grantRequestDigest,
   grantRequestUrl,
   readGrantFragment,
+  requestedGrantsJson,
   verifyBrowserGrantRequest,
   webauthnGrantProof,
 } from '@midnight-ntwrk/mn-passport-protocol';
-import type { BindingReader, BrowserGrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
+import type { BindingReader, GrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
 
 interface Vectors {
   readonly dapp: {
-    readonly request: BrowserGrantRequest;
+    /** The wire form. */
+    readonly request: Readonly<Record<string, unknown>>;
     readonly request_param: string;
     readonly digest: string;
     readonly client_data_json: string;
@@ -45,6 +47,10 @@ const errorOf = (request: string, proof: string) => {
   return result.ok ? 'ok' : result.error;
 };
 const validProof = vectors.authorizer[0]?.proof ?? '';
+const wireOf = (request: GrantRequest<object>) => ({
+  ...request,
+  grants: requestedGrantsJson(request.grants),
+});
 
 for (const vector of vectors.authorizer) {
   test(`authorizer vector: ${vector.name} is ${vector.result}`, () => {
@@ -61,7 +67,7 @@ test('dApp vector: the digest, and a proof built from the raw assertion bytes', 
   });
   const result = verifyBrowserGrantRequest(dapp.request_param, encodeGrantProof(proof));
   assert.ok(result.ok);
-  assert.deepEqual(result.request, dapp.request);
+  assert.deepEqual(wireOf(result.request), dapp.request);
   assert.equal(hex(result.rpIdHash), dapp.rp_id_hash);
   assert.equal(hex(result.digest), dapp.digest);
 });
@@ -71,9 +77,12 @@ test('a request round-trips through encode and decode', () => {
     members: ['redirect_uri', 'state'],
     read: ({ redirect_uri, state }) => ({ redirect_uri, state }),
   };
-  const result = decodeGrantRequest(encodeGrantRequest(dapp.request), binding);
+  const first = decodeGrantRequest(dapp.request_param, binding);
+  assert.ok(first.ok);
+  const result = decodeGrantRequest(encodeGrantRequest(first.request), binding);
   assert.ok(result.ok);
-  assert.deepEqual(result.request, dapp.request);
+  assert.deepEqual(result.request, first.request);
+  assert.deepEqual(wireOf(result.request), dapp.request);
 });
 
 test('client_id must be a normalized web origin, and redirect_uri must be on it', () => {

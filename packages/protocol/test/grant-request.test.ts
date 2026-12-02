@@ -18,7 +18,8 @@ const labelBinding: BindingReader<{ label: string }> = {
     typeof object.label === 'string' ? { label: object.label } : 'invalid_request',
 };
 
-const request: GrantRequest<object> = {
+// The wire form, written out, so a fault in the scope codec cannot hide here.
+const wire = {
   v: { major: 2, minor: 0 },
   chain: 'midnight:preview',
   aud: 'https://passport.example',
@@ -42,6 +43,28 @@ const request: GrantRequest<object> = {
   ],
   nonce: hex('11'),
 };
+const request: GrantRequest<object> = {
+  ...wire,
+  grantee: { scheme: 'ecdsa_secp256r1_webauthn', pk: hex('ab') + hex('cd') },
+  grants: [
+    {
+      slot: 0,
+      scope: {
+        operations: ['withdraw_unshielded'],
+        read: false,
+        bounds: {
+          color: hex('00'),
+          perCallCap: 100n,
+          cap: 1000n,
+          maxCoinValue: 100n,
+          expiresAt: null,
+          recipient: null,
+          caller: null,
+        },
+      },
+    },
+  ],
+};
 
 // Built with Buffer, not with the package, so a fault in the encoder cannot hide here.
 const param = (value: unknown, space?: number) =>
@@ -60,7 +83,7 @@ test('the digest is SHA-256 of the tag padded to 64 bytes and the parameter text
 });
 
 test('decode returns the object and the digest of the text as received, not of a new copy', () => {
-  const spaced = param(request, 2);
+  const spaced = param(wire, 2);
   const result = decodeGrantRequest(spaced, noBinding);
   assert.ok(result.ok);
   assert.deepEqual(result.request, request);
@@ -69,23 +92,23 @@ test('decode returns the object and the digest of the text as received, not of a
 });
 
 test('a newer major with a new member is unsupported_version, not invalid_request', () => {
-  assert.equal(errorOf({ ...request, v: { major: 3, minor: 0 }, extra: 1 }), 'unsupported_version');
-  assert.equal(errorOf({ ...request, v: { major: 2, minor: 7 } }), 'ok');
+  assert.equal(errorOf({ ...wire, v: { major: 3, minor: 0 }, extra: 1 }), 'unsupported_version');
+  assert.equal(errorOf({ ...wire, v: { major: 2, minor: 7 } }), 'ok');
 });
 
 test('a malformed version is invalid_request', () => {
-  assert.equal(errorOf({ ...request, v: 2 }), 'invalid_request');
-  assert.equal(errorOf({ ...request, v: { major: 2 } }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, v: 2 }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, v: { major: 2 } }), 'invalid_request');
 });
 
 test('the member set is strict, and a binding adds only its own members', () => {
-  assert.equal(errorOf({ ...request, label: 'x' }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, label: 'x' }), 'invalid_request');
   // JSON drops an undefined member.
-  assert.equal(errorOf({ ...request, nonce: undefined }), 'invalid_request');
-  const labeled = decodeGrantRequest(param({ ...request, label: 'bot' }), labelBinding);
+  assert.equal(errorOf({ ...wire, nonce: undefined }), 'invalid_request');
+  const labeled = decodeGrantRequest(param({ ...wire, label: 'bot' }), labelBinding);
   assert.ok(labeled.ok);
   assert.equal(labeled.request.label, 'bot');
-  assert.deepEqual(decodeGrantRequest(param(request), labelBinding), {
+  assert.deepEqual(decodeGrantRequest(param(wire), labelBinding), {
     ok: false,
     error: 'invalid_request',
   });
@@ -93,7 +116,7 @@ test('the member set is strict, and a binding adds only its own members', () => 
 
 test('a text that is not canonical base64url of ASCII JSON is invalid_request', () => {
   // A length that is not a multiple of 3 leaves spare bits in the last character.
-  const base = JSON.stringify(request);
+  const base = JSON.stringify(wire);
   const json = base.length % 3 === 0 ? `${base} ` : base;
   assert.notEqual(json.length % 3, 0);
   const text = Buffer.from(json).toString('base64url');
@@ -103,7 +126,7 @@ test('a text that is not canonical base64url of ASCII JSON is invalid_request', 
   for (const bad of [
     `${text}=`,
     text.slice(0, -1) + alphabet.charAt(last ^ 1),
-    Buffer.from(JSON.stringify({ ...request, chain: 'midnight:prévieẃ' })).toString('base64url'),
+    Buffer.from(JSON.stringify({ ...wire, chain: 'midnight:prévieẃ' })).toString('base64url'),
     Buffer.from('[1]').toString('base64url'),
   ]) {
     assert.deepEqual(decodeGrantRequest(bad, noBinding), { ok: false, error: 'invalid_request' });
@@ -112,38 +135,42 @@ test('a text that is not canonical base64url of ASCII JSON is invalid_request', 
 
 test('an unknown scheme is unsupported_scheme; a k256 key needs its envelope', () => {
   assert.equal(
-    errorOf({ ...request, grantee: { scheme: 'schnorr_bip340', pk: hex('ab') + hex('cd') } }),
+    errorOf({ ...wire, grantee: { scheme: 'schnorr_bip340', pk: hex('ab') + hex('cd') } }),
     'unsupported_scheme',
   );
   const k1 = { scheme: 'ecdsa_secp256k1_sha256', pk: hex('ab') + hex('cd') };
-  assert.equal(errorOf({ ...request, grantee: k1 }), 'invalid_request');
-  assert.equal(errorOf({ ...request, grantee: { ...k1, envelope: 1 } }), 'ok');
-  assert.equal(errorOf({ ...request, grantee: { ...k1, envelope: 2 } }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, grantee: k1 }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, grantee: { ...k1, envelope: 1 } }), 'ok');
+  assert.equal(errorOf({ ...wire, grantee: { ...k1, envelope: 2 } }), 'invalid_request');
 });
 
-test('scope refusals are invalid_scope', () => {
-  const [grant] = request.grants;
+test('a grants error is the request error, and read needs read_pk', () => {
+  const [grant] = wire.grants;
+  assert.equal(errorOf({ ...wire, grants: [{ ...grant, bounds: undefined }] }), 'invalid_scope');
   const read = { slot: 1, scope: ['midnight:account:read'] };
-  assert.equal(errorOf({ ...request, grants: [grant, read] }), 'ok');
-  assert.equal(
-    errorOf({ ...request, grants: [{ ...read, scope: ['midnight:account:signin'] }] }),
-    'invalid_scope',
-  );
-  assert.equal(errorOf({ ...request, grants: [grant, { ...read, slot: 0 }] }), 'invalid_scope');
-  assert.equal(
-    errorOf({ ...request, grants: [{ ...read, bounds: grant?.bounds }] }),
-    'invalid_scope',
-  );
-  assert.equal(errorOf({ ...request, grants: [{ ...grant, bounds: undefined }] }), 'invalid_scope');
+  assert.equal(errorOf({ ...wire, grants: [grant, read] }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, grants: [grant, read], read_pk: hex('2a') }), 'ok');
+  // A shielded withdraw implies read.
+  const shielded = { ...grant, scope: ['midnight:account:withdraw_shielded'] };
+  assert.equal(errorOf({ ...wire, grants: [shielded] }), 'invalid_request');
 });
 
-test('an amount must be a canonical Uint<128> decimal', () => {
-  const [grant] = request.grants;
-  const withCap = (cap: string) =>
-    errorOf({ ...request, grants: [{ ...grant, bounds: { ...grant?.bounds, cap } }] });
-  assert.equal(withCap((2n ** 128n - 1n).toString()), 'ok');
-  assert.equal(withCap((2n ** 128n).toString()), 'invalid_request');
-  assert.equal(withCap('0100'), 'invalid_request');
+test('a read_pk of low order or not below p is invalid_request', () => {
+  const withKey = (read_pk: string) =>
+    errorOf({ ...wire, grants: [{ slot: 0, scope: ['midnight:account:read'] }], read_pk });
+  assert.equal(withKey(hex('00')), 'invalid_request');
+  assert.equal(
+    withKey('5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157'),
+    'invalid_request',
+  );
+  // p itself, which reads as 0.
+  assert.equal(withKey(`ed${'ff'.repeat(30)}7f`), 'invalid_request');
+  assert.equal(withKey(`09${'00'.repeat(31)}`), 'ok');
+});
+
+test('encode writes the scope in its wire form', () => {
+  const text = encodeGrantRequest(request);
+  assert.deepEqual(JSON.parse(Buffer.from(text, 'base64url').toString('ascii')), wire);
 });
 
 test('the proof member set depends on its type', () => {

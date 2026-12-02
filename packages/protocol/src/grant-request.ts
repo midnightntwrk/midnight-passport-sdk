@@ -1,11 +1,12 @@
+import { bytesToNumberLE } from '@noble/curves/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { concatBytes } from '@noble/hashes/utils.js';
+import { concatBytes, hexToBytes } from '@noble/hashes/utils.js';
 import { isBase64url, toBase64url } from './base64url.js';
 import { DOMAIN_TAGS } from './domain-tags.js';
 import { hasMembers, isHex32, isMembers, isUint, readJsonParam } from './members.js';
 import type { Members } from './members.js';
-import { readRequestedGrants } from './requested-scope.js';
-import type { RequestedGrant } from './requested-scope.js';
+import { readRequestedGrants, requestedGrantsJson } from './grant-scope.js';
+import type { RequestedGrant } from './grant-scope.js';
 import { checkProtocolVersion } from './version.js';
 import type { ProtocolVersion } from './version.js';
 
@@ -79,6 +80,17 @@ TAG.set(Uint8Array.from(DOMAIN_TAGS.grantRequest, (char) => char.charCodeAt(0)))
 const HEX64 = /^[0-9a-f]{128}$/;
 const isKey = (value: unknown): value is string => typeof value === 'string' && HEX64.test(value);
 const SIGNATURE = /^(?:[0-9a-f]{128}|[0-9a-f]{192})$/;
+const X25519_P = 2n ** 255n - 19n;
+// The canonical X25519 points of order 1, 2, 4 and 8. Each gives an all-zero shared secret.
+const LOW_ORDER: ReadonlySet<string> = new Set([
+  '00'.repeat(32),
+  `01${'00'.repeat(31)}`,
+  'e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800',
+  '5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157',
+  `ec${'ff'.repeat(30)}7f`,
+]);
+const isReadPk = (value: unknown): value is string =>
+  isHex32(value) && !LOW_ORDER.has(value) && bytesToNumberLE(hexToBytes(value)) < X25519_P;
 
 function jsonParam(value: object): string {
   const text = JSON.stringify(value);
@@ -88,7 +100,7 @@ function jsonParam(value: object): string {
 
 /** The `request` parameter. Sign and send this exact string; never serialize the request again. */
 export function encodeGrantRequest<B extends object>(request: GrantRequest<B>): string {
-  return jsonParam(request);
+  return jsonParam({ ...request, grants: requestedGrantsJson(request.grants) });
 }
 
 export function encodeGrantProof(proof: GrantProof): string {
@@ -149,7 +161,7 @@ export function decodeGrantRequest<B extends object>(
     !isUint(exp) ||
     typeof client_id !== 'string' ||
     (account !== undefined && !isHex32(account)) ||
-    (read_pk !== undefined && !isHex32(read_pk)) ||
+    (read_pk !== undefined && !isReadPk(read_pk)) ||
     !isHex32(nonce)
   ) {
     return fail('invalid_request');
@@ -158,6 +170,9 @@ export function decodeGrantRequest<B extends object>(
   if (typeof grantee === 'string') return fail(grantee);
   const grants = readRequestedGrants(object.grants);
   if (typeof grants === 'string') return fail(grants);
+  if (read_pk === undefined && grants.some((grant) => grant.scope.read)) {
+    return fail('invalid_request');
+  }
   const bound = binding.read(object);
   if (typeof bound === 'string') return fail(bound);
   const core: GrantRequestCore = {
