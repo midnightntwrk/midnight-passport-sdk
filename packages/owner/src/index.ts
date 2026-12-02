@@ -22,3 +22,35 @@ export {
   type PasskeyReason,
   type PasskeySite,
 } from './passkey.js';
+export { planBirth, WaveTooLargeError } from './deploy/plan.js';
+export type { BirthPlan, BirthPlanOptions, WaveKind, WavePrice } from './deploy/plan.js';
+export { createWavePrice } from './deploy/price.js';
+export type { Ledger, WavePriceOptions } from './deploy/price.js';
+export { AuthorityKeyMismatchError, PrfUnavailableError, prfInputs } from './kernel/index.js';
+export type { PrfInputs, PrfResult } from './kernel/index.js';
+export { openAuthority, openViewing, prepareBirth, ViewingWrapError } from './deploy/birth.js';
+export type {
+  AccBirthModule,
+  Birth,
+  BirthOptions,
+  BirthPasskey,
+  SessionPasskey,
+} from './deploy/birth.js';
+export { Kernel, SecretHandle } from './kernel/index.js';
+export type { AuthorityKey } from './kernel/index.js';
+export { DeployRecordInvalidError, loadRecord } from './deploy/record.js';
+export type { BirthRecord } from './deploy/record.js';
+export { activationCall } from './deploy/activate.js';
+export type { ActivationOptions } from './deploy/activate.js';
+export { runBirth } from './deploy/run.js';
+export type { DeployProgress, RunOptions } from './deploy/run.js';
+export {
+  AccountExistsError,
+  AccountMismatchError,
+  assertNoAccount,
+  lookupAccount,
+  saveRecord,
+} from './account.js';
+export type { AccLookupModule, AccountLedger, AccountLookup, LookupOptions } from './account.js';
+export { AuthorityRetiredError, grantSpendCircuits, planAddition } from './deploy/add.js';
+export type { AdditionOptions } from './deploy/add.js';
