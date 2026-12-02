@@ -54,6 +54,7 @@ export {
   type DeviceOperationArgs,
   type ShieldedCoin,
 } from './keys/challenge.js';
+export { checkAgentGrantRequest, type AgentGrantRequestCheck } from './keys/grant-request.js';
 export { StaleNonceError, assertFresh } from './keys/nonce.js';
 export {
   createSoftwareKeyProvider,

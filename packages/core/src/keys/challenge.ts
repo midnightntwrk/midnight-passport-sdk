@@ -1,3 +1,4 @@
+import { jubjub } from '@noble/curves/misc.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ascii, concat } from '../bytes.js';
 import {
@@ -73,6 +74,13 @@ export interface DeviceChallenge {
   readonly authNonce: bigint;
 }
 
+// `compute_public_point_with_jubjub(1)` of the contract. It is not noble's base point.
+export const JUBJUB_GENERATOR: ReturnType<typeof jubjub.Point.fromAffine> = jubjub.Point.fromAffine(
+  {
+    x: 0x3ea5c4673a121ca35ed37ee3b172f5ee04315c657fbe375f512dfea318d56fe5n,
+    y: 0x57137b83ea6edb4f78f7d30d3f616cb3b9aa6e8e40808413c10cea38d50c55cbn,
+  },
+);
 export const JUBJUB_ORDER = 0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7n;
 // About 1 try in 18 passes, so 2^16 tries all fail with a chance below 2^-5000.
 const GRIND_LIMIT = 1n << 16n;
