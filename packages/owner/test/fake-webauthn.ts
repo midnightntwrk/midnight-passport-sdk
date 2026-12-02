@@ -33,6 +33,9 @@ export interface FakeAuthenticator {
   lastUserId: Uint8Array | undefined;
 }
 
+/** The authenticator's PRF of an `eval` input. */
+export const prf = (input: Uint8Array): Uint8Array => input.map((byte) => byte ^ 0x5a);
+
 /** An authenticator in memory with one ES256 credential. */
 export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
   authenticator: FakeAuthenticator;
@@ -57,7 +60,6 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
       };
       const json = authenticator.createClientData?.(fields) ?? fields;
       const spki = Uint8Array.from([...SPKI, ...p256.getPublicKey(secretKey, false)]);
-      const prf = (input: Uint8Array) => input.map((byte) => byte ^ 0x5a);
       const inputs = authenticator.prfAtCreate ? options.prf : undefined;
       authenticator.createdPrf = inputs && {
         first: prf(inputs.first),
@@ -86,7 +88,10 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
         authenticatorData,
         signature: p256.sign(digest, key, { prehash: false, format: 'der' }),
         userHandle: undefined,
-        prf: undefined,
+        prf: options.prf && {
+          first: prf(options.prf.first),
+          ...(options.prf.second ? { second: prf(options.prf.second) } : {}),
+        },
         userVerified: (authenticator.flags & 0x04) !== 0,
       });
     },

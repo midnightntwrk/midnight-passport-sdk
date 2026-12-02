@@ -43,7 +43,7 @@ async function liveAccount(): Promise<{
   const { key: authority, wrapped } = await AuthorityKey.create(ledger, prf());
   const record = testRecord(authority.verifyingKey, Buffer.from(wrapped.wrap).toString('hex'));
   const run = async (r: Awaited<ReturnType<typeof loadRecord>>) => {
-    assert.ok(r);
+    assert.ok(r?.version === 1);
     // A later session opens the key again from the stored wrap.
     const again = await openAuthority(
       ledger,

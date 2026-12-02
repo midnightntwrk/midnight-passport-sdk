@@ -21,7 +21,7 @@ import {
   type WrappedKey,
   type WrapSource,
 } from '../kernel/index.js';
-import type { BirthPlan } from './plan.js';
+import { requireActivation, type BirthPlan } from './plan.js';
 import { VERIFIER_KEY_VERSION, type Ledger } from './price.js';
 import type { BirthRecord } from './record.js';
 
@@ -144,6 +144,7 @@ export function contractPolicy(policy: WebAuthnPolicy): ContractPolicy {
  */
 export async function prepareBirth(options: BirthOptions): Promise<Birth> {
   const { ledger, kernel, module, passkey, plan } = options;
+  requireActivation(plan, 0);
   const created = passkey.created;
   const prf =
     created?.first !== undefined && created.second !== undefined
@@ -155,7 +156,7 @@ export async function prepareBirth(options: BirthOptions): Promise<Birth> {
   const salt = options.randomBytes(32);
   const pk = contractPoint(passkey.publicKey);
   const policy = contractPolicy(passkey.policy);
-  // TODO: use the signed bootstrap (mode 1) when the SDK has its birth.
+  // TODO: drop the mode 0 birth once the SDK activates a mode 1 birth.
   const boot = module.pureCircuits.derive_boot_commitment_with_p256(salt, pk, policy);
   // Mode 0 is the legacy boot commitment. It requires a zero network.
   const constructed = await construct(

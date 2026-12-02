@@ -14,7 +14,8 @@ import {
 import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 import { contractPoint, contractPolicy } from './deploy/birth.js';
-import { loadRecord, writeRecord, type BirthRecord } from './deploy/record.js';
+import { ACTIVATION_CIRCUIT } from './deploy/plan.js';
+import { loadRecord, writeRecord, type AnyBirthRecord } from './deploy/record.js';
 
 const POINTER = 'passport:account:v1';
 
@@ -42,10 +43,10 @@ export interface AccLookupModule {
 
 export type AccountLookup =
   | { readonly state: 'none' }
-  | { readonly state: 'deploying'; readonly record: BirthRecord }
+  | { readonly state: 'deploying'; readonly record: AnyBirthRecord }
   | {
       readonly state: 'ready';
-      readonly record: BirthRecord;
+      readonly record: AnyBirthRecord;
       /** With status `unsupported`, build no call for this account. */
       readonly binding: Identified;
       /** The use counter of this passkey's device entry, for its next signature. */
@@ -91,7 +92,7 @@ export async function assertNoAccount(store: LocalStore): Promise<void> {
  * Saves the record and claims its account for this device, so a reload keeps the birth. A record
  * of another claimed account rejects. A stored record of the same account is replaced.
  */
-export async function saveRecord(store: LocalStore, record: BirthRecord): Promise<void> {
+export async function saveRecord(store: LocalStore, record: AnyBirthRecord): Promise<void> {
   const address = await pointer(store);
   if (address !== undefined && address !== record.address) throw new AccountExistsError(address);
   // The record goes first, so a pointer always has a record.
@@ -129,11 +130,15 @@ export async function lookupWith(
   if (state === undefined) return { state: 'deploying', record };
 
   const binding = await identify(await readDeployedCircuits(state.bytes));
-  const { arms } = binding;
-  if (arms.p256 === 'absent') throw new AccountMismatchError();
+  if (binding.arms.p256 === 'absent') throw new AccountMismatchError();
   const ledger = options.module.ledger(state.bytes);
-  const birthDone = arms.shared === 'complete' && arms.p256 === 'complete';
+  // The p256 arm holds the activation of both modes, and a birth deploys only its own.
+  const other = ACTIVATION_CIRCUIT[record.version === 2 ? 0 : 1];
+  const { missing } = binding;
+  const birthDone = [...missing.shared, ...missing.p256].every((c) => c === other);
   if (!ledger.booted || !birthDone) return { state: 'deploying', record };
+  // TODO: find the device entry of a mode 1 record when the SDK activates one.
+  if (record.version === 2) return { state: 'deploying', record };
 
   const useCounter = liveUseCounter(
     options.module,

@@ -24,10 +24,20 @@ export {
   type PasskeySite,
 } from './passkey.js';
 export { planBirth, WaveTooLargeError } from './deploy/plan.js';
-export type { BirthPlan, BirthPlanOptions, WaveKind, WavePrice } from './deploy/plan.js';
+export type {
+  BirthPlan,
+  BirthPlanOptions,
+  BootstrapMode,
+  WaveKind,
+  WavePrice,
+} from './deploy/plan.js';
 export { createWavePrice } from './deploy/price.js';
 export type { Ledger, WavePriceOptions } from './deploy/price.js';
-export { AuthorityKeyMismatchError, PrfUnavailableError, prfInputs } from './kernel/index.js';
+export {
+  AuthorityKeyMismatchError,
+  DeviceKeyLostError,
+  PrfUnavailableError,
+} from './kernel/index.js';
 export type { PrfInputs, PrfResult } from './kernel/index.js';
 export { openAuthority, openViewing, prepareBirth, ViewingWrapError } from './deploy/birth.js';
 export type {
@@ -40,9 +50,17 @@ export type {
 export { Kernel, SecretHandle } from './kernel/index.js';
 export type { AuthorityKey } from './kernel/index.js';
 export { DeployRecordInvalidError, loadRecord } from './deploy/record.js';
-export type { BirthRecord } from './deploy/record.js';
-export { activationCall } from './deploy/activate.js';
-export type { ActivationOptions } from './deploy/activate.js';
+export type { AnyBirthRecord, BirthRecord, SignedBirthRecord } from './deploy/record.js';
+export { prepareSignedBirth, registerPasskey } from './deploy/signed-birth.js';
+export type {
+  AccSignedBirthModule,
+  RegisterOptions,
+  SignedBirth,
+  SignedBirthOptions,
+} from './deploy/signed-birth.js';
+export type { BootstrapNetwork } from './deploy/signed-boot.js';
+export { activationCall, signedActivationCall } from './deploy/activate.js';
+export type { ActivationOptions, SignedActivationOptions } from './deploy/activate.js';
 export { runBirth } from './deploy/run.js';
 export type { DeployProgress, RunOptions } from './deploy/run.js';
 export {
