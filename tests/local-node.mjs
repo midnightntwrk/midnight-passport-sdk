@@ -211,11 +211,12 @@ async function genesisHash() {
 
 /**
  * Runs one full mode 1 birth with a fake passkey. Each account has its own store, as each device
- * holds one account.
+ * holds one account. With `grants: false`, the account is born with no grant-spend set.
  * @param {Local} local
  * @param {(progress: DeployProgress) => void} [onProgress]
+ * @param {{ grants?: boolean }} [options]
  */
-export async function birth(local, onProgress) {
+export async function birth(local, onProgress, { grants = true } = {}) {
   const { ledger, artifact, acc, verifierKey } = local;
   const { manifest } = artifact;
   const { authenticator, webauthn } = fakeAuthenticator(randomBytes(32));
@@ -245,7 +246,11 @@ export async function birth(local, onProgress) {
     networkId: NETWORK_ID,
     verifierKeys: keys,
   });
-  const plan = planBirth({ manifest, price });
+  const full = planBirth({ manifest, price });
+  // The grant-spend set has updates of its own.
+  const plan = grants
+    ? full
+    : { ...full, updates: full.updates.filter((w) => !w.some((c) => grantSpend.includes(c))) };
   const kernel = new Kernel();
   const born = await prepareSignedBirth({
     ledger,
@@ -297,6 +302,7 @@ export async function birth(local, onProgress) {
     return {
       record,
       plan,
+      price,
       kernel,
       viewing: born.viewing,
       address,
