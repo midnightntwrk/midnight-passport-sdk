@@ -1,10 +1,11 @@
 import {
+  clearTimer,
+  setTimer,
   CancelledError,
   type BlockRef,
   type CallOptions,
   type ContractAddress,
 } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, setTimer } from './globals.js';
 import { decodeHex } from './hex.js';
 import { isRecord, ownSignal, postJson, type Endpoint } from './transport.js';
 

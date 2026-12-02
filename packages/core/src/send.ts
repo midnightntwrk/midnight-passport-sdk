@@ -11,6 +11,7 @@ import { CancelledError, TimeoutError } from './seams/errors.js';
 import type { Fees } from './seams/fees.js';
 import type { Indexer } from './seams/indexer.js';
 import type { PaidTransaction, ProvenTransaction, TransactionStatus } from './seams/transaction.js';
+import { clearTimer, setTimer } from './timer.js';
 
 export interface SendSeams {
   readonly fees: Fees;
@@ -119,12 +120,6 @@ export interface Sender {
   ): Promise<TransactionStatus>;
 }
 
-// `core` has no platform types. Every supported runtime has these timers.
-const host = globalThis as typeof globalThis & {
-  setTimeout(run: () => void, ms: number): unknown;
-  clearTimeout(handle: unknown): void;
-};
-
 const MAX_WAIT_MS = 30_000;
 // A host timer fires a longer delay at once.
 const MAX_TIMER_MS = 2_147_483_647;
@@ -158,10 +153,10 @@ function sleep(ms: number, signal: AbortSignalLike | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new CancelledError('caller'));
     const onAbort = (): void => {
-      host.clearTimeout(timer);
+      clearTimer(timer);
       reject(new CancelledError('caller'));
     };
-    const timer = host.setTimeout(
+    const timer = setTimer(
       () => {
         signal?.removeEventListener('abort', onAbort);
         resolve();
@@ -231,16 +226,13 @@ export function createSender(seams: SendSeams, limits: SendLimits = {}): Sender 
       let settled = false;
       const finish = (settle: () => void): void => {
         settled = true;
-        host.clearTimeout(timer);
+        clearTimer(timer);
         signal?.removeEventListener('abort', onAbort);
         stop?.();
         settle();
       };
       const onAbort = (): void => finish(() => reject(new CancelledError('caller')));
-      const timer = host.setTimeout(
-        () => finish(() => reject(new TimeoutError(timeoutMs))),
-        timeoutMs,
-      );
+      const timer = setTimer(() => finish(() => reject(new TimeoutError(timeoutMs))), timeoutMs);
       signal?.addEventListener('abort', onAbort);
       // A watch error is not the end: the indexer adapter goes on and emits again.
       let unsubscribe: () => void;

@@ -1,28 +1,23 @@
 import {
   CancelledError,
   PaymentExpiredError,
-  TimeoutError,
+  checkTimerMs,
+  clearTimer,
+  openCall as openCoreCall,
+  setTimer,
+  untilEnded,
   type AbortSignalLike,
   type BlockRef,
   type Broadcast,
   type Indexer,
   type NodeRefusedError,
   type PaidTransaction,
-  type PassportError,
   type Platform,
   type TransactionId,
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
 import { checkCallIndex, extrinsicHex, type CallIndex } from './extrinsic.js';
-import {
-  checkMs,
-  checkUrl,
-  clearTimer,
-  hostWebSocket,
-  isSocketUrl,
-  newAbortController,
-  setTimer,
-} from './host.js';
+import { checkUrl, hostWebSocket, isSocketUrl } from './host.js';
 import { earliestTtl, loadLedger } from './ledger.js';
 import {
   createNodeClient,
@@ -74,11 +69,11 @@ export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
   const socket = isSocketUrl(url) ? (options.webSocket ?? hostWebSocket()) : undefined;
   if (isSocketUrl(url) && !socket) throw new TypeError('url needs a WebSocket, and none is here.');
   const callIndex = checkCallIndex(options.callIndex ?? DEFAULT_CALL_INDEX);
-  const pollMs = checkMs('pollMs', options.pollMs ?? 1_000);
-  const requestTimeoutMs = checkMs('requestTimeoutMs', options.requestTimeoutMs ?? 10_000);
+  const pollMs = checkTimerMs('pollMs', options.pollMs ?? 1_000);
+  const requestTimeoutMs = checkTimerMs('requestTimeoutMs', options.requestTimeoutMs ?? 10_000);
   const node = createNodeClient(options.platform, url, requestTimeoutMs, socket);
   const { indexer, platform } = options;
-  const expiryMarginMs = checkMs('expiryMarginMs', options.expiryMarginMs ?? 150_000);
+  const expiryMarginMs = checkTimerMs('expiryMarginMs', options.expiryMarginMs ?? 150_000);
   // Keyed by extrinsic, because two payments of one proof can share an id.
   const kept = new Map<string, Kept>();
   const keep = (hex: string, entry: Kept): void => {
@@ -90,7 +85,7 @@ export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
 
   return {
     async submit(tx, { until, timeoutMs, signal }) {
-      checkMs('timeoutMs', timeoutMs);
+      checkTimerMs('timeoutMs', timeoutMs);
       if (signal?.aborted) throw new CancelledError('caller');
       const hex = extrinsicHex(tx.bytes, callIndex);
       const earlier = kept.get(hex);
@@ -268,23 +263,15 @@ const inBlock = (id: TransactionId, block: BlockRef): TransactionStatus => ({
 });
 
 function openCall(signal: AbortSignalLike | undefined, timeoutMs: number) {
-  const controller = newAbortController();
-  let rejectEnded: (error: PassportError) => void = () => undefined;
-  const ended = new Promise<never>((_, reject) => (rejectEnded = reject));
-  ended.catch(() => undefined);
-  // A second end changes nothing: a settled promise and an aborted signal stay as they are.
-  const end = (error: PassportError): void => {
-    rejectEnded(error);
-    controller.abort();
-  };
-  const onAbort = (): void => end(new CancelledError('caller'));
-  signal?.addEventListener('abort', onAbort);
-  const timer = setTimer(() => end(new TimeoutError(timeoutMs)), timeoutMs);
+  const call = openCoreCall(signal, timeoutMs);
   let wake = (): void => undefined;
-  // `ended` rejects before the abort reaches the work, so the end's error wins.
-  const guard = <A>(work: Promise<A>): Promise<A> => Promise.race([work, ended]);
+  const guard = <A>(work: Promise<A>): Promise<A> => {
+    // Work that fails after the call ended has no reader.
+    work.catch(() => undefined);
+    return untilEnded(call, () => work);
+  };
   return {
-    signal: controller.signal,
+    signal: call.signal,
     guard,
     sleep: (ms: number) =>
       guard(
@@ -300,8 +287,7 @@ function openCall(signal: AbortSignalLike | undefined, timeoutMs: number) {
     wake: () => wake(),
     close() {
       wake();
-      clearTimer(timer);
-      signal?.removeEventListener('abort', onAbort);
+      call.close();
     },
   };
 }

@@ -3,19 +3,14 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers';
 import { inspect } from 'node:util';
 import {
-  CancelledError,
   NetworkError,
   PassportError,
+  openCall,
+  type Clock,
   type HttpRequest,
   type HttpResponse,
 } from '@midnight-ntwrk/mn-passport-core';
-import {
-  createTransport,
-  openCall,
-  serviceUrl,
-  untilEnded,
-  type Clock,
-} from '../dist/transport.js';
+import { createTransport, serviceUrl } from '../dist/transport.js';
 
 // Virtual time: when the process is idle, the earliest timer fires and the clock jumps to it.
 function virtualClock(
@@ -221,39 +216,6 @@ test('an abort a few microtasks after the credential never sends on an ended cal
       (error: unknown) => assert.equal(Reflect.get(error as object, '_tag'), 'CancelledError'),
     );
     assert.deepEqual(sentAborted.filter(Boolean), [], `depth ${depth}`);
-  }
-});
-
-test('close clears the deadline timer and the caller listener', async () => {
-  let listeners = 0;
-  const signal = {
-    aborted: false,
-    addEventListener: () => {
-      listeners++;
-    },
-    removeEventListener: () => {
-      listeners--;
-    },
-  };
-  const clock = virtualClock();
-  const call = openCall(signal, 1000, clock);
-  assert.equal(listeners, 1);
-  call.close();
-  assert.equal(listeners, 0);
-  assert.equal(clock.pending(), 0);
-  assert.equal(call.signal.aborted, true);
-});
-
-test('close rejects work still in flight with CancelledError, never with undefined', async () => {
-  const call = openCall(undefined, 1000, virtualClock());
-  const pending = untilEnded(call, () => new Promise<never>(() => {}));
-  call.close();
-  await assert.rejects(pending, (error) => error instanceof CancelledError);
-});
-
-test('a timeout that a host timer cannot hold throws RangeError', () => {
-  for (const timeoutMs of [Infinity, Number.NaN, -1, 1.5, 2 ** 31]) {
-    assert.throws(() => openCall(undefined, timeoutMs), RangeError, String(timeoutMs));
   }
 });
 

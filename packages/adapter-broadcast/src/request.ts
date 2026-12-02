@@ -1,11 +1,13 @@
 import {
   CancelledError,
+  openCall,
+  untilEnded,
   type AbortSignalLike,
   type HttpRequest,
   type HttpResponse,
   type Platform,
 } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, decodeUtf8, newAbortController, setTimer } from './host.js';
+import { decodeUtf8 } from './host.js';
 
 export type Answer =
   { readonly ok: true; readonly response: HttpResponse } | { readonly ok: false };
@@ -14,38 +16,25 @@ export type Answer =
  * One request, bounded by `timeoutMs`. An abort of `signal` rejects with
  * `CancelledError`. A network failure or the timeout is `{ ok: false }`.
  */
-export function send(
+export async function send(
   platform: Platform,
   request: Omit<HttpRequest, 'signal'>,
   signal: AbortSignalLike | undefined,
   timeoutMs: number,
 ): Promise<Answer> {
-  if (signal?.aborted) return Promise.reject(new CancelledError('caller'));
-  const controller = newAbortController();
-  return new Promise<Answer>((resolve, reject) => {
-    let done = false;
-    const finish = (settle: () => void): void => {
-      if (done) return;
-      done = true;
-      clearTimer(timer);
-      signal?.removeEventListener('abort', onAbort);
-      settle();
-    };
-    // The platform rejects an aborted request, but a wait must not depend on it.
-    const onAbort = (): void => {
-      controller.abort();
-      finish(() => reject(new CancelledError('caller')));
-    };
-    const timer = setTimer(() => {
-      controller.abort();
-      finish(() => resolve({ ok: false }));
-    }, timeoutMs);
-    signal?.addEventListener('abort', onAbort);
-    platform.http({ ...request, signal: controller.signal }).then(
-      (response) => finish(() => resolve({ ok: true, response })),
-      () => finish(() => resolve({ ok: false })),
+  const call = openCall(signal, timeoutMs);
+  try {
+    const response = await untilEnded(call, () =>
+      platform.http({ ...request, signal: call.signal }),
     );
-  });
+    return { ok: true, response };
+  } catch {
+    const ended = call.ended();
+    if (ended instanceof CancelledError) throw ended;
+    return { ok: false };
+  } finally {
+    call.close();
+  }
 }
 
 /** Header names are matched without case. */

@@ -1,5 +1,4 @@
-import type { ContractAddress } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, setTimer } from './globals.js';
+import { clearTimer, setTimer, type ContractAddress } from '@midnight-ntwrk/mn-passport-core';
 import type { Timing } from './poll.js';
 
 /** The members of a WebSocket that the adapter uses. */

@@ -1,13 +1,14 @@
 import {
   CancelledError,
   NodeRefusedError,
+  clearTimer,
   nodeRefusal,
+  setTimer,
   type AbortSignalLike,
   type PaidTransaction,
   type Platform,
 } from '@midnight-ntwrk/mn-passport-core';
 import { extrinsicHex, type CallIndex } from './extrinsic.js';
-import { clearTimer, setTimer } from './host.js';
 import { field, json, send } from './request.js';
 
 /** The members of a WebSocket that the node client uses. */

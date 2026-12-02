@@ -12,13 +12,14 @@ import {
   ProofExpiredError,
   RefusalError,
   SponsorUnavailableError,
+  checkTimerMs,
   sponsorRefusal,
   type Fees,
   type HttpResponse,
   type Platform,
   type SponsorAnswer,
 } from '@midnight-ntwrk/mn-passport-core';
-import { checkMs, checkUrl } from './host.js';
+import { checkUrl } from './host.js';
 import { earliestTtl, loadLedger, type Ledger } from './ledger.js';
 import { field, fromHex, header, json, send, toHex } from './request.js';
 
@@ -60,8 +61,8 @@ export class SponsorAlteredError extends RefusalError {
 export function sponsorFees(options: SponsorFeesOptions): Fees {
   const url = checkUrl('url', options.url);
   const { platform } = options;
-  const paymentTtlMs = checkMs('paymentTtlMs', options.paymentTtlMs ?? DEFAULT_PAYMENT_TTL_MS);
-  const requestTimeoutMs = checkMs(
+  const paymentTtlMs = checkTimerMs('paymentTtlMs', options.paymentTtlMs ?? DEFAULT_PAYMENT_TTL_MS);
+  const requestTimeoutMs = checkTimerMs(
     'requestTimeoutMs',
     options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
   );

@@ -2,8 +2,10 @@ import {
   CancelledError,
   NetworkError,
   PassportError,
-  TimeoutError,
-  type AbortSignalLike,
+  hostClock,
+  untilEnded,
+  type Call,
+  type Clock,
   type HttpResponse,
   type Platform,
 } from '@midnight-ntwrk/mn-passport-core';
@@ -13,115 +15,6 @@ import {
   ProverUnauthorizedError,
   ProverUnavailableError,
 } from './errors.js';
-
-// A timer handle is a number in a browser and an object in Node.
-export interface Clock {
-  now(): number;
-  setTimeout(run: () => void, ms: number): unknown;
-  clearTimeout(handle: unknown): void;
-}
-
-interface AbortControllerLike {
-  readonly signal: AbortSignalLike;
-  abort(): void;
-}
-
-// The package builds with no DOM or Node types, and the platform seam has no timer.
-const host = globalThis as typeof globalThis & {
-  setTimeout(run: () => void, ms: number): unknown;
-  clearTimeout(handle: unknown): void;
-  AbortController: new () => AbortControllerLike;
-};
-
-export const hostClock: Clock = {
-  now: () => Date.now(),
-  setTimeout: (run, ms) => host.setTimeout(run, ms),
-  clearTimeout: (handle) => host.clearTimeout(handle),
-};
-
-// The largest delay that a host timer keeps; a longer one fires at once.
-const MAX_TIMEOUT_MS = 2_147_483_647;
-
-/** One `prove` call: the caller's signal and the deadline end it. */
-export interface Call {
-  readonly signal: AbortSignalLike;
-  readonly deadlineAt: number;
-  /** The error that ended the call, once it ended. */
-  ended(): PassportError | undefined;
-  /** Ends the call with `error`, unless it already ended. */
-  fail(error: PassportError): void;
-  /** Call it once the call settles. Work still in flight then rejects with `CancelledError`. */
-  close(): void;
-}
-
-/** Throws `RangeError` unless `timeoutMs` is an integer from 0 to 2 147 483 647. */
-export function checkTimeout(timeoutMs: number): void {
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMEOUT_MS) {
-    throw new RangeError(`The timeout must be an integer from 0 to ${MAX_TIMEOUT_MS} ms.`);
-  }
-}
-
-/** Throws as `checkTimeout` does. */
-export function openCall(
-  signal: AbortSignalLike | undefined,
-  timeoutMs: number,
-  clock: Clock = hostClock,
-): Call {
-  checkTimeout(timeoutMs);
-  const controller = new host.AbortController();
-  let reason: PassportError | undefined;
-  const end = (error: PassportError): void => {
-    if (reason !== undefined) return;
-    reason = error;
-    controller.abort();
-  };
-  const onAbort = (): void => end(new CancelledError('caller'));
-  if (signal?.aborted) onAbort();
-  signal?.addEventListener('abort', onAbort);
-  const timer = clock.setTimeout(() => end(new TimeoutError(timeoutMs)), timeoutMs);
-  return {
-    signal: controller.signal,
-    deadlineAt: clock.now() + timeoutMs,
-    ended: () => reason,
-    fail: end,
-    close() {
-      clock.clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      end(new CancelledError('caller'));
-    },
-  };
-}
-
-// Starts no work on an ended call. Rejects with the call's error once the call
-// ends, even if the work never settles, and also when the work settles after it.
-export function untilEnded<A>(call: Call, start: () => Promise<A>): Promise<A> {
-  return new Promise<A>((resolve, reject) => {
-    const ended = call.ended();
-    if (ended !== undefined) return reject(ended);
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- The signal aborts only after `ended()` holds the error.
-    const onEnd = (): void => reject(call.ended());
-    call.signal.addEventListener('abort', onEnd);
-    const settle = (): PassportError | undefined => {
-      call.signal.removeEventListener('abort', onEnd);
-      return call.ended();
-    };
-    let work: Promise<A>;
-    try {
-      work = start();
-    } catch (error) {
-      settle();
-      return reject(error);
-    }
-    work.then(
-      (value) => {
-        const ended = settle();
-        if (ended === undefined) resolve(value);
-        else reject(ended);
-      },
-      (error: unknown) => reject(settle() ?? error),
-    );
-  });
-}
 
 function sleep(call: Call, ms: number, clock: Clock): Promise<void> {
   return untilEnded(

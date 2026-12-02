@@ -1,10 +1,11 @@
 import {
-  CancelledError,
+  TimeoutError,
   UpstreamError,
+  openCall,
+  untilEnded,
   type AbortSignalLike,
   type Platform,
 } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, setTimer } from './host.js';
 
 export type Ledger = typeof import('@midnightntwrk/ledger-v9');
 
@@ -12,7 +13,7 @@ export type Ledger = typeof import('@midnightntwrk/ledger-v9');
  * Loads the WASM runtimes and ledger-v9. A failure or no load within
  * `timeoutMs` is an `UpstreamError` with no upstream text; an abort ends the wait.
  */
-export function loadLedger(
+export async function loadLedger(
   platform: Platform,
   signal: AbortSignalLike | undefined,
   timeoutMs: number,
@@ -20,22 +21,23 @@ export function loadLedger(
   const fail = (sourceTag: string) => () => {
     throw new UpstreamError({ sourceTag });
   };
-  const load = platform
-    .loadRuntimes()
-    .then(() => import('@midnightntwrk/ledger-v9').catch(fail('ledger-v9')), fail('loadRuntimes'));
-  return new Promise<Ledger>((resolve, reject) => {
-    if (signal?.aborted) return reject(new CancelledError('caller'));
-    const onAbort = (): void => reject(new CancelledError('caller'));
-    const timer = setTimer(
-      () => reject(new UpstreamError({ sourceTag: 'loadRuntimes' })),
-      timeoutMs,
+  const call = openCall(signal, timeoutMs);
+  try {
+    return await untilEnded(call, () =>
+      platform
+        .loadRuntimes()
+        .then(
+          () => import('@midnightntwrk/ledger-v9').catch(fail('ledger-v9')),
+          fail('loadRuntimes'),
+        ),
     );
-    signal?.addEventListener('abort', onAbort);
-    load.then(resolve, reject).finally(() => {
-      clearTimer(timer);
-      signal?.removeEventListener('abort', onAbort);
-    });
-  });
+  } catch (error) {
+    if (call.ended() instanceof TimeoutError)
+      throw new UpstreamError({ sourceTag: 'loadRuntimes' });
+    throw error;
+  } finally {
+    call.close();
+  }
 }
 
 /** Epoch milliseconds of the earliest intent ttl: after it, no ledger takes the bytes. */

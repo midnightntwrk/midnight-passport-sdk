@@ -1,8 +1,13 @@
 import type { ProvingKeyMaterial, ProvingProvider } from '@midnightntwrk/ledger-v9';
-import { PassportError, UpstreamError } from '@midnight-ntwrk/mn-passport-core';
+import {
+  PassportError,
+  UpstreamError,
+  untilEnded,
+  type Call,
+} from '@midnight-ntwrk/mn-passport-core';
 import { ProverRejectedError } from './errors.js';
 import { parseKeyLocation, type KeyLocation, type ParsedKeyLocation } from './key-location.js';
-import { untilEnded, type Call, type Transport } from './transport.js';
+import type { Transport } from './transport.js';
 
 interface SubtleDigest {
   digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer>;

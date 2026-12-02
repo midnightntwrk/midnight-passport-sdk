@@ -1,9 +1,10 @@
 import {
+  clearTimer,
+  setTimer,
   IndexerUnreachableError,
   PassportError,
   type CallOptions,
 } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, setTimer } from './globals.js';
 import { ownSignal, type OwnSignal } from './transport.js';
 
 export interface Timing {

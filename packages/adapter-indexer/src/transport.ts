@@ -1,12 +1,14 @@
 import {
   CancelledError,
   IndexerUnreachableError,
+  openCall,
+  untilEnded,
   type AbortSignalLike,
   type CallOptions,
   type HttpRequest,
   type HttpResponse,
 } from '@midnight-ntwrk/mn-passport-core';
-import { clearTimer, decodeUtf8, setTimer } from './globals.js';
+import { decodeUtf8 } from './globals.js';
 
 export interface Endpoint {
   readonly url: string;
@@ -66,47 +68,29 @@ function readJson(response: HttpResponse): Data {
  * failure rejects with `IndexerUnreachableError`. The node read catches this error and does not
  * pass it on.
  */
-export function postJson(endpoint: Endpoint, body: Data, options?: CallOptions): Promise<Data> {
-  const caller = options?.signal;
-  if (caller?.aborted) return Promise.reject(new CancelledError('caller'));
-  return new Promise<Data>((resolve, reject) => {
-    const request = ownSignal();
-    let settled = false;
-    const settle = (outcome: () => void, abortRequest: boolean): void => {
-      if (settled) return;
-      settled = true;
-      clearTimer(timer);
-      caller?.removeEventListener('abort', onAbort);
-      if (abortRequest) request.abort();
-      outcome();
-    };
-    const onAbort = (): void => settle(() => reject(new CancelledError('caller')), true);
-    const timer = setTimer(
-      () => settle(() => reject(new IndexerUnreachableError('timeout')), true),
-      endpoint.timeoutMs,
+export async function postJson(
+  endpoint: Endpoint,
+  body: Data,
+  options?: CallOptions,
+): Promise<Data> {
+  const call = openCall(options?.signal, endpoint.timeoutMs);
+  let response: HttpResponse;
+  try {
+    response = await untilEnded(call, () =>
+      endpoint.http({
+        url: endpoint.url,
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify(body),
+        signal: call.signal,
+      }),
     );
-    caller?.addEventListener('abort', onAbort);
-    // A sync throw from `http` also takes the network path.
-    new Promise<HttpResponse>((sent) =>
-      sent(
-        endpoint.http({
-          url: endpoint.url,
-          method: 'POST',
-          headers: { 'content-type': 'application/json', accept: 'application/json' },
-          body: JSON.stringify(body),
-          signal: request.signal,
-        }),
-      ),
-    ).then(
-      (response) =>
-        settle(() => {
-          try {
-            resolve(readJson(response));
-          } catch (error) {
-            reject(error);
-          }
-        }, false),
-      () => settle(() => reject(new IndexerUnreachableError('network')), false),
-    );
-  });
+  } catch {
+    const ended = call.ended();
+    if (ended instanceof CancelledError) throw ended;
+    throw new IndexerUnreachableError(ended === undefined ? 'network' : 'timeout');
+  } finally {
+    call.close();
+  }
+  return readJson(response);
 }
