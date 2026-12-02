@@ -67,6 +67,7 @@ export {
   isProfileOrigin,
   p256KeyFromSpki,
   p256AuthArgument,
+  p256KeyCandidates,
   recoverP256Key,
   p256SignatureFromDer,
   webauthnChallenge,

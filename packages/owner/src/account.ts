@@ -155,18 +155,29 @@ export async function lookupWith(
     return { state: 'deploying', record, step: 'update' };
   }
 
-  const useCounter = liveUseCounter(
+  const useCounter = ledgerUseCounter(
     options.module,
     {
       address,
       publicKey: fromHex(passkey.publicKey),
       policy: { rpIdHash: fromHex(record.policy.rpIdHash), origin: record.policy.origin },
     },
-    { authNonce: ledger.auth_nonce, deviceEpoch: ledger.device_epoch, devices: ledger.devices },
+    ledger,
   );
   if (useCounter === undefined) throw new AccountMismatchError();
   return { state: 'ready', record, binding, useCounter };
 }
+
+export const ledgerUseCounter = (
+  module: Pick<AccLookupModule, 'pureCircuits'>,
+  passkey: Parameters<typeof liveUseCounter>[1],
+  ledger: AccountLedger,
+): bigint | undefined =>
+  liveUseCounter(module, passkey, {
+    authNonce: ledger.auth_nonce,
+    deviceEpoch: ledger.device_epoch,
+    devices: ledger.devices,
+  });
 
 /** The use counter of the passkey's live device entry, or `undefined` when it has none. */
 export function liveUseCounter(
