@@ -36,6 +36,17 @@ export {
 export { indexerContract, type IndexerHarness } from './contracts/indexer.js';
 export { platformContract, type PlatformHarness } from './contracts/platform.js';
 export {
+  accountMetadataContract,
+  type AccountMetadataHarness,
+} from './contracts/account-metadata.js';
+export {
+  createStubWaas,
+  StubWaasError,
+  type StubWaas,
+  type StubWaasOptions,
+  type StubWaasRawSign,
+} from './stubs/waas.js';
+export {
   createSoftwareP256Provider,
   type SoftwareP256Options,
   type SoftwareP256Provider,
