@@ -4,4 +4,28 @@ export { DEVICE_AUTH_TAG_PREFIXES, DOMAIN_TAGS, K256_CONNECTOR_PREFIX } from './
 export type { DomainTag } from './domain-tags.js';
 export { VETO_WINDOW_SECONDS } from './account.js';
 export { midnightChainId } from './network.js';
+export { toBase64url } from './base64url.js';
 export type { MidnightChainId } from './network.js';
+export {
+  decodeGrantProof,
+  decodeGrantRequest,
+  encodeGrantProof,
+  encodeGrantRequest,
+  grantRequestDigest,
+} from './grant-request.js';
+export type {
+  BindingReader,
+  GrantProof,
+  GrantProofDecode,
+  GrantRequest,
+  GrantRequestCore,
+  GrantRequestDecode,
+  GrantRequestError,
+  GranteeKey,
+} from './grant-request.js';
+export type {
+  GrantBounds,
+  GrantOperation,
+  GrantRecipient,
+  RequestedGrant,
+} from './requested-scope.js';

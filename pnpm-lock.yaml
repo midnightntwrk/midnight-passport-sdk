@@ -234,7 +234,11 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
 
-  packages/protocol: {}
+  packages/protocol:
+    dependencies:
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
 
 packages:
 
