@@ -36,6 +36,17 @@ export class NetworkError extends PassportError {
   }
 }
 
+/** The provider refused the call for now. Try the same call again later. */
+export class RateLimitedError extends PassportError {
+  readonly _tag = 'RateLimitedError';
+  readonly code = 'RATE_LIMITED';
+
+  constructor() {
+    super('The provider refused the call for now. Try again later.');
+    this.name = 'RateLimitedError';
+  }
+}
+
 /** Read the entry again, merge, and write with the new revision. */
 export class MetadataConflictError extends PassportError {
   readonly _tag = 'MetadataConflictError';

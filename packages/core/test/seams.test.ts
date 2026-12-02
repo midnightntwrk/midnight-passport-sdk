@@ -7,6 +7,7 @@ import {
   MetadataTooLargeError,
   NetworkError,
   PassportError,
+  RateLimitedError,
   TimeoutError,
 } from '@midnight-ntwrk/mn-passport-core';
 
@@ -33,6 +34,7 @@ test('each seam error is a PassportError with a fixed tag, code, and fields', ()
       { bytes: 3000, maxBytes: 2048 },
     ],
     [new NetworkError(), 'NetworkError', 'NETWORK_FAILED', {}],
+    [new RateLimitedError(), 'RateLimitedError', 'RATE_LIMITED', {}],
   ];
   for (const [error, tag, code, fields] of cases) {
     assert.ok(error instanceof PassportError);

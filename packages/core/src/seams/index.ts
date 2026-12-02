@@ -17,6 +17,7 @@ export {
   MetadataConflictError,
   MetadataTooLargeError,
   NetworkError,
+  RateLimitedError,
   TimeoutError,
 } from './errors.js';
 export type { Authorization, JubjubChallenge, KeyProvider } from './key-provider.js';
