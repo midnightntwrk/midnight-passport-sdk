@@ -61,6 +61,7 @@ export interface Compiled {
         recipient: Uint8Array,
         maxCoinValue: bigint,
       ): Uint8Array;
+      derive_grant_spent_commit(salt: Uint8Array, spent: bigint): Uint8Array;
       derive_device_entry_with_p256(
         self: { readonly bytes: Uint8Array },
         pk: object,

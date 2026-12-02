@@ -17,11 +17,16 @@ export {
   type DeviceLedger,
 } from './inbox/ledger.js';
 export {
+  checkGrantSpend,
   grantActiveAt,
+  grantRemaining,
   readGrant,
+  type GrantOpening,
   type GrantRead,
   type GrantReadInput,
   type GrantRecord,
+  type GrantRefusal,
+  type GrantSpend,
   type GrantStatus,
 } from './grants/read.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';

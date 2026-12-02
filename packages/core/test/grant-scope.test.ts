@@ -2,9 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readRequestedGrants, type GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
 import {
+  grantCallerCommit,
   grantCommitments,
+  grantObjectCommit,
   grantScopeArguments,
   grantSpentCommit,
+  type GrantScopeArguments,
 } from '@midnight-ntwrk/mn-passport-core';
 import { hex, loadVectors } from './vectors.js';
 
@@ -68,4 +71,16 @@ test('the arguments refuse what the account would refuse after the tap', () => {
     () => grantScopeArguments(scope, { ...binding, rpIdHash: new Uint8Array(31) }),
     RangeError,
   );
+});
+
+test('an object or caller field that is not 32 bytes throws, not hashes', () => {
+  const args = grantScopeArguments(scope, { rpIdHash: zero, readPkHash: zero });
+  const [u, sh, shc, read, color, kind, recipient, ...rest] = args;
+  const short = new Uint8Array(31);
+  assert.equal(grantObjectCommit(zero, args).length, 32);
+  const withColor: GrantScopeArguments = [u, sh, shc, read, short, kind, recipient, ...rest];
+  const withRecipient: GrantScopeArguments = [u, sh, shc, read, color, kind, short, ...rest];
+  assert.throws(() => grantObjectCommit(zero, withColor), /color/);
+  assert.throws(() => grantObjectCommit(zero, withRecipient), /recipient/);
+  assert.throws(() => grantCallerCommit(zero, short), /caller/);
 });

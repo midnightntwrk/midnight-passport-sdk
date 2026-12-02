@@ -105,6 +105,23 @@ export function grantSpentCommit(salt: Uint8Array, spent: bigint): Uint8Array {
   return hash([tag(DOMAIN_TAGS.grantSpent), bytes(salt, 32, 'salt'), uint(spent, 128, 'spent')]);
 }
 
+export function grantObjectCommit(salt: Uint8Array, scope: GrantScopeArguments): Uint8Array {
+  const [, , , , color, kind, recipient, max] = scope;
+  return hash([
+    tag(DOMAIN_TAGS.grantObject),
+    bytes(salt, 32, 'salt'),
+    bytes(color, 32, 'color'),
+    uint(kind, 8, 'recipientKind'),
+    bytes(recipient, 32, 'recipient'),
+    uint(max, 128, 'maxCoinValue'),
+  ]);
+}
+
+/** `caller` is the 32 address bytes. A scope with no caller stores all zero instead. */
+export function grantCallerCommit(salt: Uint8Array, caller: Uint8Array): Uint8Array {
+  return hash([tag(DOMAIN_TAGS.grantCaller), bytes(salt, 32, 'salt'), bytes(caller, 32, 'caller')]);
+}
+
 /** Throws as `grantScopeArguments` does. */
 export function grantCommitments(
   salt: Uint8Array,
@@ -112,6 +129,7 @@ export function grantCommitments(
   binding: GranteeBinding,
 ): GrantCommitments {
   const s = bytes(salt, 32, 'salt');
+  const args = grantScopeArguments(scope, binding);
   const [
     u,
     sh,
@@ -129,14 +147,12 @@ export function grantCommitments(
     wl,
     wc,
     caller,
-  ] = grantScopeArguments(scope, binding);
+  ] = args;
   const k = uint(kind, 8, 'recipientKind');
   const m = uint(max, 128, 'maxCoinValue');
-  const callerCommit = caller.is_some
-    ? hash([tag(DOMAIN_TAGS.grantCaller), s, caller.value.bytes])
-    : zero();
+  const callerCommit = caller.is_some ? grantCallerCommit(s, caller.value.bytes) : zero();
   return {
-    objectCommit: hash([tag(DOMAIN_TAGS.grantObject), s, color, k, recipient, m]),
+    objectCommit: grantObjectCommit(s, args),
     rpCommit: hash([tag(DOMAIN_TAGS.grantRp), s, rp]),
     callerCommit,
     spentCommit: grantSpentCommit(s, 0n),

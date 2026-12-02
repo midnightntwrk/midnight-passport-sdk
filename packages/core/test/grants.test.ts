@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { grantScopeArguments } from '@midnight-ntwrk/mn-passport-core';
 import {
   AccountMissingError,
+  checkGrantSpend,
   grantActiveAt,
   readGrant,
   type GrantRecord,
@@ -92,4 +94,33 @@ test('a grant acts strictly before its expiry, and 0 never expires', async () =>
   const stale = await read(record({ gen: 0n }));
   assert.ok(stale);
   assert.equal(grantActiveAt(stale, 0n), false);
+});
+
+test('a spend amount of 0 or less, or a negative coin value, throws before any cap check', () => {
+  const bounds = {
+    color: '04'.repeat(32),
+    perCallCap: 100n,
+    cap: 1000n,
+    maxCoinValue: 100n,
+    expiresAt: null,
+    recipient: null,
+    caller: null,
+  };
+  const binding = { rpIdHash: new Uint8Array(32), readPkHash: new Uint8Array(32).fill(1) };
+  const scope = grantScopeArguments(
+    { operations: ['withdraw_shielded'], read: true, bounds },
+    binding,
+  );
+  const opening = { salt: new Uint8Array(32), scope, spent: 0n };
+  const spend = { color: new Uint8Array(32), recipient: new Uint8Array(32), amount: 1n };
+  const check = (amount: bigint, coinValue: bigint) =>
+    checkGrantSpend(record(), opening, {
+      ...spend,
+      operation: 'withdraw_shielded',
+      amount,
+      coinValue,
+    });
+  assert.throws(() => check(-1n, 1n), RangeError);
+  assert.throws(() => check(0n, 1n), RangeError);
+  assert.throws(() => check(1n, -1n), RangeError);
 });

@@ -57,7 +57,9 @@ export {
   type ShieldedCoin,
 } from './keys/challenge.js';
 export {
+  grantCallerCommit,
   grantCommitments,
+  grantObjectCommit,
   grantScopeArguments,
   grantSpentCommit,
   type GrantCommitments,
