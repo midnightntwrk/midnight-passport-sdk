@@ -41,3 +41,11 @@ export type {
   BrowserGrantRequest,
   WebAuthnAssertion,
 } from './browser-binding.js';
+export {
+  GRANT_REQUEST_MAX_LIFETIME_SECONDS,
+  agentBinding,
+  agentGrantLink,
+  isAgentClientId,
+  parseAgentGrantLink,
+} from './grant-request-agent.js';
+export type { AgentGrantRequest } from './grant-request-agent.js';
