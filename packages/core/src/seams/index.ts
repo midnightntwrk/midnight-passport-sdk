@@ -47,3 +47,19 @@ export type {
   WebAuthnPrfValues,
 } from './platform.js';
 export type { AccountMetadata, MetadataEntry } from './account-metadata.js';
+export {
+  InvalidNameError,
+  NameClosedError,
+  NameNotRegisteredError,
+  NameRefusedError,
+  NameTakenError,
+  NameWriteFailedError,
+  NamesUnreachableError,
+  isNameLabel,
+  type NameAvailability,
+  type NameRefusal,
+  type NameRegistered,
+  type NameStep,
+  type Names,
+  type RegisterNameOptions,
+} from './names.js';

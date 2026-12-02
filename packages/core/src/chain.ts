@@ -1,4 +1,5 @@
 export * from './acc-call.js';
+export { resolveAccount, type ResolveAccountInput, type ResolvedAccount } from './names.js';
 export {
   DepositFailedError,
   DepositTargetError,
