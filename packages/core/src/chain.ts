@@ -20,6 +20,8 @@ export {
   checkGrantSpend,
   grantActiveAt,
   grantRemaining,
+  listGrants,
+  opensGrant,
   readGrant,
   type GrantOpening,
   type GrantRead,
@@ -28,6 +30,7 @@ export {
   type GrantRefusal,
   type GrantSpend,
   type GrantStatus,
+  type ListedGrant,
 } from './grants/read.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
 export {

@@ -3,9 +3,9 @@ import { AccountStateError } from '../acc-call.js';
 import { sameBytes } from '../bytes.js';
 import { AccountMissingError } from '../coins/signed-call.js';
 import { fromHex } from '../hex.js';
-import { readAccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
+import { readAccountLedger, type AccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
-import type { Indexer } from '../seams/indexer.js';
+import type { ContractState, Indexer } from '../seams/indexer.js';
 import {
   grantCallerCommit,
   grantObjectCommit,
@@ -52,11 +52,19 @@ export interface GrantRead {
   readonly status: GrantStatus;
 }
 
+/** One entry of `grants`, under its id. */
+export interface ListedGrant extends GrantRead {
+  readonly grantId: Uint8Array;
+}
+
 export interface GrantReadInput {
   readonly module: { readonly ledger: AccountLedgerOf };
   readonly indexer: Pick<Indexer, 'callInputs'>;
   readonly address: ContractAddress;
 }
+
+type GrantListInput =
+  GrantReadInput | { readonly module: GrantReadInput['module']; readonly state: ContractState };
 
 interface GrantLedger {
   readonly device_epoch: bigint;
@@ -75,24 +83,57 @@ const isGrantLedger = (value: object): value is GrantLedger => {
   );
 };
 
+const isIterable = (
+  grants: GrantLedger['grants'],
+): grants is GrantLedger['grants'] & Iterable<[Uint8Array, GrantRecord]> =>
+  Symbol.iterator in grants;
+
+async function accountLedger(input: GrantReadInput, options: CallOptions): Promise<AccountLedger> {
+  const inputs = await input.indexer.callInputs(input.address, options);
+  if (inputs === undefined) throw new AccountMissingError();
+  return readAccountLedger(inputs.state.bytes, input.module.ledger);
+}
+
+const statusOf = (ledger: GrantLedger, record: GrantRecord): GrantStatus =>
+  !record.active
+    ? 'revoked'
+    : record.epoch === ledger.device_epoch && record.gen === ledger.grant_generation
+      ? 'live'
+      : 'stale';
+
 /** `undefined` when the account has no record under `grantId`. */
 export async function readGrant(
   input: GrantReadInput,
   grantId: Uint8Array,
   options: CallOptions = {},
 ): Promise<GrantRead | undefined> {
-  const inputs = await input.indexer.callInputs(input.address, options);
-  if (inputs === undefined) throw new AccountMissingError();
-  const ledger = await readAccountLedger(inputs.state.bytes, input.module.ledger);
+  const ledger = await accountLedger(input, options);
   if (!isGrantLedger(ledger)) throw new AccountStateError();
   if (!ledger.grants.member(grantId)) return undefined;
   const record = ledger.grants.lookup(grantId);
-  const status = !record.active
-    ? 'revoked'
-    : record.epoch === ledger.device_epoch && record.gen === ledger.grant_generation
-      ? 'live'
-      : 'stale';
-  return { record, status };
+  return { record, status: statusOf(ledger, record) };
+}
+
+/**
+ * Every record in `grants`, in the map's order. A revoke of all grants empties the map, and a new
+ * issue under an id replaces its record, so the list starts at the last revoke of all.
+ * Pass the account state directly to list grants at the same block as another check.
+ */
+export async function listGrants(
+  input: GrantListInput,
+  options: CallOptions = {},
+): Promise<readonly ListedGrant[]> {
+  const ledger =
+    'state' in input
+      ? await readAccountLedger(input.state.bytes, input.module.ledger)
+      : await accountLedger(input, options);
+  if (!isGrantLedger(ledger) || !isIterable(ledger.grants)) throw new AccountStateError();
+  const { grants } = ledger;
+  return [...grants].map(([grantId, record]) => ({
+    grantId,
+    record,
+    status: statusOf(ledger, record),
+  }));
 }
 
 /**
@@ -146,9 +187,28 @@ const RECIPIENT_KIND: Readonly<Record<GrantOperation, bigint>> = {
   withdraw_shielded_to_contract: 3n,
 };
 
+const opensObject = (record: GrantRecord, salt: Uint8Array, scope: GrantScopeArguments) =>
+  sameBytes(grantObjectCommit(salt, scope), record.scope.object_commit);
+
 const opensRecord = (record: GrantRecord, { salt, scope, spent }: GrantOpening): boolean =>
-  sameBytes(grantObjectCommit(salt, scope), record.scope.object_commit) &&
-  sameBytes(grantSpentCommit(salt, spent), record.spent_commit);
+  opensObject(record, salt, scope) && sameBytes(grantSpentCommit(salt, spent), record.spent_commit);
+
+/**
+ * Whether the record was issued with this salt and the color, recipient, coin bound and caller of
+ * `scope`. The spent total and the RP are not checked. Only a match of the grant id binds the
+ * grantee key and the origin.
+ */
+export function opensGrant(
+  record: GrantRecord,
+  { salt, scope }: Pick<GrantOpening, 'salt' | 'scope'>,
+): boolean {
+  const { caller_commit } = record.scope;
+  const caller = scope[15];
+  const callerOpens = caller.is_some
+    ? sameBytes(grantCallerCommit(salt, caller.value.bytes), caller_commit)
+    : caller_commit.every((byte) => byte === 0);
+  return callerOpens && opensObject(record, salt, scope);
+}
 
 /**
  * Runs the spend checks of the contract that the opening can answer. Liveness and expiry are not
