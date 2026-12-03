@@ -105,7 +105,11 @@ function field(value: bigint, name: string): Uint8Array {
 // The seam gives big-endian coordinates; the contract hashes them little-endian.
 function point(value: Uint8Array, name: string): Uint8Array[] {
   bytes(value, 64, name);
-  return [value.slice(0, 32).reverse(), value.slice(32).reverse()];
+  // On a Node Buffer, `slice` is a view, so reverse a copy.
+  return [
+    Uint8Array.from(value.subarray(0, 32)).reverse(),
+    Uint8Array.from(value.subarray(32)).reverse(),
+  ];
 }
 
 function address(value: ContractAddress, name: string): Uint8Array {
