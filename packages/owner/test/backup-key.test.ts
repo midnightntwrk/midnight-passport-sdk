@@ -26,7 +26,7 @@ import {
   type EnrollOptions,
   type K256KeyProvider,
 } from '@midnight-ntwrk/mn-passport-owner';
-import { contractPoint } from '../dist/deploy/birth.js';
+import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
 import { bornAccount, dir } from './compiled-account.js';
 import { fakeEntry, fakeK256Circuits, memoryMetadata } from './fake-chain.js';
 

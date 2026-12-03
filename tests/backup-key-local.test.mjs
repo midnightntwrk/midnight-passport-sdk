@@ -11,7 +11,7 @@ import {
   passkeySigner,
   readBackupKey,
 } from '../packages/owner/dist/index.js';
-import { contractPoint } from '../packages/owner/dist/deploy/birth.js';
+import { contractPoint } from '../packages/core/dist/index.js';
 import { NETWORK_ID, birth, indexed, localSkip, openLocal } from './local-node.mjs';
 
 const TIMEOUT_MS = 300_000;

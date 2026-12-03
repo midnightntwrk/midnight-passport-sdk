@@ -4,15 +4,9 @@ import {
   type BindingSource,
   type Identified,
 } from '@midnight-ntwrk/mn-passport-contract';
-import {
-  PassportError,
-  type Indexer,
-  type LocalStore,
-  type WebAuthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
+import { PassportError, type Indexer, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
 import { ascii, fromAscii, fromHex } from './bytes.js';
-import { contractPoint, contractPolicy } from './deploy/birth.js';
+import { liveUseCounter, type P256EntryCircuits } from '@midnight-ntwrk/mn-passport-core';
 import { LEGACY_ACTIVATION_CIRCUIT } from './deploy/plan.js';
 import {
   holdsBootSecret,
@@ -34,15 +28,7 @@ export interface AccountLedger {
 /** The parts of the compiled ACC module that a lookup runs. */
 export interface AccLookupModule {
   ledger(stateBytes: Uint8Array): AccountLedger;
-  readonly pureCircuits: {
-    derive_device_entry_with_p256(
-      self: { readonly bytes: Uint8Array },
-      pk: ReturnType<typeof contractPoint>,
-      policy: ReturnType<typeof contractPolicy>,
-      epoch: bigint,
-      counter: bigint,
-    ): Uint8Array;
-  };
+  readonly pureCircuits: P256EntryCircuits;
 }
 
 export type AccountLookup =
@@ -179,34 +165,3 @@ export const ledgerUseCounter = (
     deviceEpoch: ledger.device_epoch,
     devices: ledger.devices,
   });
-
-/** The use counter of the passkey's live device entry, or `undefined` when it has none. */
-export function liveUseCounter(
-  module: Pick<AccLookupModule, 'pureCircuits'>,
-  passkey: {
-    readonly address: string;
-    readonly publicKey: Uint8Array;
-    readonly policy: WebAuthnPolicy;
-  },
-  state: Pick<SignedState, 'authNonce' | 'deviceEpoch' | 'devices'>,
-): bigint | undefined {
-  const pk = contractPoint(passkey.publicKey);
-  const policy = contractPolicy(passkey.policy);
-  const self = { bytes: fromHex(passkey.address) };
-  return liveCounter(state, (counter) =>
-    module.pureCircuits.derive_device_entry_with_p256(self, pk, policy, state.deviceEpoch, counter),
-  );
-}
-
-/** The use counter whose entry in the ledger's epoch is live, or `undefined`. */
-export function liveCounter(
-  state: Pick<SignedState, 'authNonce' | 'devices'>,
-  entryAt: (counter: bigint) => Uint8Array,
-): bigint | undefined {
-  // Each signature moves the entry's counter and `auth_nonce` together, so a live counter is at
-  // most `auth_nonce`. The search starts there.
-  for (let counter = state.authNonce; counter >= 0n; counter--) {
-    if (state.devices.member(entryAt(counter))) return counter;
-  }
-  return undefined;
-}

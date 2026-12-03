@@ -9,15 +9,14 @@ import {
   type Prover,
   type Sender,
 } from '@midnight-ntwrk/mn-passport-core';
+import { contractPoint, liveCounter } from '@midnight-ntwrk/mn-passport-core';
 import type {
   K256OwnerSigner,
   OwnerSigner,
   SignedCallInput,
   SignedState,
 } from '@midnight-ntwrk/mn-passport-core/chain';
-import { liveCounter } from './account.js';
 import { ascii, fromAscii, fromHex } from './bytes.js';
-import { contractPoint } from './deploy/birth.js';
 
 /**
  * How the provider says it keeps the key to the Passport app. Passport cannot check it. `key`: no

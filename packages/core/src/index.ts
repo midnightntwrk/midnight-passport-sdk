@@ -69,6 +69,16 @@ export {
 export { checkAgentGrantRequest, type AgentGrantRequestCheck } from './keys/grant-request.js';
 export { StaleNonceError, assertFresh } from './keys/nonce.js';
 export {
+  contractPoint,
+  contractPolicy,
+  liveCounter,
+  liveUseCounter,
+  type ContractPoint,
+  type ContractPolicy,
+  type LiveEntryState,
+  type P256EntryCircuits,
+} from './keys/device-entry.js';
+export {
   createSoftwareKeyProvider,
   type SoftwareJubjubProvider,
   type SoftwareK256Provider,

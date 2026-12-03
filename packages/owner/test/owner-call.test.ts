@@ -7,7 +7,7 @@ import {
   createPasskey,
   passkeySigner,
 } from '@midnight-ntwrk/mn-passport-owner';
-import { contractPoint } from '../dist/deploy/birth.js';
+import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
 import { fakeEntry, fakePureCircuits } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 import { bornAccount, dir } from './compiled-account.js';

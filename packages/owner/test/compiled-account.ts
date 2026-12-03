@@ -24,7 +24,7 @@ import {
   type SignedActivationOptions,
 } from '@midnight-ntwrk/mn-passport-owner';
 import { signedActivationArguments } from '../dist/deploy/activate.js';
-import { contractPolicy } from '../dist/deploy/birth.js';
+import { contractPolicy } from '@midnight-ntwrk/mn-passport-core';
 import { memoryDeviceKeys, memoryStore } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 

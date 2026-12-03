@@ -61,7 +61,6 @@ export {
   AccountExistsError,
   AccountMismatchError,
   assertNoAccount,
-  liveUseCounter,
   lookupAccount,
   saveRecord,
 } from './account.js';

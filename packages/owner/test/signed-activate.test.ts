@@ -24,7 +24,7 @@ import {
   signedActivationCall,
   type SignedActivationOptions,
 } from '../dist/deploy/activate.js';
-import { contractPoint, contractPolicy } from '../dist/deploy/birth.js';
+import { contractPoint, contractPolicy } from '@midnight-ntwrk/mn-passport-core';
 import { TemporaryBootKey } from '../dist/kernel/boot-key.js';
 import { memoryDeviceKeys, memoryStore } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';

@@ -24,7 +24,7 @@ import {
 } from '@midnight-ntwrk/mn-passport-core/chain';
 import type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
 import { ascii, fromAscii, fromHex } from './bytes.js';
-import { contractPoint } from './deploy/birth.js';
+import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
 
 /** 64 bytes, `x` then `y`, big-endian. A p256 grantee's RP and origin are its passkey's. */
 export type GranteeKey =

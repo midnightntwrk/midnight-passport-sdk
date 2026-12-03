@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { buildDeviceCall } from '../packages/core/dist/chain.js';
-import { createSoftwareKeyProvider, fromHex } from '../packages/core/dist/index.js';
+import { contractPoint, createSoftwareKeyProvider, fromHex } from '../packages/core/dist/index.js';
 import {
   createWavePrice,
   grantSpendCircuits,
@@ -14,7 +14,6 @@ import {
   runBirth,
   saveRecord,
 } from '../packages/owner/dist/index.js';
-import { contractPoint } from '../packages/owner/dist/deploy/birth.js';
 import { NETWORK_ID, birth, indexed, localSkip, openLocal, sessionPasskey } from './local-node.mjs';
 
 const TIMEOUT_MS = 300_000;
