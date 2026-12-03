@@ -136,8 +136,7 @@ function readGrantee(value: unknown): GranteeKey | GrantRequestError {
 }
 
 /**
- * Hashes `request` as received, then reads it. A newer major version is refused before the
- * member check, so new members in it read as `unsupported_version`.
+ * Hashes `request` as received, then reads it. Another major or a newer minor is unsupported.
  */
 export function decodeGrantRequest<B extends object>(
   request: string,
@@ -147,9 +146,13 @@ export function decodeGrantRequest<B extends object>(
   if (!isBase64url(request)) return fail('invalid_request');
   const digest = grantRequestDigest(request);
   const object = readJsonParam(request);
-  const v = object === undefined ? undefined : readVersion(object.v);
-  if (object === undefined || v === undefined) return fail('invalid_request');
-  if (!checkProtocolVersion(v).ok) return fail('unsupported_version');
+  if (object === undefined) return fail('invalid_request');
+  // The MIP sends a whole number, an older layout that this reader does not read.
+  if (isUint(object.v)) return fail('unsupported_version');
+  const v = readVersion(object.v);
+  if (v === undefined) return fail('invalid_request');
+  const version = checkProtocolVersion(v);
+  if (!version.ok) return fail('unsupported_version');
   if (!hasMembers(object, [...CORE, ...OPTIONAL, ...binding.members], CORE)) {
     return fail('invalid_request');
   }

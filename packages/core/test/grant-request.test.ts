@@ -57,9 +57,15 @@ const IAT = body.iat as number;
 const EXP = body.exp as number;
 
 /** Signs as an agent: `s = k + c·sk`. `forge` signs for a weak key with no secret: `s = k`. */
-function signed(options: { readonly pk?: string; readonly forge?: (c: bigint) => boolean } = {}) {
+function signed(
+  options: {
+    readonly pk?: string;
+    readonly forge?: (c: bigint) => boolean;
+    readonly extra?: Record<string, unknown>;
+  } = {},
+) {
   const pk = options.pk ?? PK;
-  const request = param({ ...body, grantee: { scheme: 'schnorr_jubjub', pk } });
+  const request = param({ ...body, grantee: { scheme: 'schnorr_jubjub', pk }, ...options.extra });
   const digest = grantRequestDigest(request);
   for (let k = 2n; ; k++) {
     const R = wire(JUBJUB_GENERATOR.multiply(k));

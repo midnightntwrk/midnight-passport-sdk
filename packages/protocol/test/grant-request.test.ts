@@ -91,13 +91,24 @@ test('decode returns the object and the digest of the text as received, not of a
   assert.notDeepEqual(result.digest, grantRequestDigest(encodeGrantRequest(request)));
 });
 
-test('a newer major with a new member is unsupported_version, not invalid_request', () => {
+test('another major is unsupported_version, even with members of its own', () => {
   assert.equal(errorOf({ ...wire, v: { major: 3, minor: 0 }, extra: 1 }), 'unsupported_version');
-  assert.equal(errorOf({ ...wire, v: { major: 2, minor: 7 } }), 'ok');
+  assert.equal(errorOf({ ...wire, v: { major: 1, minor: 0 } }), 'unsupported_version');
+  // The MIP integer form.
+  assert.equal(errorOf({ ...wire, v: 1 }), 'unsupported_version');
+});
+
+test('a newer minor is unsupported even with known fields', () => {
+  assert.equal(errorOf({ ...wire, v: { major: 2, minor: 7 } }), 'unsupported_version');
+  assert.equal(errorOf({ ...wire, v: { major: 2, minor: 7 }, extra: 1 }), 'unsupported_version');
+  assert.equal(errorOf({ ...wire, extra: 1 }), 'invalid_request');
+  const grantee = { ...wire.grantee, extra: 1 };
+  assert.equal(errorOf({ ...wire, v: { major: 2, minor: 7 }, grantee }), 'unsupported_version');
+  assert.equal(errorOf({ ...wire, grantee }), 'invalid_request');
 });
 
 test('a malformed version is invalid_request', () => {
-  assert.equal(errorOf({ ...wire, v: 2 }), 'invalid_request');
+  assert.equal(errorOf({ ...wire, v: '2.0' }), 'invalid_request');
   assert.equal(errorOf({ ...wire, v: { major: 2 } }), 'invalid_request');
 });
 

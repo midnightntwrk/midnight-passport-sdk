@@ -106,13 +106,27 @@ test('a name that points to another account is refused', async () => {
   assert.deepEqual(await check(TEXT, EXPECTED, 'mallory.night'), { ok: false, reason: 'name' });
 });
 
-test('a message with a newer major version is refused before it is read', async () => {
-  const result = await checkSignIn(
-    { version: { major: 3, minor: 0 }, message: TEXT, name: 'alice.night' },
-    EXPECTED,
-    NAMES,
-  );
-  assert.deepEqual(result, { ok: false, reason: 'higher-major' });
+test('another major is refused before the text is read', async () => {
+  for (const version of [
+    { major: 3, minor: 0 },
+    { major: 1, minor: 0 },
+  ]) {
+    const result = await checkSignIn(
+      { version, message: TEXT, name: 'alice.night' },
+      EXPECTED,
+      NAMES,
+    );
+    assert.deepEqual(result, { ok: false, reason: 'version' });
+  }
+});
+
+test('a newer minor is refused before the sign-in text is interpreted', async () => {
+  const newer = { major: 2, minor: 1 };
+  const read = (message: string) =>
+    checkSignIn({ version: newer, message, name: 'alice.night' }, EXPECTED, NAMES);
+  assert.deepEqual(await read(TEXT), { ok: false, reason: 'version' });
+  assert.deepEqual(await read(`${TEXT}\nResources: x`), { ok: false, reason: 'version' });
+  assert.deepEqual(await check(`${TEXT}\nResources: x`), { ok: false, reason: 'malformed' });
 });
 
 test('an expected origin with a path throws, so it cannot refuse every sign-in quietly', async () => {

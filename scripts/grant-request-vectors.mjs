@@ -136,6 +136,22 @@ const cases = [
     result: 'unsupported_version',
   },
   {
+    name: 'lower major',
+    ...signed({ ...request, v: { major: 1, minor: 0 } }),
+    result: 'unsupported_version',
+  },
+  { name: 'MIP integer version', ...signed({ ...request, v: 1 }), result: 'unsupported_version' },
+  {
+    name: 'newer minor, known members',
+    ...signed({ ...request, v: { major: 2, minor: 1 } }),
+    result: 'unsupported_version',
+  },
+  {
+    name: 'newer minor, new member',
+    ...signed({ ...request, v: { major: 2, minor: 1 }, audience_v2_1: [] }),
+    result: 'unsupported_version',
+  },
+  {
     name: 'k256 grantee',
     ...signed({
       ...request,

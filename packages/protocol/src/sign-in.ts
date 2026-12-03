@@ -58,7 +58,7 @@ export interface NameLookup {
 }
 
 export type SignInRefusal =
-  'higher-major' | 'malformed' | 'chain' | 'domain' | 'uri' | 'issued-at' | 'expired' | 'name';
+  'version' | 'malformed' | 'chain' | 'domain' | 'uri' | 'issued-at' | 'expired' | 'name';
 
 export type SignInCheck =
   | {
@@ -170,9 +170,9 @@ export async function checkSignIn(
   ) {
     throw new RangeError('expected.now and expected.toleranceMs must be finite numbers.');
   }
-  const version = checkProtocolVersion(signIn.version);
-  if (!version.ok) return version;
   const refuse = (reason: SignInRefusal): SignInCheck => ({ ok: false, reason });
+  const version = checkProtocolVersion(signIn.version);
+  if (!version.ok) return refuse('version');
   const message = parseSignInMessage(signIn.message);
   if (message === undefined) return refuse('malformed');
   if (message.chainId !== expected.chainId) return refuse('chain');
