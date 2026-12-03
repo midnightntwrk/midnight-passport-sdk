@@ -3,9 +3,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { jubjub } from '@noble/curves/misc.js';
-import { checkAgentGrantRequest, JUBJUB_ORDER } from '@midnight-ntwrk/mn-passport-core';
+import { p256 } from '@noble/curves/nist.js';
+import {
+  checkAgentGrantRequest,
+  checkBrowserGrantRequest,
+  jubjubDigestSign,
+  jubjubWireKey,
+  JUBJUB_ORDER,
+} from '@midnight-ntwrk/mn-passport-core';
 import {
   encodeGrantProof,
+  webauthnGrantProof,
   grantRequestDigest,
   parseAgentGrantLink,
 } from '@midnight-ntwrk/mn-passport-protocol';
@@ -153,4 +161,80 @@ test('the request is valid from iat to exp, both included', () => {
   assert.equal(errorOf(vector, IAT - 1), 'invalid_request');
   assert.equal(errorOf(vector, EXP + 1), 'invalid_request');
   assert.equal(errorOf(vector, Number.NaN), 'invalid_request');
+});
+
+const be = (data: Uint8Array) => Uint8Array.from(data).reverse();
+
+test('a digest signature verifies under the wire key of the same secret', () => {
+  const secret = be(bytes(vector.sk_le));
+  assert.equal(hex(jubjubWireKey(secret)), PK);
+  const digest = bytes(vector.request_digest);
+  const signature = jubjubDigestSign(secret, digest, (n) =>
+    crypto.getRandomValues(new Uint8Array(n)),
+  );
+  assert.ok(jubjubDigestSignatureValid(bytes(PK), digest, signature));
+});
+
+describe('a browser request for a JubJub key', () => {
+  const origin = 'https://bank.example';
+  /** A request on `origin` with a companion assertion, and the JubJub key's signature by `signer`. */
+  function browserRequest(signer = be(bytes(vector.sk_le))) {
+    const request = param({
+      ...body,
+      client_id: origin,
+      redirect_uri: `${origin}/cb`,
+      state: 'A'.repeat(22),
+      grantee: { scheme: 'schnorr_jubjub', pk: PK },
+    });
+    const digest = grantRequestDigest(request);
+    const challenge = Buffer.from(digest).toString('base64url');
+    const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin }));
+    const authenticatorData = Uint8Array.from([
+      ...sha256(Buffer.from('bank.example')),
+      5,
+      0,
+      0,
+      0,
+      1,
+    ]);
+    const companion = p256.utils.randomSecretKey();
+    const message = Uint8Array.from([...authenticatorData, ...sha256(clientDataJSON)]);
+    const signature = p256.sign(message, companion, { format: 'der' });
+    const sec1 = p256.getPublicKey(companion, false);
+    const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+    const proof = encodeGrantProof({
+      ...webauthnGrantProof({ clientDataJSON, authenticatorData, signature }),
+      credential_pk: hex(
+        Uint8Array.from([...sec1.slice(1, 33).reverse(), ...sec1.slice(33).reverse()]),
+      ),
+      key_signature: hex(jubjubDigestSign(signer, digest, random)),
+    });
+    return { request, proof };
+  }
+  const errorAt = (r: { request: string; proof: string }, now: number, referrer = `${origin}/`) => {
+    const result = checkBrowserGrantRequest(r.request, r.proof, now, referrer);
+    return result.ok ? 'ok' : result.error;
+  };
+
+  test('passes with both signatures, inside its window only', () => {
+    const made = browserRequest();
+    const checked = checkBrowserGrantRequest(made.request, made.proof, IAT, `${origin}/shop?x=1`);
+    assert.ok(checked.ok);
+    // The grant of a JubJub key commits no RP.
+    assert.deepEqual(checked.rpIdHash, new Uint8Array(32));
+    assert.equal(errorAt(made, EXP + 1), 'invalid_request');
+  });
+
+  // Anyone can sign client data that names the origin, so only the browser's referrer shows it.
+  test('a request that another site or no site sent is origin_mismatch', () => {
+    const made = browserRequest();
+    assert.equal(errorAt(made, IAT, 'https://evil.example/'), 'origin_mismatch');
+    assert.equal(errorAt(made, IAT, 'https://shop.bank.example/'), 'origin_mismatch');
+    assert.equal(errorAt(made, IAT, ''), 'origin_mismatch');
+  });
+
+  test('a key signature by another JubJub key is invalid_proof', () => {
+    const other = be(le32(SK + 1n));
+    assert.equal(errorAt(browserRequest(other), IAT), 'invalid_proof');
+  });
 });

@@ -1,17 +1,40 @@
 import { jubjub } from '@noble/curves/misc.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import {
+  GRANT_REQUEST_MAX_LIFETIME_SECONDS,
   agentBinding,
   decodeGrantProof,
   decodeGrantRequest,
+  verifyBrowserOriginProof,
 } from '@midnight-ntwrk/mn-passport-protocol';
-import type { AgentGrantRequest, GrantRequestError } from '@midnight-ntwrk/mn-passport-protocol';
+import type {
+  AgentGrantRequest,
+  BrowserGrantRequest,
+  GrantRequestError,
+} from '@midnight-ntwrk/mn-passport-protocol';
 import { concat } from '../bytes.js';
 import { fromHex } from '../hex.js';
-import { JUBJUB_GENERATOR, JUBJUB_ORDER, littleEndian } from './challenge.js';
+import { host } from '../service-url.js';
+import {
+  JUBJUB_GENERATOR,
+  JUBJUB_ORDER,
+  bigEndian,
+  littleEndian,
+  randomJubjubScalar,
+} from './challenge.js';
 
 export type AgentGrantRequestCheck =
   | { readonly ok: true; readonly request: AgentGrantRequest }
+  | { readonly ok: false; readonly error: GrantRequestError };
+
+export type BrowserGrantRequestCheck =
+  | {
+      readonly ok: true;
+      readonly request: BrowserGrantRequest;
+      readonly digest: Uint8Array;
+      /** The `rp_id_hash` that the grant commits: zero for a JubJub grantee. */
+      readonly rpIdHash: Uint8Array;
+    }
   | { readonly ok: false; readonly error: GrantRequestError };
 
 type Point = ReturnType<typeof jubjub.Point.fromAffine>;
@@ -51,6 +74,74 @@ export function jubjubDigestSignatureValid(
   return JUBJUB_GENERATOR.multiplyUnsafe(s).equals(nonceCommitment.add(key.multiplyUnsafe(c)));
 }
 
+const le32 = (value: bigint): Uint8Array =>
+  Uint8Array.from({ length: 32 }, (_, i) => Number((value >> BigInt(8 * i)) & 0xffn));
+const wire = (point: Point): Uint8Array => {
+  const { x, y } = point.toAffine();
+  return concat(le32(x), le32(y));
+};
+
+function jubjubScalar(secretKey: Uint8Array): bigint {
+  const sk = bigEndian(secretKey);
+  if (secretKey.length !== 32 || sk === 0n || sk >= JUBJUB_ORDER) {
+    throw new RangeError('secretKey must be a JubJub scalar from 1 to r - 1.');
+  }
+  return sk;
+}
+
+/** The wire form of the key: `x || y`, each 32 bytes little-endian. `secretKey` is big-endian. */
+export function jubjubWireKey(secretKey: Uint8Array): Uint8Array {
+  return wire(JUBJUB_GENERATOR.multiply(jubjubScalar(secretKey)));
+}
+
+/** The signature that `jubjubDigestSignatureValid` checks, with a fresh nonce from `random`. */
+export function jubjubDigestSign(
+  secretKey: Uint8Array,
+  digest: Uint8Array,
+  random: (length: number) => Uint8Array,
+): Uint8Array {
+  const sk = jubjubScalar(secretKey);
+  const k = randomJubjubScalar(random);
+  const nonceCommitment = wire(JUBJUB_GENERATOR.multiply(k));
+  const publicKey = wire(JUBJUB_GENERATOR.multiply(sk));
+  const c = littleEndian(sha256(concat(nonceCommitment, publicKey, digest))) % JUBJUB_ORDER;
+  return concat(nonceCommitment, le32((k + c * sk) % JUBJUB_ORDER));
+}
+
+// Each comparison is false for a NaN `now`, so a NaN is outside.
+const inWindow = ({ iat, exp }: { iat: number; exp: number }, now: number): boolean =>
+  exp - iat <= GRANT_REQUEST_MAX_LIFETIME_SECONDS && now >= iat && now <= exp;
+
+/**
+ * Reads a browser request as received, checks its window at `now` (UNIX seconds), and checks its
+ * origin proof. A JubJub grantee also needs its key signature. `referrer` is `document.referrer`
+ * as the page read it on arrival: a request that another origin, or no origin, sent is
+ * `origin_mismatch`. The caller still checks `aud`, `nonce` replay, `chain`, and the account.
+ */
+export function checkBrowserGrantRequest(
+  request: string,
+  proof: string,
+  now: number,
+  referrer: string,
+): BrowserGrantRequestCheck {
+  const checked = verifyBrowserOriginProof(request, proof);
+  if (!checked.ok) return checked;
+  const { request: grant, digest, rpIdHash, keySignature } = checked;
+  if (!inWindow(grant, now)) return { ok: false, error: 'invalid_request' };
+  // The assertion proves the key, not the origin: anyone can sign client data that names it.
+  if (host.URL.parse(referrer)?.origin !== grant.client_id) {
+    return { ok: false, error: 'origin_mismatch' };
+  }
+  if (keySignature !== undefined) {
+    const key = fromHex(grant.grantee.pk);
+    if (key === undefined || !jubjubDigestSignatureValid(key, digest, keySignature)) {
+      return { ok: false, error: 'invalid_proof' };
+    }
+  }
+  const committed = keySignature === undefined ? rpIdHash : new Uint8Array(32);
+  return { ok: true, request: grant, digest, rpIdHash: committed };
+}
+
 /**
  * Reads an agent request as received and checks its window at `now` (UNIX seconds) and the
  * agent key's self-signature. The caller refuses a `nonce` that it saw before the request's `exp`.
@@ -64,9 +155,8 @@ export function checkAgentGrantRequest(
   if (!decoded.ok) return decoded;
   const signed = decodeGrantProof(proof);
   if (!signed.ok) return signed;
-  const { iat, exp, grantee } = decoded.request;
-  // The negated form also refuses a NaN `now`.
-  if (!(now >= iat && now <= exp)) return { ok: false, error: 'invalid_request' };
+  const { grantee } = decoded.request;
+  if (!inWindow(decoded.request, now)) return { ok: false, error: 'invalid_request' };
   const key = fromHex(grantee.pk);
   const signature =
     signed.proof.key_signature === undefined ? undefined : fromHex(signed.proof.key_signature);

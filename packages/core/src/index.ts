@@ -68,7 +68,14 @@ export {
   type GrantScopeArguments,
   type GranteeBinding,
 } from './grants/scope.js';
-export { checkAgentGrantRequest, type AgentGrantRequestCheck } from './keys/grant-request.js';
+export {
+  checkAgentGrantRequest,
+  checkBrowserGrantRequest,
+  jubjubDigestSign,
+  jubjubWireKey,
+  type AgentGrantRequestCheck,
+  type BrowserGrantRequestCheck,
+} from './keys/grant-request.js';
 export { StaleNonceError, assertFresh } from './keys/nonce.js';
 export {
   contractPoint,
