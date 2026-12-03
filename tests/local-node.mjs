@@ -104,7 +104,7 @@ const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(
  * @param {Uint8Array} bytes
  * @param {Uint8Array} params
  */
-function dustOf(ledger, bytes, params) {
+export function dustOf(ledger, bytes, params) {
   const tx = ledger.Transaction.deserialize('signature', 'proof', 'binding', bytes);
   let paid = 0n;
   for (const intent of tx.intents?.values() ?? []) {

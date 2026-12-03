@@ -120,6 +120,7 @@ export const dappPage = (at) => `
       );
       if (answer.result !== 'granted') return answer;
       const { grant } = answer;
+      window.held = grant;
       const s = grant.record.scope;
       // The device key was made before the redirect, so this also shows it outlives a page load.
       const device = await platform.deviceKeys.get('grant-keys');
