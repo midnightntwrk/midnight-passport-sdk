@@ -224,12 +224,18 @@ async function genesisHash() {
  * holds one account. With `grants: false`, the account is born with no grant-spend set.
  * @param {Local} local
  * @param {(progress: DeployProgress) => void} [onProgress]
- * @param {{ grants?: boolean, update?: string[] }} [options] `update`: circuits that one more update wave adds
+ * @param {{ grants?: boolean, update?: string[], at?: { rpId: string, origin: string },
+ *   secretKey?: Uint8Array<ArrayBuffer> }} [options] `update`: circuits that one more update wave adds. `at`:
+ *   the passkey's site. `secretKey`: the passkey's P-256 key, to load it in a browser later.
  */
-export async function birth(local, onProgress, { grants = true, update = [] } = {}) {
+export async function birth(
+  local,
+  onProgress,
+  { grants = true, update = [], at = fakeSite, secretKey = new Uint8Array(randomBytes(32)) } = {},
+) {
   const { ledger, artifact, acc, verifierKey } = local;
   const { manifest } = artifact;
-  const { authenticator, webauthn } = fakeAuthenticator(randomBytes(32));
+  const { authenticator, webauthn } = fakeAuthenticator(secretKey, at);
   authenticator.prfAtCreate = true;
   const platform = {
     ...nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-local-')) }),
@@ -239,8 +245,8 @@ export async function birth(local, onProgress, { grants = true, update = [] } = 
   const deviceKeys = memoryDeviceKeys();
   const site = {
     platform,
-    rpId: fakeSite.rpId,
-    origin: fakeSite.origin,
+    rpId: at.rpId,
+    origin: at.origin,
     originLength: manifest.originLength,
     rpName: 'Passport',
     user: { name: 'local', displayName: 'Local' },
