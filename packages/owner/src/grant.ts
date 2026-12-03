@@ -5,6 +5,7 @@ import {
   grantScopeArguments,
   isProfileOrigin,
   toHex,
+  type CallInputs,
   type CallOptions,
   type ContractAddress,
   type Indexer,
@@ -15,8 +16,12 @@ import {
   type TransactionStatus,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
+  AccountMissingError,
   AccountStateError,
+  grantActiveAt,
+  listGrants,
   readGrant,
+  requireDeployed,
   type AccountLedgerOf,
   type BuiltOwnerCall,
   type GrantRecord,
@@ -115,10 +120,77 @@ async function loadIndex(store: LocalStore, address: string): Promise<Record<str
   throw new RangeError('The grant index in the local store is not valid.');
 }
 
+export type GrantReplaceInput = Pick<GrantsInput, 'module' | 'address' | 'local' | 'indexer'>;
+
+function grantIdOf(
+  { module, address }: Pick<GrantsInput, 'module' | 'address'>,
+  { origin, grantee }: Pick<GrantIssue, 'origin' | 'grantee'>,
+): Uint8Array {
+  const self = { bytes: fromHex(address) };
+  const point = contractPoint(grantee.publicKey);
+  const originHash = grantOriginHash(origin);
+  return grantee.scheme === 'p256'
+    ? module.pureCircuits.derive_grant_id_with_p256(self, point, originHash, 0n)
+    : module.pureCircuits.derive_grant_id_with_jubjub(
+        self,
+        { x: point.x, y: point.y },
+        originHash,
+        0n,
+      );
+}
+
+async function replaced(
+  input: GrantReplaceInput,
+  origin: string,
+  grantId: Uint8Array,
+  options: CallOptions,
+  state?: CallInputs['state'],
+  headTime?: number,
+): Promise<{ readonly index: Record<string, string>; readonly live: readonly Uint8Array[] }> {
+  const { module, address } = input;
+  const index = await loadIndex(input.local, address);
+  // The chain holds no origin, so a live id that the index lacks may belong to this origin.
+  const requested = toHex(grantId);
+  const known = new Set([...Object.values(index), requested]);
+  const listed = await listGrants(state === undefined ? input : { module, state }, options);
+  // Expiry ends spending, but an active record still occupies its exact ID on chain.
+  const current = listed.filter((g) => g.status === 'live');
+  const at = current.some((g) => g.record.scope.expires_at !== 0n)
+    ? (headTime ?? (await input.indexer.latestBlockTime(options)))
+    : undefined;
+  const seconds = at === undefined ? undefined : BigInt(Math.floor(at / 1000));
+  const active = current.filter(
+    (g) => seconds === undefined || grantActiveAt(g, seconds) || toHex(g.grantId) === requested,
+  );
+  if (active.some((g) => !known.has(toHex(g.grantId)))) {
+    throw new RangeError(
+      'A live grant is not in the local index. Revoke it, or revoke all grants.',
+    );
+  }
+  const ids = new Set([index[origin], requested]);
+  const live = active.filter((g) => ids.has(toHex(g.grantId)));
+  return { index, live: live.map((g) => g.grantId) };
+}
+
+/**
+ * The live grants that `issueGrant` revokes first for `request`, so a consent screen can name
+ * them. Throws the same `RangeError` as `issueGrant` when a live grant is not in the local index.
+ */
+export async function grantsToReplace(
+  input: GrantReplaceInput,
+  request: Pick<GrantIssue, 'origin' | 'grantee'>,
+  options: CallOptions = {},
+): Promise<readonly Uint8Array[]> {
+  return (await replaced(input, request.origin, grantIdOf(input, request), options)).live;
+}
+
 /**
  * Issues a withdraw grant, signed by the owner key, and waits until the indexer shows it. A live
  * grant of the same origin, or under the same id, is revoked first, with its own prompt. So a
- * replacement prompts twice, and a failed issue leaves the origin with no grant.
+ * replacement prompts twice, and a failed issue leaves the origin with no grant. Throws
+ * `RangeError` before any prompt when a live grant of the account is not in the local index, and
+ * `CircuitNotDeployedError` when the account cannot run a JubJub grantee's spend. Add the
+ * grant-spend set, then issue again.
  */
 export async function issueGrant(
   input: GrantsInput,
@@ -149,24 +221,12 @@ async function issueUnlocked(
   const scopeArguments = grantScopeArguments(scope, binding);
   const { expiresAt } = scope.bounds;
   // The contract issues an expired grant, and a replacement revokes the live one first.
-  if (
-    expiresAt !== null &&
-    expiresAt * 1000 <= ((await input.indexer.latestBlockTime(options)) ?? 0)
-  ) {
+  const headTime = expiresAt === null ? undefined : await input.indexer.latestBlockTime(options);
+  if (expiresAt !== null && expiresAt * 1000 <= (headTime ?? 0)) {
     throw new RangeError('The grant is already expired at the chain head.');
   }
   const originHash = grantOriginHash(request.origin);
-  const self = { bytes: fromHex(address) };
-  const point = contractPoint(grantee.publicKey);
-  const grantId =
-    grantee.scheme === 'p256'
-      ? module.pureCircuits.derive_grant_id_with_p256(self, point, originHash, 0n)
-      : module.pureCircuits.derive_grant_id_with_jubjub(
-          self,
-          { x: point.x, y: point.y },
-          originHash,
-          0n,
-        );
+  const grantId = grantIdOf(input, request);
   const salt = input.randomBytes(32);
   const { scopeDigest } = grantCommitments(salt, scope, binding);
 
@@ -190,12 +250,21 @@ async function issueUnlocked(
       { account: address, until: 'final', timeoutMs: input.timeoutMs, ...options },
     );
 
-  const index = await loadIndex(input.local, address);
-  const earlier = index[request.origin];
-  const ids = [...new Set([earlier, toHex(grantId)].filter((id) => id !== undefined))];
+  let state: CallInputs['state'] | undefined;
+  if (grantee.scheme === 'jubjub') {
+    const inputs = await input.indexer.callInputs(address, options);
+    if (inputs === undefined) throw new AccountMissingError();
+    state = inputs.state;
+    // An account born before the grant-spend set takes the grant, then refuses every spend.
+    await requireDeployed(
+      state.bytes,
+      scope.operations.map((operation) => `${operation}_with_grant_jubjub`),
+      'jubjub',
+    );
+  }
+  const { index, live } = await replaced(input, request.origin, grantId, options, state, headTime);
   const revoked: Uint8Array[] = [];
-  for (const id of ids.map(fromHex)) {
-    if ((await read(id))?.status !== 'live') continue;
+  for (const id of live) {
     await run({ circuit: 'revoke_grant', grantId: id });
     // The issue must sign the `auth_nonce` that the revoke left.
     await waitFor(id, false);
