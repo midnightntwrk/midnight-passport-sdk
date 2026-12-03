@@ -10,3 +10,12 @@ export {
   type ProverConsentOptions,
   type ProverDisclosure,
 } from '@midnight-ntwrk/mn-passport-core';
+export {
+  checkHeldGrant,
+  type GrantSpend,
+  type GrantSpendRefusal,
+  type HeldGrant,
+  type HeldGrantCheck,
+  type HeldGrantCheckInput,
+  type HeldGrantPaymentCheckInput,
+} from '@midnight-ntwrk/mn-passport-core/chain';
