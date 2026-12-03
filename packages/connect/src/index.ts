@@ -11,6 +11,18 @@ export {
   type ProverDisclosure,
 } from '@midnight-ntwrk/mn-passport-core';
 export {
+  GrantAnswerError,
+  grantKey,
+  receiveGrant,
+  requestGrant,
+  type ConnectedGrant,
+  type GrantAnswer,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
+  type GrantReceiveInput,
+  type GrantRequestInput,
+} from './grant-ceremony.js';
+export {
   verifySignIn,
   type SignInSite,
   type SignInVerification,

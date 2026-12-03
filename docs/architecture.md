@@ -204,6 +204,8 @@ Only `owner` uses these adapters.
 7. `owner` and the foundation hold no platform code (`fs`, `window`, `fetch`).
    The platform adapters supply it.
 8. The SDK never compiles or owns the ACC. It consumes the published artifact.
+9. An adapter, `connect` and `mn-passport-agent` may take `mn-passport-dev` as a
+   devDependency, for their tests only. No package ships it.
 
 The workspace lint and the manifest test enforce these rules on each change.
 
