@@ -35,10 +35,14 @@ export {
 export {
   GrantSpendRefusedError,
   buildGrantSpend,
+  checkHeldGrant,
   type BuiltGrantSpend,
   type GrantSpendInput,
   type GrantSpendRefusal,
   type HeldGrant,
+  type HeldGrantCheck,
+  type HeldGrantCheckInput,
+  type HeldGrantPaymentCheckInput,
   type UnshieldedGrantSpend,
 } from './grants/spend.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';

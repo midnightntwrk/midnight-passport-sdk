@@ -1,6 +1,14 @@
-import { buildAccCall, checkAccCircuits, NO_HELD_COIN, type AccCallInput } from '../acc-call.js';
+import {
+  buildAccCall,
+  checkAccCircuits,
+  NO_HELD_COIN,
+  requireDeployed,
+  type AccCallInput,
+} from '../acc-call.js';
+import { unshieldedBalances } from '../coins/holdings.js';
 import { parsePaymentAddress } from '../address.js';
 import { AccountMissingError, type BuiltSignedCall } from '../coins/signed-call.js';
+import { toHex } from '../hex.js';
 import { readAccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
 import { bigEndian, grantChallenge } from '../keys/challenge.js';
 import { PassportError } from '../passport-error.js';
@@ -12,7 +20,9 @@ import {
   grantActiveAt,
   grantFromLedger,
   type GrantOpening,
+  type GrantRead,
   type GrantRefusal,
+  type GrantSpend,
 } from './read.js';
 
 /** What a grantee keeps from the ceremony. Plain data, so the dApp can store it between sessions. */
@@ -32,8 +42,12 @@ export interface UnshieldedGrantSpend {
   readonly recipient: string;
 }
 
-/** `unknown`: the account has no record under the grant id. */
-export type GrantSpendRefusal = GrantRefusal | 'unknown' | 'revoked' | 'stale' | 'expired';
+/**
+ * `unknown`: the account has no record under the grant id. `balance`: the account holds less of
+ * the color than an unshielded spend takes.
+ */
+export type GrantSpendRefusal =
+  GrantRefusal | 'unknown' | 'revoked' | 'stale' | 'expired' | 'balance';
 
 /** Nothing was signed or proved. */
 export class GrantSpendRefusedError extends PassportError {
@@ -46,6 +60,94 @@ export class GrantSpendRefusedError extends PassportError {
     this.name = 'GrantSpendRefusedError';
     this.reason = reason;
   }
+}
+
+export interface HeldGrantCheckInput {
+  readonly ledger: AccountLedgerOf;
+  readonly indexer: Pick<Indexer, 'callInputs' | 'latestBlockTime'>;
+  readonly options?: CallOptions;
+}
+
+/** Checking a wallet address also requires the network it must belong to. */
+export interface HeldGrantPaymentCheckInput extends HeldGrantCheckInput {
+  readonly networkId: string;
+}
+
+export type HeldGrantCheck =
+  | { readonly ok: true; readonly read: GrantRead }
+  | { readonly ok: false; readonly reason: GrantSpendRefusal };
+
+/**
+ * Reads the grant now and answers whether the account would accept `spend` under it. A read
+ * error throws, so it never answers go. So does `CircuitNotDeployedError`, for an account that
+ * cannot run the spend.
+ */
+export function checkHeldGrant(
+  input: HeldGrantPaymentCheckInput,
+  grant: HeldGrant,
+  spend: UnshieldedGrantSpend,
+): Promise<HeldGrantCheck>;
+export function checkHeldGrant(
+  input: HeldGrantCheckInput,
+  grant: HeldGrant,
+  spend: GrantSpend,
+): Promise<HeldGrantCheck>;
+export async function checkHeldGrant(
+  input: HeldGrantCheckInput & { readonly networkId?: string },
+  grant: HeldGrant,
+  spend: GrantSpend | UnshieldedGrantSpend,
+): Promise<HeldGrantCheck> {
+  if (!isPayment(spend)) return checkAt(input, grant, spend);
+  if (input.networkId === undefined) throw new TypeError('A payment needs a network ID.');
+  return checkAt(input, grant, withdrawal(spend, input.networkId));
+}
+
+function isPayment(spend: GrantSpend | UnshieldedGrantSpend): spend is UnshieldedGrantSpend {
+  return typeof spend.recipient === 'string';
+}
+
+function withdrawal(spend: UnshieldedGrantSpend, networkId: string) {
+  const { address: recipient } = parsePaymentAddress(spend.recipient, networkId, 'unshielded');
+  return {
+    operation: 'withdraw_unshielded',
+    color: spend.color,
+    amount: spend.amount,
+    recipient,
+  } as const;
+}
+
+async function checkAt(
+  input: HeldGrantCheckInput,
+  grant: HeldGrant,
+  spend: GrantSpend,
+  pinnedState?: Uint8Array,
+): Promise<HeldGrantCheck> {
+  const { options } = input;
+  const bytes =
+    pinnedState ?? (await input.indexer.callInputs(grant.address, options))?.state.bytes;
+  if (bytes === undefined) throw new AccountMissingError();
+  const ledger = await readAccountLedger(bytes, input.ledger);
+  const read = grantFromLedger(ledger, grant.grantId);
+  if (read === undefined) return { ok: false, reason: 'unknown' };
+  if (read.status !== 'live') return { ok: false, reason: read.status };
+  // The builder already checked the verifier key. A standalone check has no artifact.
+  if (pinnedState === undefined) {
+    await requireDeployed(bytes, [`${spend.operation}_with_grant_jubjub`], 'jubjub');
+  }
+  if (read.record.scope.expires_at !== 0n) {
+    const now = await input.indexer.latestBlockTime(options);
+    // With no block time the expiry cannot be shown to hold, so stop.
+    if (now === undefined || !grantActiveAt(read, BigInt(Math.floor(now / 1000)))) {
+      return { ok: false, reason: 'expired' };
+    }
+  }
+  const check = checkGrantSpend(read.record, grant.opening, spend);
+  if (!check.ok) return check;
+  if (spend.operation === 'withdraw_unshielded') {
+    const held = unshieldedBalances(ledger).get(toHex(spend.color)) ?? 0n;
+    if (held < spend.amount) return { ok: false, reason: 'balance' };
+  }
+  return { ok: true, read };
 }
 
 export interface GrantSpendInput extends Pick<
@@ -79,44 +181,24 @@ export async function buildGrantSpend(
   spend: UnshieldedGrantSpend,
 ): Promise<BuiltGrantSpend> {
   const { grant, options } = input;
-  const { address: recipient } = parsePaymentAddress(
-    spend.recipient,
-    input.networkId,
-    'unshielded',
-  );
+  const payment = withdrawal(spend, input.networkId);
+  const { recipient, color, amount } = payment;
   const read = await input.indexer.callInputs(grant.address, options);
   if (read === undefined) throw new AccountMissingError();
   await checkAccCircuits(input.artifact, read.state.bytes, [CIRCUIT]);
-  const held = grantFromLedger(
-    await readAccountLedger(read.state.bytes, input.ledger),
-    grant.grantId,
-  );
-  if (held === undefined) throw new GrantSpendRefusedError('unknown');
-  if (held.status !== 'live') throw new GrantSpendRefusedError(held.status);
-  const now = await input.indexer.latestBlockTime(options);
-  if (now !== undefined && !grantActiveAt(held, BigInt(Math.floor(now / 1000)))) {
-    throw new GrantSpendRefusedError('expired');
-  }
-  const { opening } = grant;
-  const check = checkGrantSpend(held.record, opening, {
-    operation: 'withdraw_unshielded',
-    ...spend,
-    recipient,
-  });
+  const check = await checkAt(input, grant, payment, read.state.bytes);
   if (!check.ok) throw new GrantSpendRefusedError(check.reason);
+  const held = check.read;
+  const { opening } = grant;
 
   const publicKey = await input.key.publicKey(options);
-  const challenge = grantChallenge(
-    'withdraw_unshielded',
-    { color: spend.color, amount: spend.amount, recipient },
-    {
-      address: grant.address,
-      publicKey,
-      grantId: grant.grantId,
-      issuedAt: held.record.issued_at,
-      nonce: held.record.nonce,
-    },
-  );
+  const challenge = grantChallenge(payment.operation, payment, {
+    address: grant.address,
+    publicKey,
+    grantId: grant.grantId,
+    issuedAt: held.record.issued_at,
+    nonce: held.record.nonce,
+  });
   const auth = await input.key.sign(challenge, options);
   if (auth.scheme !== 'jubjub') throw new RangeError('The grant key did not sign as JubJub.');
   const [, , , , , recipientKind, pinned, maxCoinValue] = opening.scope;
@@ -130,8 +212,8 @@ export async function buildGrantSpend(
     zswapChainState: read.zswapChainState,
     circuit: CIRCUIT,
     args: [
-      spend.color,
-      spend.amount,
+      color,
+      amount,
       { bytes: recipient },
       point(publicKey),
       grant.originHash,
@@ -155,6 +237,6 @@ export async function buildGrantSpend(
     circuit: CIRCUIT,
     result: built.result,
     authNonce: held.record.nonce,
-    spent: opening.spent + spend.amount,
+    spent: opening.spent + amount,
   };
 }

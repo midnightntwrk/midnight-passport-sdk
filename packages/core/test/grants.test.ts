@@ -1,15 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ContractOperation, ContractState } from '@midnight-ntwrk/compact-runtime';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
-import { AddressError, grantScopeArguments } from '@midnight-ntwrk/mn-passport-core';
+import {
+  AddressError,
+  encodePaymentAddress,
+  grantObjectCommit,
+  grantScopeArguments,
+  grantSpentCommit,
+} from '@midnight-ntwrk/mn-passport-core';
 import {
   AccountMissingError,
   GrantSpendRefusedError,
   buildGrantSpend,
   checkGrantSpend,
+  checkHeldGrant,
   grantActiveAt,
   readGrant,
   type GrantRecord,
@@ -45,35 +53,44 @@ const record = (over: Partial<GrantRecord> = {}, expires_at = 0n): GrantRecord =
   ...over,
 });
 
+const ledgerWith = (stored: GrantRecord | undefined) => () => ({
+  enc_key: new Uint8Array(32),
+  auth_nonce: 0n,
+  inbox_count: 0n,
+  inbox: { member: () => false, lookup: () => assert.fail() },
+  device_epoch: 2n,
+  grant_generation: 3n,
+  grants: {
+    member: () => stored !== undefined,
+    lookup: () => stored ?? assert.fail(),
+  },
+  unshielded_balances: [[new Uint8Array(32).fill(4), 1000n]],
+});
+const stateWith = (circuits: readonly string[]) => {
+  const state = new ContractState();
+  for (const circuit of circuits) {
+    const op = new ContractOperation();
+    // Any real key: the check without an artifact compares none.
+    op.verifierKey = readFileSync(
+      new URL('../../adapter-prover-remote/test/fixtures/owner_call.verifier', import.meta.url),
+    );
+    state.setOperation(circuit, op);
+  }
+  return {
+    state: { address, bytes: state.serialize(), block },
+    ledgerParameters: new Uint8Array(),
+    zswapChainState: new Uint8Array(),
+    block,
+  };
+};
+const inputs = stateWith(['withdraw_unshielded_with_grant_jubjub']);
+
 const read = (stored: GrantRecord | undefined, found = true) =>
   readGrant(
     {
       address,
-      indexer: {
-        callInputs: async () =>
-          found
-            ? {
-                state: { address, bytes: new ContractState().serialize(), block },
-                ledgerParameters: new Uint8Array(),
-                zswapChainState: new Uint8Array(),
-                block,
-              }
-            : undefined,
-      },
-      module: {
-        ledger: () => ({
-          enc_key: new Uint8Array(32),
-          auth_nonce: 0n,
-          inbox_count: 0n,
-          inbox: { member: () => false, lookup: () => assert.fail() },
-          device_epoch: 2n,
-          grant_generation: 3n,
-          grants: {
-            member: () => stored !== undefined,
-            lookup: () => stored ?? assert.fail(),
-          },
-        }),
-      },
+      indexer: { callInputs: async () => (found ? inputs : undefined) },
+      module: { ledger: ledgerWith(stored) },
     },
     id,
   );
@@ -133,11 +150,144 @@ test('a spend amount of 0 or less, or a negative coin value, throws before any c
   assert.throws(() => check(1n, -1n), RangeError);
 });
 
+test('the held-grant check says go only for a live, unexpired grant that the opening opens', async () => {
+  const wallet = { kind: 'unshielded', address: new Uint8Array(32).fill(7) } as const;
+  const networkId = 'undeployed';
+  const scope = grantScopeArguments(
+    {
+      ...unshielded,
+      bounds: { ...bounds, recipient: { kind: 'user', value: '07'.repeat(32) } },
+    },
+    noBinding,
+  );
+  const salt = new Uint8Array(32).fill(9);
+  const opened = (over: Partial<GrantRecord> = {}, expires_at = 0n, spent = 0n) => {
+    const base = record(over, expires_at);
+    return {
+      ...base,
+      spent_commit: grantSpentCommit(salt, spent),
+      scope: { ...base.scope, object_commit: grantObjectCommit(salt, scope) },
+    };
+  };
+  const spend = {
+    color: new Uint8Array(32).fill(4),
+    amount: 100n,
+    recipient: encodePaymentAddress(wallet, networkId),
+  } as const;
+  const grant = { address, grantId: id, originHash: new Uint8Array(32), slot: 0 };
+  const check = async (
+    stored: GrantRecord | undefined,
+    {
+      recipient = spend.recipient,
+      nowMs = 0,
+      spent = 0n,
+      amount = 100n,
+      balance = 1000n,
+    }: {
+      recipient?: string;
+      nowMs?: number | null;
+      spent?: bigint;
+      amount?: bigint;
+      balance?: bigint;
+    } = {},
+  ) => {
+    const answer = await checkHeldGrant(
+      {
+        networkId,
+        ledger: () => ({
+          ...ledgerWith(stored)(),
+          unshielded_balances: [[new Uint8Array(32).fill(4), balance]],
+        }),
+        indexer: {
+          callInputs: async () => inputs,
+          latestBlockTime: async () => nowMs ?? undefined,
+        },
+      },
+      { ...grant, opening: { salt, scope, spent } },
+      { ...spend, amount, recipient },
+    );
+    return answer.ok ? answer.read.status : answer.reason;
+  };
+
+  assert.deepEqual(
+    [
+      await check(opened()),
+      await check(opened({}, 1_000n), { nowMs: 999_999 }),
+      await check(undefined),
+      await check(opened({ active: false })),
+      await check(opened({ epoch: 1n })),
+      await check(opened({}, 1_000n), { nowMs: 1_000_000 }),
+      // No block time: the expiry cannot be shown to hold.
+      await check(opened({}, 1_000n), { nowMs: null }),
+      // The grantee claims less spent than the record commits to.
+      await check(opened(), { spent: 1n }),
+      await check(opened(), { amount: 101n }),
+      await check(opened({}, 0n, 950n), { spent: 950n, amount: 51n }),
+      await check(opened(), { balance: 99n }),
+      await check(opened(), { balance: 100n }),
+    ],
+    [
+      'live',
+      'live',
+      'unknown',
+      'revoked',
+      'stale',
+      'expired',
+      'expired',
+      'opening',
+      'per-call-cap',
+      'cap',
+      'balance',
+      'live',
+    ],
+  );
+  assert.equal(
+    await check(opened(), {
+      recipient: encodePaymentAddress({ ...wallet, address: new Uint8Array(32) }, networkId),
+    }),
+    'recipient',
+  );
+  await assert.rejects(
+    check(opened(), {
+      recipient: encodePaymentAddress(wallet, 'preview'),
+    }),
+    { code: 'ADDRESS_INVALID', reason: 'network' },
+  );
+  await assert.rejects(
+    checkHeldGrant(
+      {
+        networkId,
+        ledger: ledgerWith(opened()),
+        indexer: {
+          callInputs: () => Promise.reject(new Error('indexer down')),
+          latestBlockTime: async () => 0,
+        },
+      },
+      { ...grant, opening: { salt, scope, spent: 0n } },
+      spend,
+    ),
+    /indexer down/,
+  );
+  // A grant that an account born before the grant-spend set took.
+  await assert.rejects(
+    checkHeldGrant(
+      {
+        networkId,
+        ledger: ledgerWith(opened()),
+        indexer: { callInputs: async () => stateWith([]), latestBlockTime: async () => 0 },
+      },
+      { ...grant, opening: { salt, scope, spent: 0n } },
+      spend,
+    ),
+    { code: 'CIRCUIT_NOT_DEPLOYED' },
+  );
+});
+
 const dir = process.env.ACC_ARTIFACT_DIR;
 const CIRCUIT = 'withdraw_unshielded_with_grant_jubjub';
 
 test(
-  'the grant spend builder refuses an unknown, revoked, stale, expired or unopened grant before it signs',
+  'the grant spend builder signs nothing for a grant that the check refuses',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const artifact = await openAccArtifact(async (path) =>
@@ -164,7 +314,7 @@ test(
       noBinding,
     );
     const wallet = 'mn_addr_undeployed1gpq5ys6yg4rywjzfff95cn2wfag9z5jn2324v46ct9d9khzate0s38c6m6';
-    const refusal = (stored: GrantRecord | undefined, nowMs = 0, recipient = wallet) =>
+    const refusal = (stored: GrantRecord | undefined, recipient = wallet) =>
       buildGrantSpend(
         {
           artifact,
@@ -173,19 +323,8 @@ test(
           },
           networkId: 'undeployed',
           ttlSeconds: 60,
-          ledger: () => ({
-            enc_key: new Uint8Array(32),
-            auth_nonce: 0n,
-            inbox_count: 0n,
-            inbox: { member: () => false, lookup: () => assert.fail() },
-            device_epoch: 2n,
-            grant_generation: 3n,
-            grants: {
-              member: () => stored !== undefined,
-              lookup: () => stored ?? assert.fail(),
-            },
-          }),
-          indexer: { callInputs: async () => inputs, latestBlockTime: async () => nowMs },
+          ledger: ledgerWith(stored),
+          indexer: { callInputs: async () => inputs, latestBlockTime: async () => 0 },
           key: {
             scheme: 'jubjub',
             publicKey: async () => new Uint8Array(64),
@@ -207,17 +346,7 @@ test(
             ? e.reason
             : assert.fail(String(e)),
       );
-    assert.equal(await refusal(undefined, 0, address), 'account');
-    assert.deepEqual(
-      [
-        await refusal(undefined),
-        await refusal(record({ active: false })),
-        await refusal(record({ gen: 2n })),
-        await refusal(record({}, 1_000n), 1_000_000),
-        // The record's commitments are zero, so no opening matches them.
-        await refusal(record()),
-      ],
-      ['unknown', 'revoked', 'stale', 'expired', 'opening'],
-    );
+    assert.equal(await refusal(undefined, address), 'account');
+    assert.equal(await refusal(record({ active: false })), 'revoked');
   },
 );
