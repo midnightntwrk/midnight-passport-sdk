@@ -10,7 +10,7 @@ import type {
   GrantRequest,
   GrantRequestError,
 } from './grant-request.js';
-import { readJsonParam } from './members.js';
+import { originHost, readJsonParam } from './members.js';
 
 export interface BrowserBinding {
   /** On the `client_id` origin, with no fragment. The return leg compares it by exact string. */
@@ -38,22 +38,10 @@ export interface WebAuthnAssertion {
   readonly signature: Uint8Array;
 }
 
-// The RFC 6454 serialization: lowercase ASCII host, no path, and no default port.
-const ORIGIN =
-  /^(?:https:\/\/((?:[a-z0-9-]+\.)*[a-z0-9-]+)|http:\/\/(localhost))(?::([1-9]\d{0,4}))?$/;
 const STATE = /^[A-Za-z0-9_-]{22,512}$/;
 const PRINTABLE = /^[!-~]+$/;
 // UP and UV set, BS only with BE, and no attested data, extension data or reserved bit.
 const FLAGS: ReadonlySet<number | undefined> = new Set([0x05, 0x0d, 0x1d]);
-
-/** The host of a browser `client_id`, or `undefined` when it is not a normalized web origin. */
-function originHost(clientId: string): string | undefined {
-  const match = ORIGIN.exec(clientId);
-  const port = match?.[3];
-  const defaultPort = clientId.startsWith('https:') ? '443' : '80';
-  if (port !== undefined && (Number(port) > 65535 || port === defaultPort)) return undefined;
-  return match?.[1] ?? match?.[2];
-}
 
 const browserBinding: BindingReader<BrowserBinding> = {
   members: ['redirect_uri', 'state'],

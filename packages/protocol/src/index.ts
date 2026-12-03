@@ -68,3 +68,5 @@ export {
   type SignInMessage,
   type SignInRefusal,
 } from './sign-in.js';
+export { decodeGrantResponse, encodeGrantResponse } from './grant-response.js';
+export type { GrantResponse, GrantResponseDecode, GrantResponseRecord } from './grant-response.js';

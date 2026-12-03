@@ -36,3 +36,16 @@ export function readJsonParam(param: string): Members | undefined {
   }
   return isMembers(value) ? value : undefined;
 }
+
+// The RFC 6454 serialization: lowercase ASCII host, no path, and no default port.
+const ORIGIN =
+  /^(?:https:\/\/((?:[a-z0-9-]+\.)*[a-z0-9-]+)|http:\/\/(localhost))(?::([1-9]\d{0,4}))?$/;
+
+/** The host of a normalized web origin, else `undefined`. */
+export function originHost(origin: string): string | undefined {
+  const match = ORIGIN.exec(origin);
+  const port = match?.[3];
+  const defaultPort = origin.startsWith('https:') ? '443' : '80';
+  if (port !== undefined && (Number(port) > 65535 || port === defaultPort)) return undefined;
+  return match?.[1] ?? match?.[2];
+}
