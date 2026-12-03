@@ -1,71 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { buildOwnerCall, readGrant } from '../packages/core/dist/chain.js';
-import { fromHex, toHex, webauthnPolicy } from '../packages/core/dist/index.js';
-import { issueGrant, passkeySigner } from '../packages/owner/dist/index.js';
-import { NETWORK_ID, birth, localSkip, openLocal } from './local-node.mjs';
-
-/** A grantee passkey on the account's own site. */
-function grantee() {
-  const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({
-    format: 'jwk',
-  });
-  const coordinate = (/** @type {string | undefined} */ c) => Buffer.from(c ?? '', 'base64url');
-  return /** @type {const} */ ({
-    scheme: 'p256',
-    publicKey: new Uint8Array([...coordinate(jwk.x), ...coordinate(jwk.y)]),
-  });
-}
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
+import { listGrants, readGrant } from '../packages/core/dist/chain.js';
+import { toHex } from '../packages/core/dist/index.js';
+import { issueGrant } from '../packages/owner/dist/index.js';
+import { birth, granteePasskey, localSkip, openLocal, ownerGrants } from './local-node.mjs';
 
 test(
-  'the owner issues a grant on the local node, and a second grant for the origin replaces it',
+  'the owner issues a grant on the local node, a second grant for the origin replaces it, and any client lists both from the chain',
   { skip: localSkip(), timeout: 3_600_000 },
   async (t) => {
     const local = await openLocal();
     const account = await birth(local);
-    const { address, record, site, store, authenticator } = account;
-    const passkey = record.passkey ?? assert.fail('no passkey');
-    const signer = passkeySigner({
-      ...site,
-      credentialId: fromHex(passkey.credentialId) ?? assert.fail(),
-      publicKey: fromHex(passkey.publicKey) ?? assert.fail(),
-      module: local.acc,
-    });
-    // The compiled module has the grant circuits; the harness type lists only the birth ones.
-    const module = /** @type {import('../packages/owner/dist/index.js').AccGrantModule} */ (
-      /** @type {unknown} */ (local.acc)
-    );
-    /** @type {import('../packages/owner/dist/index.js').GrantsInput} */
-    const input = {
-      module,
-      address,
-      local: store,
-      indexer: local.indexer,
-      build: (call, options) =>
-        buildOwnerCall(
-          {
-            artifact: local.artifact,
-            contract: local.acc.Contract,
-            ledger: local.acc.ledger,
-            indexer: local.indexer,
-            address,
-            signer,
-            networkId: NETWORK_ID,
-            ttlSeconds: 600,
-            options,
-          },
-          call,
-        ),
-      prover: local.prover,
-      sender: local.sender,
-      originLength: local.artifact.manifest.originLength,
-      randomBytes: (n) => new Uint8Array(randomBytes(n)),
-      timeoutMs: 300_000,
-      sleep,
-    };
-    const { rpIdHash } = webauthnPolicy(site.rpId, site.origin);
+    const { address, site, authenticator } = account;
+    const { input, rpIdHash } = ownerGrants(local, account);
+    const { module } = input;
     const scope = /** @type {const} */ ({
       operations: ['withdraw_unshielded'],
       read: false,
@@ -79,6 +31,8 @@ test(
         caller: null,
       },
     });
+    const stateBytes = async () => (await local.indexer.callInputs(address))?.state.bytes.length;
+    const sizes = [await stateBytes()];
     const live = async (/** @type {Uint8Array} */ id) =>
       (await readGrant({ module, indexer: local.indexer, address }, id))?.status === 'live';
 
@@ -86,7 +40,7 @@ test(
     let started = Date.now();
     const first = await issueGrant(input, {
       origin: site.origin,
-      grantee: { ...grantee(), rpIdHash },
+      grantee: { ...granteePasskey(), rpIdHash },
       scope,
     });
     t.diagnostic(
@@ -98,16 +52,50 @@ test(
     );
     assert.deepEqual([first.record.scope.per_call_cap, first.record.scope.cap], [100n, 1000n]);
     assert.deepEqual(first.revoked, []);
+    sizes.push(await stateBytes());
 
     started = Date.now();
     const second = await issueGrant(input, {
       origin: site.origin,
-      grantee: { ...grantee(), rpIdHash },
+      grantee: { ...granteePasskey(), rpIdHash },
       scope,
     });
     t.diagnostic(`replace: ${Math.round((Date.now() - started) / 1000)} s`);
     assert.deepEqual(second.revoked.map(toHex), [toHex(first.grantId)]);
     assert.deepEqual([await live(first.grantId), await live(second.grantId)], [false, true]);
+    sizes.push(await stateBytes());
+
+    /** @param {readonly import('../packages/core/dist/chain.js').ListedGrant[]} listed */
+    const view = (listed) =>
+      listed.map((g) => [toHex(g.grantId), g.status, g.record.issued_at, g.record.nonce]);
+    const listed = await listGrants({ module, indexer: local.indexer, address });
+    const fresh = await openLocal();
+    started = Date.now();
+    const again = await listGrants({ module: fresh.acc, indexer: fresh.indexer, address });
+    t.diagnostic(`fresh list: ${String(Date.now() - started)} ms`);
+    t.diagnostic(`state bytes: ${sizes.join(', ')} (born, first, second)`);
+    assert.deepEqual(view(again), view(listed));
+    assert.deepEqual(
+      again.map((g) => [toHex(g.grantId), g.status]).sort(),
+      [
+        [toHex(first.grantId), 'revoked'],
+        [toHex(second.grantId), 'live'],
+      ].sort(),
+    );
+
+    // Another device has no origin index, so it refuses before any prompt.
+    const wiped = nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-wiped-')) }).store;
+    await assert.rejects(
+      issueGrant(
+        { ...input, local: wiped },
+        {
+          origin: site.origin,
+          grantee: { ...granteePasskey(), rpIdHash },
+          scope,
+        },
+      ),
+      RangeError,
+    );
     assert.equal(authenticator.prompts - prompts, 3);
     account.kernel.dispose();
   },

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -9,16 +9,19 @@ import { createIndexer } from '../packages/adapter-indexer/dist/index.js';
 import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
 import { remoteProver } from '../packages/adapter-prover-remote/dist/index.js';
 import { MANIFEST_FILE, openAccArtifact } from '../packages/contract/dist/index.js';
+import { buildOwnerCall } from '../packages/core/dist/chain.js';
 import {
   createSender,
   fromHex,
   proverDisclosure,
   storeConsentRecord,
+  webauthnPolicy,
 } from '../packages/core/dist/index.js';
 import {
   createWavePrice,
   grantSpendCircuits,
   Kernel,
+  passkeySigner,
   planBirth,
   prepareSignedBirth,
   registerPasskey,
@@ -45,7 +48,8 @@ import { fakeAuthenticator, site as fakeSite } from '../packages/owner/dist-test
  *   pureCircuits: import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'] &
  *     import('../packages/owner/dist/index.js').AccSignedBirthModule['pureCircuits'] &
  *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'] &
- *     import('../packages/owner/dist/index.js').AccK256Module['pureCircuits'],
+ *     import('../packages/owner/dist/index.js').AccK256Module['pureCircuits'] &
+ *     import('../packages/owner/dist/index.js').AccGrantModule['pureCircuits'],
  *   ledger(data: unknown): AccountState & { enc_key: Uint8Array },
  * }} AccModule
  */
@@ -378,4 +382,60 @@ export async function fund(local, proven) {
     { stage: 'paid', bytes, id, submitBy: Date.now() + 50_000 },
     { until: 'final', timeoutMs: TIMEOUT_MS },
   );
+}
+
+/**
+ * The owner's grant calls on `account`, signed by its passkey. `store` holds the origin index;
+ * the account's own store by default.
+ * @param {Local} local
+ * @param {Account} account
+ * @param {import('../packages/core/dist/index.js').LocalStore} [store]
+ */
+export function ownerGrants(local, account, store = account.store) {
+  const { address, record, site } = account;
+  const credentialId = fromHex(record.passkey?.credentialId ?? '');
+  const publicKey = fromHex(record.passkey?.publicKey ?? '');
+  if (!credentialId?.length || !publicKey?.length) throw new Error('no passkey');
+  const signer = passkeySigner({ ...site, credentialId, publicKey, module: local.acc });
+  /** @type {import('../packages/owner/dist/index.js').GrantsInput} */
+  const input = {
+    module: local.acc,
+    address,
+    local: store,
+    indexer: local.indexer,
+    build: (call, options) =>
+      buildOwnerCall(
+        {
+          artifact: local.artifact,
+          contract: local.acc.Contract,
+          ledger: local.acc.ledger,
+          indexer: local.indexer,
+          address,
+          signer,
+          networkId: NETWORK_ID,
+          ttlSeconds: 600,
+          options,
+        },
+        call,
+      ),
+    prover: local.prover,
+    sender: local.sender,
+    originLength: local.artifact.manifest.originLength,
+    randomBytes: (n) => new Uint8Array(randomBytes(n)),
+    timeoutMs: TIMEOUT_MS,
+    sleep,
+  };
+  return { input, rpIdHash: webauthnPolicy(site.rpId, site.origin).rpIdHash };
+}
+
+/** A fresh grantee passkey on the account's own site. */
+export function granteePasskey() {
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({
+    format: 'jwk',
+  });
+  const coordinate = (/** @type {string | undefined} */ c) => Buffer.from(c ?? '', 'base64url');
+  return /** @type {const} */ ({
+    scheme: 'p256',
+    publicKey: new Uint8Array([...coordinate(jwk.x), ...coordinate(jwk.y)]),
+  });
 }
