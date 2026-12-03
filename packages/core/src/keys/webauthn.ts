@@ -152,6 +152,8 @@ export function p256SignatureFromDer(der: Uint8Array): Uint8Array {
 
 /** The keys that fit the signature of one assertion, one of them the signer's: often two. */
 export function p256KeyCandidates(assertion: P256Assertion): Uint8Array[] {
+  // The contract takes no other length, so no key fits. A verifier refuses, and does not throw.
+  if (assertion.authenticatorData.length !== 37) return [];
   const digest = webauthnDigest(assertion.authenticatorData, assertion.clientDataJSON);
   const keys: Uint8Array[] = [];
   // Recovery bits 2 and 3 need r + n < p, with odds of about 2^-128.

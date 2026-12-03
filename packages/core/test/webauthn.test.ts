@@ -232,4 +232,8 @@ test('the keys that fit one assertion hold its signer, and a second key at most'
     assert.ok(keys.includes(hex(publicKey)));
     assert.ok(keys.length <= 2);
   }
+  assert.deepEqual(
+    p256KeyCandidates(assertion({ authenticatorData: authData(5).slice(0, 36) })),
+    [],
+  );
 });

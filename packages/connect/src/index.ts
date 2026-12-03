@@ -10,3 +10,10 @@ export {
   type ProverConsentOptions,
   type ProverDisclosure,
 } from '@midnight-ntwrk/mn-passport-core';
+export {
+  verifySignIn,
+  type SignInSite,
+  type SignInVerification,
+  type SignInVerifier,
+  type SignInVerifyRefusal,
+} from './sign-in.js';
