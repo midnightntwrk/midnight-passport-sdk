@@ -44,13 +44,16 @@ export { describeGrantScope } from './grant-scope-text.js';
 export type { ScopeTextOptions } from './grant-scope-text.js';
 export {
   grantRequestUrl,
+  grantResponseUrl,
   readGrantFragment,
-  verifyBrowserGrantRequest,
+  readGrantResponse,
+  verifyBrowserOriginProof,
   webauthnGrantProof,
 } from './browser-binding.js';
 export type {
   BrowserBinding,
-  BrowserGrantCheck,
+  BrowserOriginCheck,
+  BrowserGrantResponse,
   BrowserGrantRequest,
   WebAuthnAssertion,
 } from './browser-binding.js';

@@ -92,7 +92,8 @@ const LOW_ORDER: ReadonlySet<string> = new Set([
 const isReadPk = (value: unknown): value is string =>
   isHex32(value) && !LOW_ORDER.has(value) && bytesToNumberLE(hexToBytes(value)) < X25519_P;
 
-function jsonParam(value: object): string {
+/** `base64url(JSON)`. Throws `RangeError` on a non-ASCII member. */
+export function jsonParam(value: object): string {
   const text = JSON.stringify(value);
   if (!/^[\x20-\x7e]*$/.test(text)) throw new RangeError('A grant message must be ASCII.');
   return toBase64url(Uint8Array.from(text, (char) => char.charCodeAt(0)));

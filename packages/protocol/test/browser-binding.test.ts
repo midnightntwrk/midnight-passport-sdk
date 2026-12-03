@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { p256 } from '@noble/curves/nist.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import {
   decodeGrantProof,
   decodeGrantRequest,
@@ -9,9 +11,11 @@ import {
   encodeGrantRequest,
   grantRequestDigest,
   grantRequestUrl,
+  grantResponseUrl,
   readGrantFragment,
+  readGrantResponse,
   requestedGrantsJson,
-  verifyBrowserGrantRequest,
+  verifyBrowserOriginProof,
   webauthnGrantProof,
 } from '@midnight-ntwrk/mn-passport-protocol';
 import type { BindingReader, GrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
@@ -43,7 +47,7 @@ const { dapp } = vectors;
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 const param = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const errorOf = (request: string, proof: string) => {
-  const result = verifyBrowserGrantRequest(request, proof);
+  const result = verifyBrowserOriginProof(request, proof);
   return result.ok ? 'ok' : result.error;
 };
 const validProof = vectors.authorizer[0]?.proof ?? '';
@@ -65,7 +69,7 @@ test('dApp vector: the digest, and a proof built from the raw assertion bytes', 
     authenticatorData: Buffer.from(dapp.authenticator_data, 'hex'),
     signature: Buffer.from(dapp.signature, 'hex'),
   });
-  const result = verifyBrowserGrantRequest(dapp.request_param, encodeGrantProof(proof));
+  const result = verifyBrowserOriginProof(dapp.request_param, encodeGrantProof(proof));
   assert.ok(result.ok);
   assert.deepEqual(wireOf(result.request), dapp.request);
   assert.equal(hex(result.rpIdHash), dapp.rp_id_hash);
@@ -167,4 +171,91 @@ test('a possession proof without user presence and verification is invalid_proof
   for (const flags of [0x00, 0x01, 0x04, 0x15]) {
     assert.equal(errorOf(request, proofWith(flags)), 'invalid_proof', `flags ${String(flags)}`);
   }
+});
+
+// A companion passkey on bank.example asserts over the digest of a request for a JubJub key.
+function softwareGrant(signer?: Uint8Array) {
+  const companion = p256.utils.randomSecretKey();
+  const grantee = { scheme: 'schnorr_jubjub', pk: '0'.repeat(128) };
+  const request = param({ ...dapp.request, grantee });
+  const challenge = Buffer.from(grantRequestDigest(request)).toString('base64url');
+  const client = { type: 'webauthn.get', challenge, origin: 'https://bank.example' };
+  const clientDataJSON = Buffer.from(JSON.stringify(client));
+  const authenticatorData = Buffer.concat([
+    sha256(Buffer.from('bank.example')),
+    Buffer.from([5, 0, 0, 0, 1]),
+  ]);
+  const message = Buffer.concat([authenticatorData, sha256(clientDataJSON)]);
+  const signature = p256.sign(message, signer ?? companion, { format: 'der' });
+  const sec1 = p256.getPublicKey(companion, false);
+  const assertion = webauthnGrantProof({ clientDataJSON, authenticatorData, signature });
+  return {
+    request,
+    proof: (members: object) => encodeGrantProof({ ...assertion, ...members }),
+    credential_pk: hex(Buffer.concat([sec1.slice(1, 33).reverse(), sec1.slice(33).reverse()])),
+  };
+}
+
+test('a JubJub grantee is checked under its companion passkey, and its key signature is passed on', () => {
+  const { request, proof, credential_pk } = softwareGrant();
+  const key_signature = 'ab'.repeat(96);
+  const result = verifyBrowserOriginProof(request, proof({ credential_pk, key_signature }));
+  assert.ok(result.ok);
+  assert.equal(hex(result.keySignature ?? new Uint8Array()), key_signature);
+  const errorOfOrigin = (members: object) => {
+    const checked = verifyBrowserOriginProof(request, proof(members));
+    return checked.ok ? 'ok' : checked.error;
+  };
+  assert.equal(errorOfOrigin({ credential_pk }), 'invalid_request');
+  assert.equal(errorOfOrigin({ key_signature }), 'invalid_request');
+  assert.equal(errorOfOrigin({ credential_pk, key_signature: 'ab'.repeat(64) }), 'invalid_request');
+});
+
+test('a companion assertion by another key is invalid_proof', () => {
+  const { request, proof, credential_pk } = softwareGrant(p256.utils.randomSecretKey());
+  const checked = verifyBrowserOriginProof(
+    request,
+    proof({ credential_pk, key_signature: 'ab'.repeat(96) }),
+  );
+  assert.deepEqual(checked, { ok: false, error: 'invalid_proof' });
+});
+
+test('a granted answer round-trips through the fragment, and a repeated or bad member is refused', () => {
+  const decoded = decodeGrantRequest(dapp.request_param, {
+    members: ['redirect_uri', 'state'],
+    read: () => ({}),
+  });
+  assert.ok(decoded.ok);
+  const [grant] = decoded.request.grants;
+  assert.ok(grant);
+  const granted = {
+    state: dapp.request.state as string,
+    iss: 'https://passport.example',
+    result: 'granted',
+    chain: 'midnight:preprod',
+    account: 'aa'.repeat(32),
+    grant_id: 'bb'.repeat(32),
+    scope_salt: 'cc'.repeat(32),
+    grant,
+  } as const;
+  const url = grantResponseUrl('https://bank.example/cb', granted);
+  assert.ok(url.startsWith('https://bank.example/cb#v=2.0&state='));
+  const { hash } = new URL(url);
+  assert.deepEqual(readGrantResponse(hash), granted);
+  assert.equal(readGrantResponse(hash.replace('v=2.0&', '')), undefined);
+  assert.equal(readGrantResponse(`${hash}&grant_id=${'dd'.repeat(32)}`), undefined);
+  assert.equal(
+    readGrantResponse(hash.replace(/scope=[^&]*/, `scope=${param({ slot: 0, scope: ['x'] })}`)),
+    undefined,
+  );
+  const denied = {
+    state: granted.state,
+    iss: 'https://passport.example',
+    result: 'denied',
+    error: 'access_denied',
+  } as const;
+  assert.deepEqual(
+    readGrantResponse(new URL(grantResponseUrl('https://bank.example/cb', denied)).hash),
+    denied,
+  );
 });
