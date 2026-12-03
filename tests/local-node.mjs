@@ -9,7 +9,7 @@ import { createIndexer } from '../packages/adapter-indexer/dist/index.js';
 import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
 import { remoteProver } from '../packages/adapter-prover-remote/dist/index.js';
 import { MANIFEST_FILE, openAccArtifact } from '../packages/contract/dist/index.js';
-import { buildOwnerCall } from '../packages/core/dist/chain.js';
+import { buildDeposit, buildOwnerCall, requireDeposited } from '../packages/core/dist/chain.js';
 import {
   createSender,
   fromHex,
@@ -381,6 +381,37 @@ export async function fund(local, proven) {
   return local.broadcast.submit(
     { stage: 'paid', bytes, id, submitBy: Date.now() + 50_000 },
     { until: 'final', timeoutMs: TIMEOUT_MS },
+  );
+}
+
+/**
+ * Funds a new account and waits for the opening balance.
+ * @param {Local} local
+ * @param {ContractAddress} address
+ * @param {bigint} amount
+ */
+export async function fundNight(local, address, amount) {
+  const color = new Uint8Array(32);
+  const deposit = await buildDeposit({
+    artifact: local.artifact,
+    contract: local.acc.Contract,
+    ledger: local.acc.ledger,
+    indexer: local.indexer,
+    address,
+    deposit: { kind: 'unshielded', color, amount },
+    coinPublicKey: '00'.repeat(32),
+    encryptionPublicKey: '00'.repeat(32),
+    networkId: NETWORK_ID,
+    ttlSeconds: 600,
+  });
+  requireDeposited(
+    await fund(local, await local.prover.prove(deposit.transaction, ['deposit_unshielded'])),
+  );
+  await indexed(
+    local,
+    address,
+    ({ unshielded_balances }) =>
+      unshielded_balances.member(color) && unshielded_balances.lookup(color) === amount,
   );
 }
 
