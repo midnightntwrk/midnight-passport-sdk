@@ -17,3 +17,4 @@ export {
   type SignInVerifier,
   type SignInVerifyRefusal,
 } from './sign-in.js';
+export { withdrawWithGrant, type GrantWithdrawal, type GrantWithdrawInput } from './grant-spend.js';
