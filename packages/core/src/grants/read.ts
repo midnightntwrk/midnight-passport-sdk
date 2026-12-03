@@ -107,7 +107,10 @@ export async function readGrant(
   grantId: Uint8Array,
   options: CallOptions = {},
 ): Promise<GrantRead | undefined> {
-  const ledger = await accountLedger(input, options);
+  return grantFromLedger(await accountLedger(input, options), grantId);
+}
+
+export function grantFromLedger(ledger: AccountLedger, grantId: Uint8Array): GrantRead | undefined {
   if (!isGrantLedger(ledger)) throw new AccountStateError();
   if (!ledger.grants.member(grantId)) return undefined;
   const record = ledger.grants.lookup(grantId);

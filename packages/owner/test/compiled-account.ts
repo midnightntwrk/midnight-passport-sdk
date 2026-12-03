@@ -62,6 +62,18 @@ export interface Compiled {
         maxCoinValue: bigint,
       ): Uint8Array;
       derive_grant_spent_commit(salt: Uint8Array, spent: bigint): Uint8Array;
+      challenge_withdraw_unshielded_with_grant_jubjub(
+        self: { readonly bytes: Uint8Array },
+        sigR: { readonly x: bigint; readonly y: bigint },
+        pk: { readonly x: bigint; readonly y: bigint },
+        grantId: Uint8Array,
+        issuedAt: bigint,
+        color: Uint8Array,
+        amount: bigint,
+        recipient: { readonly bytes: Uint8Array },
+        nonce: bigint,
+        grindNonce: bigint,
+      ): Uint8Array;
       derive_device_entry_with_p256(
         self: { readonly bytes: Uint8Array },
         pk: object,

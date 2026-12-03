@@ -1,9 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
-import { grantScopeArguments } from '@midnight-ntwrk/mn-passport-core';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ContractOperation, ContractState } from '@midnight-ntwrk/compact-runtime';
+import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { AddressError, grantScopeArguments } from '@midnight-ntwrk/mn-passport-core';
 import {
   AccountMissingError,
+  GrantSpendRefusedError,
+  buildGrantSpend,
   checkGrantSpend,
   grantActiveAt,
   readGrant,
@@ -96,16 +101,19 @@ test('a grant acts strictly before its expiry, and 0 never expires', async () =>
   assert.equal(grantActiveAt(stale, 0n), false);
 });
 
+const bounds = {
+  color: '04'.repeat(32),
+  perCallCap: 100n,
+  cap: 1000n,
+  maxCoinValue: 100n,
+  expiresAt: null,
+  recipient: null,
+  caller: null,
+};
+const unshielded = { operations: ['withdraw_unshielded'], read: false, bounds } as const;
+const noBinding = { rpIdHash: new Uint8Array(32), readPkHash: new Uint8Array(32) };
+
 test('a spend amount of 0 or less, or a negative coin value, throws before any cap check', () => {
-  const bounds = {
-    color: '04'.repeat(32),
-    perCallCap: 100n,
-    cap: 1000n,
-    maxCoinValue: 100n,
-    expiresAt: null,
-    recipient: null,
-    caller: null,
-  };
   const binding = { rpIdHash: new Uint8Array(32), readPkHash: new Uint8Array(32).fill(1) };
   const scope = grantScopeArguments(
     { operations: ['withdraw_shielded'], read: true, bounds },
@@ -124,3 +132,92 @@ test('a spend amount of 0 or less, or a negative coin value, throws before any c
   assert.throws(() => check(0n, 1n), RangeError);
   assert.throws(() => check(1n, -1n), RangeError);
 });
+
+const dir = process.env.ACC_ARTIFACT_DIR;
+const CIRCUIT = 'withdraw_unshielded_with_grant_jubjub';
+
+test(
+  'the grant spend builder refuses an unknown, revoked, stale, expired or unopened grant before it signs',
+  { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
+  async () => {
+    const artifact = await openAccArtifact(async (path) =>
+      path === MANIFEST_FILE
+        ? new Uint8Array(
+            await readFile(
+              new URL('../../contract/generated/passport-manifest.json', import.meta.url),
+            ),
+          )
+        : new Uint8Array(await readFile(join(dir ?? '', path))),
+    );
+    const state = new ContractState();
+    const op = new ContractOperation();
+    op.verifierKey = await artifact.read(`keys/${CIRCUIT}.verifier`);
+    state.setOperation(CIRCUIT, op);
+    const inputs = {
+      state: { address, bytes: state.serialize(), block },
+      ledgerParameters: new Uint8Array(),
+      zswapChainState: new Uint8Array(),
+      block,
+    };
+    const scope = grantScopeArguments(
+      { ...unshielded, bounds: { ...bounds, color: '00'.repeat(32) } },
+      noBinding,
+    );
+    const wallet = 'mn_addr_undeployed1gpq5ys6yg4rywjzfff95cn2wfag9z5jn2324v46ct9d9khzate0s38c6m6';
+    const refusal = (stored: GrantRecord | undefined, nowMs = 0, recipient = wallet) =>
+      buildGrantSpend(
+        {
+          artifact,
+          contract: class {
+            readonly used: never = assert.fail('a refused spend builds nothing');
+          },
+          networkId: 'undeployed',
+          ttlSeconds: 60,
+          ledger: () => ({
+            enc_key: new Uint8Array(32),
+            auth_nonce: 0n,
+            inbox_count: 0n,
+            inbox: { member: () => false, lookup: () => assert.fail() },
+            device_epoch: 2n,
+            grant_generation: 3n,
+            grants: {
+              member: () => stored !== undefined,
+              lookup: () => stored ?? assert.fail(),
+            },
+          }),
+          indexer: { callInputs: async () => inputs, latestBlockTime: async () => nowMs },
+          key: {
+            scheme: 'jubjub',
+            publicKey: async () => new Uint8Array(64),
+            sign: () => assert.fail('a refused spend must not be signed'),
+          },
+          grant: {
+            address,
+            grantId: id,
+            originHash: new Uint8Array(32),
+            slot: 0,
+            opening: { salt: new Uint8Array(32), scope, spent: 0n },
+          },
+        },
+        { color: new Uint8Array(32), amount: 1n, recipient },
+      ).then(
+        () => assert.fail('the spend was not refused'),
+        (e: unknown) =>
+          e instanceof GrantSpendRefusedError || e instanceof AddressError
+            ? e.reason
+            : assert.fail(String(e)),
+      );
+    assert.equal(await refusal(undefined, 0, address), 'account');
+    assert.deepEqual(
+      [
+        await refusal(undefined),
+        await refusal(record({ active: false })),
+        await refusal(record({ gen: 2n })),
+        await refusal(record({}, 1_000n), 1_000_000),
+        // The record's commitments are zero, so no opening matches them.
+        await refusal(record()),
+      ],
+      ['unknown', 'revoked', 'stale', 'expired', 'opening'],
+    );
+  },
+);

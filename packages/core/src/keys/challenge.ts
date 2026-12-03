@@ -4,6 +4,7 @@ import { ascii, concat } from '../bytes.js';
 import {
   DEVICE_AUTH_TAG_PREFIXES,
   DOMAIN_TAGS,
+  GRANT_AUTH_TAG_PREFIX,
   K256_CONNECTOR_PREFIX,
 } from '@midnight-ntwrk/mn-passport-protocol';
 import type { ContractAddress } from '../seams/common.js';
@@ -270,6 +271,42 @@ export function deviceChallenge<K extends DeviceOperation>(
       const r = point(commitment, 'commitment');
       return grindJubjubChallenge((grindNonce) =>
         hash([...head, ...r, ...publicKey, ...tail, uint(grindNonce, 64, 'grind')]),
+      );
+    },
+  };
+}
+
+/** The grant record fields that a grantee's challenge binds in place of `auth_nonce`. */
+export interface GrantChallengeContext {
+  readonly address: ContractAddress;
+  /** The grantee key: 64 bytes, `x` then `y`, big-endian. */
+  readonly publicKey: Uint8Array;
+  readonly grantId: Uint8Array;
+  readonly issuedAt: bigint;
+  /** The record's own `nonce`. `authNonce` of the result carries it. */
+  readonly nonce: bigint;
+}
+
+/** The challenge of `withdraw_unshielded_with_grant_jubjub` for the pinned account contract. */
+export function grantChallenge(
+  operation: 'withdraw_unshielded',
+  args: DeviceOperationArgs['withdraw_unshielded'],
+  context: GrantChallengeContext,
+): JubjubChallenge {
+  const head = [tagHash(GRANT_AUTH_TAG_PREFIX + operation), address(context.address, 'address')];
+  const tail = [
+    ...point(context.publicKey, 'publicKey'),
+    bytes(context.grantId, 32, 'grantId'),
+    uint(context.issuedAt, 64, 'issuedAt'),
+    ...ENCODERS[operation](args),
+    uint(context.nonce, 64, 'nonce'),
+  ];
+  return {
+    authNonce: context.nonce,
+    bind(commitment) {
+      const r = point(commitment, 'commitment');
+      return grindJubjubChallenge((grindNonce) =>
+        hash([...head, ...r, ...tail, uint(grindNonce, 64, 'grind')]),
       );
     },
   };

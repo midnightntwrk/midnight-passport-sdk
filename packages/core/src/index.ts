@@ -45,6 +45,7 @@ export {
   bigEndian,
   deviceChallenge,
   envelopeDigest,
+  grantChallenge,
   grantOriginHash,
   grindJubjubChallenge,
   JUBJUB_ORDER,
@@ -54,6 +55,7 @@ export {
   type DeviceChallenge,
   type DeviceOperation,
   type DeviceOperationArgs,
+  type GrantChallengeContext,
   type ShieldedCoin,
 } from './keys/challenge.js';
 export {

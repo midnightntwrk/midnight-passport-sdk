@@ -32,6 +32,15 @@ export {
   type GrantStatus,
   type ListedGrant,
 } from './grants/read.js';
+export {
+  GrantSpendRefusedError,
+  buildGrantSpend,
+  type BuiltGrantSpend,
+  type GrantSpendInput,
+  type GrantSpendRefusal,
+  type HeldGrant,
+  type UnshieldedGrantSpend,
+} from './grants/spend.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
 export {
   AccountMissingError,

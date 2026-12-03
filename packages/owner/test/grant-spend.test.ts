@@ -3,8 +3,15 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
 import {
+  be32,
+  bigEndian,
+  createSoftwareKeyProvider,
+  fromHex,
+  grantChallenge,
   grantCommitments,
   grantScopeArguments,
+  randomJubjubScalar,
+  toHex,
   type GrantScopeArguments,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
@@ -154,5 +161,46 @@ test(
       lifetime: 1000n,
     });
     assert.equal(grantRemaining(later, opening), undefined);
+  },
+);
+
+test(
+  "a grantee's JubJub challenge is the compiled circuit's, for the bytes and the grind nonce",
+  { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
+  async () => {
+    const { compiled, address } = await bornAccount('acc-module-grant-challenge.js');
+    const circuit = compiled.pureCircuits.challenge_withdraw_unshielded_with_grant_jubjub;
+    const random = (n: number) => new Uint8Array(randomBytes(n));
+    const point = async () => {
+      const secretKey = be32(randomJubjubScalar(random));
+      const bytes = await createSoftwareKeyProvider({ scheme: 'jubjub', secretKey }).publicKey();
+      return { x: bigEndian(bytes.subarray(0, 32)), y: bigEndian(bytes.subarray(32)), bytes };
+    };
+    for (let i = 0; i < 4; i++) {
+      const pk = await point();
+      const r = await point();
+      const args = { color: random(32), amount: 2n ** 127n + 3n, recipient: random(32) };
+      const context = {
+        address,
+        publicKey: pk.bytes,
+        grantId: random(32),
+        issuedAt: 2n ** 63n + 5n,
+        nonce: BigInt(i),
+      };
+      const bound = grantChallenge('withdraw_unshielded', args, context).bind(r.bytes);
+      const expected = circuit(
+        { bytes: fromHex(address) ?? assert.fail() },
+        { x: r.x, y: r.y },
+        { x: pk.x, y: pk.y },
+        context.grantId,
+        context.issuedAt,
+        args.color,
+        args.amount,
+        { bytes: args.recipient },
+        context.nonce,
+        bound.grindNonce,
+      );
+      assert.equal(toHex(bound.bytes), toHex(expected));
+    }
   },
 );
