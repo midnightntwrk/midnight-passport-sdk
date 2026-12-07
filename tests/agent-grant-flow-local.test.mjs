@@ -125,6 +125,9 @@ test(
             grant,
             prover: local.prover,
             sender: local.sender,
+            onSending: async (sending) => {
+              grant = sending;
+            },
             timeoutMs: 300_000,
           },
           payment,

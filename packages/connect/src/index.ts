@@ -32,6 +32,7 @@ export {
   type SignInVerifyRefusal,
 } from './sign-in.js';
 export {
+  reconcileGrantWithdrawal,
   GrantSpendRefusedError,
   checkHeldGrant,
   withdrawWithGrant,
@@ -41,6 +42,7 @@ export {
   type HeldGrantCheckInput,
   type HeldGrantPaymentCheckInput,
   type UnshieldedGrantSpend,
+  type GrantReconciliation,
   type GrantWithdrawal,
   type GrantWithdrawInput,
 } from '@midnight-ntwrk/mn-passport-core/chain';

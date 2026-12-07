@@ -2,12 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { withdrawWithGrant } from '../packages/connect/dist/index.js';
+import { reconcileGrantWithdrawal, withdrawWithGrant } from '../packages/connect/dist/index.js';
 import {
   GrantSpendRefusedError,
   NO_HELD_COIN,
   buildAccCall,
-  grantRemaining,
   readGrant,
 } from '../packages/core/dist/chain.js';
 import {
@@ -138,6 +137,9 @@ test(
       grant: g,
       prover,
       sender: local.sender,
+      onSending: async (/** @type {typeof grant} */ sending) => {
+        assert.ok(sending.withdrawal?.attempts.length);
+      },
       timeoutMs: 300_000,
     });
     const bytes = random(32);
@@ -169,17 +171,42 @@ test(
       grant = done.grant;
     });
 
-    await t.test('the stored grant, read back in a new session, spends again', async () => {
-      const loaded = structuredClone(grant);
-      const at = Date.now();
-      const done = await withdrawWithGrant(dapp(loaded), { color: NIGHT, amount: 20n, recipient });
-      note(
-        `spend 20 after a reload: final in ${seconds(Date.now() - at)} s, prove ${seconds(proveMs)} s, ${lastFee()}`,
-      );
-      assert.equal(done.grant.opening.spent, 120n);
-      await indexed(local, address, (s) => s.unshielded_balances.lookup(NIGHT) === 880n);
-      grant = done.grant;
-    });
+    await t.test(
+      'a reload during a spend keeps the total that the dApp stored before the send',
+      async () => {
+        /** @type {typeof grant | undefined} */
+        let stored;
+        const save = async (/** @type {typeof grant} */ g) => {
+          stored = structuredClone(g);
+        };
+        // The page reloads after the send, so the result never reaches the store.
+        const first = await withdrawWithGrant(
+          { ...dapp(grant), onSending: save },
+          { color: NIGHT, amount: 10n, recipient },
+        );
+        const loaded = stored ?? assert.fail('no saved withdrawal');
+        assert.deepEqual([loaded.opening.spent, loaded.pending], [100n, [110n]]);
+        assert.equal(loaded.withdrawal?.id, first.id);
+        assert.equal(loaded.withdrawal?.attempts[0]?.id, first.status.id);
+        const retry = { color: NIGHT, amount: 10n, recipient };
+        assert.equal(await refusal(withdrawWithGrant(dapp(loaded), retry)), 'pending');
+        const recovered = await reconcileGrantWithdrawal(local.indexer, loaded);
+        assert.equal(recovered.outcome, 'sent');
+        assert.equal(recovered.grant.opening.spent, 110n);
+        const at = Date.now();
+        const done = await withdrawWithGrant(dapp(recovered.grant), {
+          color: NIGHT,
+          amount: 10n,
+          recipient,
+        });
+        note(
+          `spend 10 after a reload: final in ${seconds(Date.now() - at)} s, prove ${seconds(proveMs)} s, ${lastFee()}`,
+        );
+        assert.deepEqual([done.grant.opening.spent, done.grant.pending], [120n, []]);
+        await indexed(local, address, (s) => s.unshielded_balances.lookup(NIGHT) === 880n);
+        grant = done.grant;
+      },
+    );
 
     /**
      * The circuit with no SDK check: what the account itself answers, from the local run.
@@ -269,25 +296,11 @@ test(
       assert.match(lied, /spent opening mismatch/);
     });
 
-    await t.test(
-      'a lost spent total opens nothing, and the record finds the right one',
-      async () => {
-        const lost = { ...grant, opening: { ...grant.opening, spent: 0n } };
-        const spend = { color: NIGHT, amount: 10n, recipient };
-        assert.equal(await refusal(withdrawWithGrant(dapp(lost), spend)), 'opening');
-        const read =
-          (await readGrant(
-            { module: local.acc, indexer: local.indexer, address },
-            grant.grantId,
-          )) ?? assert.fail();
-        // Each spend is at most the per-call cap and the total at most the cap, so a search is short.
-        let found;
-        for (let s = 0n; s <= read.record.scope.cap && found === undefined; s++) {
-          if (grantRemaining(read.record, { salt: grant.opening.salt, spent: s })) found = s;
-        }
-        assert.equal(found, 120n);
-      },
-    );
+    await t.test('a lost spent total opens nothing', async () => {
+      const lost = { ...grant, opening: { ...grant.opening, spent: 0n } };
+      const spend = { color: NIGHT, amount: 10n, recipient };
+      assert.equal(await refusal(withdrawWithGrant(dapp(lost), spend)), 'opening');
+    });
 
     // Built and proved while the grant is live, sent after it ends.
     const early = async (/** @type {typeof grant} */ g, /** @type {bigint} */ amount) => {

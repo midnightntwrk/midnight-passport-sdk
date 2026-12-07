@@ -24,6 +24,7 @@ import {
   checkHeldGrant,
   grantActiveAt,
   readGrant,
+  reconcileGrantWithdrawal,
   type GrantRecord,
 } from '@midnight-ntwrk/mn-passport-core/chain';
 
@@ -154,6 +155,8 @@ test('a spend amount of 0 or less, or a negative coin value, throws before any c
   assert.throws(() => check(1n, -1n), RangeError);
 });
 
+const withdrawalScope = grantScopeArguments(unshielded, noBinding);
+
 test('the held-grant check says go only for a live, unexpired grant that the opening opens', async () => {
   const wallet = { kind: 'unshielded', address: new Uint8Array(32).fill(7) } as const;
   const networkId = 'undeployed';
@@ -187,12 +190,14 @@ test('the held-grant check says go only for a live, unexpired grant that the ope
       spent = 0n,
       amount = 100n,
       balance = 1000n,
+      pending,
     }: {
       recipient?: string;
       nowMs?: number | null;
       spent?: bigint;
       amount?: bigint;
       balance?: bigint;
+      pending?: bigint[];
     } = {},
   ) => {
     const answer = await checkHeldGrant(
@@ -207,7 +212,7 @@ test('the held-grant check says go only for a live, unexpired grant that the ope
           latestBlockTime: async () => nowMs ?? undefined,
         },
       },
-      { ...grant, opening: { salt, scope, spent } },
+      { ...grant, opening: { salt, scope, spent }, ...(pending && { pending }) },
       { ...spend, amount, recipient },
     );
     return answer.ok ? answer.read.status : answer.reason;
@@ -229,6 +234,9 @@ test('the held-grant check says go only for a live, unexpired grant that the ope
       await check(opened({}, 0n, 950n), { spent: 950n, amount: 51n }),
       await check(opened(), { balance: 99n }),
       await check(opened(), { balance: 100n }),
+      // An old save has no transaction ID, even if one of its totals matches.
+      await check(opened({}, 0n, 150n), { spent: 100n, pending: [130n, 150n] }),
+      await check(opened({}, 0n, 150n), { spent: 100n, pending: [130n] }),
     ],
     [
       'live',
@@ -243,6 +251,8 @@ test('the held-grant check says go only for a live, unexpired grant that the ope
       'cap',
       'balance',
       'live',
+      'legacy-pending',
+      'legacy-pending',
     ],
   );
   assert.equal(
@@ -285,6 +295,49 @@ test('the held-grant check says go only for a live, unexpired grant that the ope
     ),
     { code: 'CIRCUIT_NOT_DEPLOYED' },
   );
+});
+
+test('a reload checks all withdrawal attempts before another spend', async () => {
+  const grant = {
+    address,
+    grantId: id,
+    originHash: new Uint8Array(32),
+    slot: 0,
+    opening: { salt: new Uint8Array(32), scope: withdrawalScope, spent: 100n },
+    pending: [110n],
+    withdrawal: {
+      id: 'payment',
+      attempts: [
+        { id: 'a', deadline: 10 },
+        { id: 'b', deadline: 20 },
+      ],
+    },
+  };
+  const indexer = {
+    transaction: async () => undefined,
+    latestBlockTime: async () => 20,
+  };
+  const waiting = await reconcileGrantWithdrawal(indexer, grant);
+  assert.equal(waiting.outcome, 'pending');
+  assert.equal(waiting.grant, grant);
+  const absent = await reconcileGrantWithdrawal(
+    { ...indexer, latestBlockTime: async () => 21 },
+    grant,
+  );
+  assert.equal(absent.outcome, 'expired');
+  assert.equal(absent.grant.opening.spent, 100n);
+  assert.equal(absent.grant.withdrawal, undefined);
+  const sent = await reconcileGrantWithdrawal(
+    {
+      ...indexer,
+      transaction: async (tx) =>
+        tx === 'a' ? { id: tx, result: 'succeeded', level: 'final', block } : undefined,
+    },
+    grant,
+  );
+  assert.equal(sent.outcome, 'sent');
+  assert.equal(sent.grant.opening.spent, 110n);
+  assert.equal(sent.grant.withdrawal, undefined);
 });
 
 test('a granted answer is refused unless it matches the request and opens the record on chain', async () => {

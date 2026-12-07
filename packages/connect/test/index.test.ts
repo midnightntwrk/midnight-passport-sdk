@@ -12,6 +12,7 @@ test('connect exports the consent gate, the sign-in check, the grant withdraw an
     'grantKey',
     'proverDisclosure',
     'receiveGrant',
+    'reconcileGrantWithdrawal',
     'requestGrant',
     'storeConsentRecord',
     'verifySignIn',

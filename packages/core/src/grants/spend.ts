@@ -6,12 +6,15 @@ import {
   type AccCallInput,
 } from '../acc-call.js';
 import { unshieldedBalances } from '../coins/holdings.js';
+import type { PaymentAttempt } from '../coins/journal.js';
+import { paymentOutcome } from '../coins/pay.js';
 import { parsePaymentAddress } from '../address.js';
 import { AccountMissingError, type BuiltSignedCall } from '../coins/signed-call.js';
 import { toHex } from '../hex.js';
 import { readAccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
 import { bigEndian, grantChallenge } from '../keys/challenge.js';
 import { PassportError } from '../passport-error.js';
+import { randomBytes } from '../platform-parts.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
 import type { Indexer } from '../seams/indexer.js';
 import type { KeyProvider } from '../seams/key-provider.js';
@@ -34,8 +37,48 @@ export interface HeldGrant {
   readonly grantId: Uint8Array;
   readonly originHash: Uint8Array;
   readonly slot: number;
-  /** `spent` must equal the account's spent total, or every spend is refused as `opening`. */
   readonly opening: GrantOpening;
+  /** The total after this withdrawal. Older saves can have several totals and no transaction IDs. */
+  readonly pending?: readonly bigint[];
+  readonly withdrawal?:
+    | {
+        readonly id: string;
+        readonly attempts: readonly PaymentAttempt[];
+      }
+    | undefined;
+}
+
+// A payment can change the opening and clear pending fields. Keep the caller's other data.
+type UpdatedGrant<G extends HeldGrant> = HeldGrant & Omit<G, keyof HeldGrant>;
+
+export interface GrantReconciliation<G extends HeldGrant = HeldGrant> {
+  readonly outcome: 'pending' | 'sent' | 'expired' | 'not-spent';
+  /** Replace the stored grant with this one before the next withdrawal. */
+  readonly grant: UpdatedGrant<G>;
+}
+
+/** Checks the saved transaction IDs without submitting anything. An indexer failure rejects. */
+export async function reconcileGrantWithdrawal<G extends HeldGrant>(
+  indexer: Pick<Indexer, 'transaction' | 'latestBlockTime'>,
+  grant: G,
+  options: CallOptions = {},
+): Promise<GrantReconciliation<G>> {
+  const { withdrawal, pending } = grant;
+  const spent = pending?.[0];
+  if (
+    !withdrawal ||
+    withdrawal.attempts.length === 0 ||
+    pending?.length !== 1 ||
+    spent === undefined
+  ) {
+    throw new RangeError('Expected a saved withdrawal with a transaction ID and spent total.');
+  }
+  const result = await paymentOutcome(indexer, withdrawal.attempts, options);
+  if (result === undefined) return { outcome: 'pending', grant };
+  const cleared = { ...grant, pending: [], withdrawal: undefined };
+  if (result === 'none') return { outcome: 'expired', grant: cleared };
+  if (result.result !== 'succeeded') return { outcome: 'not-spent', grant: cleared };
+  return { outcome: 'sent', grant: { ...cleared, opening: { ...grant.opening, spent } } };
 }
 
 export interface UnshieldedGrantSpend {
@@ -50,7 +93,14 @@ export interface UnshieldedGrantSpend {
  * the color than an unshielded spend takes.
  */
 export type GrantSpendRefusal =
-  GrantRefusal | 'unknown' | 'revoked' | 'stale' | 'expired' | 'balance';
+  | GrantRefusal
+  | 'pending'
+  | 'legacy-pending'
+  | 'unknown'
+  | 'revoked'
+  | 'stale'
+  | 'expired'
+  | 'balance';
 
 /** Nothing was signed or proved. */
 export class GrantSpendRefusedError extends PassportError {
@@ -59,7 +109,13 @@ export class GrantSpendRefusedError extends PassportError {
   readonly reason: GrantSpendRefusal;
 
   constructor(reason: GrantSpendRefusal) {
-    super(`The account would refuse this grant spend (${reason}).`);
+    const message =
+      reason === 'opening' || reason === 'legacy-pending'
+        ? 'The saved grant is out of date. Check payment history, revoke the grant and request a new one.'
+        : reason === 'pending'
+          ? 'Reconcile the saved withdrawal before spending again.'
+          : `The account would refuse this grant spend (${reason}).`;
+    super(message);
     this.name = 'GrantSpendRefusedError';
     this.reason = reason;
   }
@@ -125,6 +181,8 @@ async function checkAt(
   spend: GrantSpend,
   pinnedState?: Uint8Array,
 ): Promise<HeldGrantCheck> {
+  if (grant.withdrawal) return { ok: false, reason: 'pending' };
+  if (grant.pending?.length) return { ok: false, reason: 'legacy-pending' };
   const { options } = input;
   const bytes =
     pinnedState ?? (await input.indexer.callInputs(grant.address, options))?.state.bytes;
@@ -244,9 +302,6 @@ export async function buildGrantSpend(
   };
 }
 
-// A payment can change the opening and clear pending fields. Keep the caller's other data.
-type UpdatedGrant<G extends HeldGrant> = HeldGrant & Omit<G, keyof HeldGrant>;
-
 export interface GrantWithdrawInput<G extends HeldGrant = HeldGrant> extends Omit<
   GrantSpendInput,
   'options'
@@ -257,9 +312,15 @@ export interface GrantWithdrawInput<G extends HeldGrant = HeldGrant> extends Omi
   readonly sender: Pick<Sender, 'send'>;
   /** Bounds each wait on the chain. */
   readonly timeoutMs: number;
+  /**
+   * Atomically replace the saved grant before each submission. A failed write stops the send.
+   * On restart, call `reconcileGrantWithdrawal` before attempting another spend.
+   */
+  readonly onSending: (grant: UpdatedGrant<G>) => Promise<void>;
 }
 
 export interface GrantWithdrawal<G extends HeldGrant = HeldGrant> {
+  readonly id: string;
   readonly status: TransactionStatus;
   /** Store it in place of the old one: the next spend needs the new spent total. */
   readonly grant: UpdatedGrant<G>;
@@ -276,15 +337,35 @@ export async function withdrawWithGrant<G extends HeldGrant>(
   spend: UnshieldedGrantSpend,
   options: CallOptions = {},
 ): Promise<GrantWithdrawal<G>> {
-  let spent = input.grant.opening.spent;
+  const { grant } = input;
+  const id = toHex(randomBytes(16));
+  const attempts: PaymentAttempt[] = [];
+  let spent = grant.opening.spent;
   const status = await input.sender.send(
     async (o) => {
       const built = await buildGrantSpend({ ...input, options: o }, spend);
       spent = built.spent;
       return input.prover.prove(built.transaction, [built.circuit], o);
     },
-    { account: input.grant.address, until: 'final', timeoutMs: input.timeoutMs, ...options },
+    {
+      ...options,
+      account: grant.address,
+      until: 'final',
+      timeoutMs: input.timeoutMs,
+      onSubmitted: async (tx) => {
+        // The sponsor's submission window can end before the proof's TTL.
+        attempts.push({ id: tx, deadline: Date.now() + input.ttlSeconds * 1_000 });
+        await input.onSending({
+          ...grant,
+          pending: [spent],
+          withdrawal: { id, attempts: attempts.slice() },
+        });
+      },
+    },
   );
-  const { grant } = input;
-  return { status, grant: { ...grant, opening: { ...grant.opening, spent } } };
+  return {
+    id,
+    status,
+    grant: { ...grant, opening: { ...grant.opening, spent }, pending: [], withdrawal: undefined },
+  };
 }

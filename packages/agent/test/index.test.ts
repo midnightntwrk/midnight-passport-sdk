@@ -16,6 +16,7 @@ test('agent exports the ceremony, the state codec, the spend, and the prover con
     'proverDisclosure',
     'randomJubjubScalar',
     'receiveAgentGrant',
+    'reconcileGrantWithdrawal',
     'requestAgentGrant',
     'storeConsentRecord',
     'withProverConsent',

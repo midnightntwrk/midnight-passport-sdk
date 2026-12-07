@@ -31,6 +31,7 @@ import {
   GrantAnswerError,
   grantKey,
   receiveGrant,
+  reconcileGrantWithdrawal,
   requestGrant,
   type GrantAnswerRefusal,
   type GrantRequestInput,
@@ -209,7 +210,20 @@ test('the grant secret is in no store entry and not in the held grant', async ()
     if (value instanceof Uint8Array) assert.ok(!holds(value), name);
   }
   // The seal opens again: a signature needs the secret.
-  const key = grantKey(run.platform, answer.grant);
+  const saved = structuredClone({
+    ...answer.grant,
+    pending: [1n],
+    withdrawal: { id: 'payment', attempts: [{ id: 'tx', deadline: 1 }] },
+  });
+  const result = await reconcileGrantWithdrawal(
+    {
+      transaction: async () => undefined,
+      latestBlockTime: async () => 2,
+    },
+    saved,
+  );
+  assert.equal(result.grant.withdrawal, undefined);
+  const key = grantKey(run.platform, result.grant);
   const plain = createSoftwareKeyProvider({ scheme: 'jubjub', secretKey: secret });
   assert.deepEqual(await key.publicKey(), await plain.publicKey());
   const challenge = { authNonce: 0n, bind: () => ({ bytes: new Uint8Array(32), grindNonce: 0n }) };

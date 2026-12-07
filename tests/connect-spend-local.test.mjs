@@ -112,6 +112,7 @@ const spendPage = (at) => `
           artifact, contract: module.Contract, ledger: module.ledger, indexer,
           networkId: 'undeployed', ttlSeconds: 1200, key: grantKey(platform, grant), grant,
           prover, sender, timeoutMs: 300_000,
+          onSending: async (sending) => { window.held = { ...grant, ...sending }; },
         },
         { color: new Uint8Array(32), amount: BigInt(amount),
           recipient },
