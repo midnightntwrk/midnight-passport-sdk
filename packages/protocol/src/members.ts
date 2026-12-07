@@ -4,6 +4,17 @@ export type Members = Readonly<Record<string, unknown>>;
 
 const HEX32 = /^[0-9a-f]{64}$/;
 
+const AGENT_CLIENT_ID = [
+  /^rdns:(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/,
+  /^mais:[a-z0-9._~-]{1,128}$/,
+  /^self:[a-z0-9_-]{1,64}$/,
+];
+
+/** True for a `client_id` in a non-browser form. A web origin is false. */
+export function isAgentClientId(clientId: string): boolean {
+  return AGENT_CLIENT_ID.some((form) => form.test(clientId));
+}
+
 export const isMembers = (value: unknown): value is Members =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 

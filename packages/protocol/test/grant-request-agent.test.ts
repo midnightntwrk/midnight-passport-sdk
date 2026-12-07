@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {
   agentBinding,
   agentGrantLink,
+  agentGrantResponse,
   decodeGrantRequest,
+  grantResponseUrl,
+  readAgentGrantResponse,
+  readGrantResponse,
   isAgentClientId,
   parseAgentGrantLink,
 } from '@midnight-ntwrk/mn-passport-protocol';
@@ -86,4 +90,36 @@ test('a link is refused unless it holds request and proof once each', () => {
   ];
   for (const link of refused) assert.equal(parseAgentGrantLink(link), undefined, link);
   assert.throws(() => agentGrantLink('YQ==', 'b'), RangeError);
+});
+
+const unlabeled = {
+  result: 'granted',
+  chain: 'midnight:preview',
+  account: 'ac'.repeat(32),
+  grant_id: '01'.repeat(32),
+  scope_salt: '02'.repeat(32),
+  grant: { slot: 0, scope: { operations: [], read: true } },
+} as const;
+const granted = { ...unlabeled, client_id: 'self:owner-label' };
+
+test('an agent answer carries the label the owner approved, and reads back', () => {
+  assert.deepEqual(readAgentGrantResponse(agentGrantResponse(granted)), granted);
+  assert.deepEqual(readAgentGrantResponse(agentGrantResponse(unlabeled)), unlabeled);
+  const denied = { result: 'denied', error: 'access_denied' } as const;
+  assert.deepEqual(readAgentGrantResponse(agentGrantResponse(denied)), denied);
+});
+
+test("the agent and browser readers each refuse the other binding's answer", () => {
+  const state = { state: 's'.repeat(22), iss: 'https://passport.example' };
+  const fragment = new URL(grantResponseUrl('https://bank.example/cb', { ...state, ...unlabeled }))
+    .hash;
+  assert.ok(readGrantResponse(fragment));
+  assert.equal(readAgentGrantResponse(fragment.slice(1)), undefined);
+  assert.equal(readGrantResponse(`${fragment}&client_id=self%3Ax`), undefined);
+  // The label feeds the grant id, so a web origin in it is refused.
+  const text = agentGrantResponse(granted).replace(
+    'client_id=self%3Aowner-label',
+    `client_id=${encodeURIComponent('https://bank.example')}`,
+  );
+  assert.equal(readAgentGrantResponse(text), undefined);
 });

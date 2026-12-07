@@ -1,23 +1,19 @@
 import { isBase64url } from './base64url.js';
 import type { BindingReader, GrantRequest } from './grant-request.js';
-import { isMembers, isUint } from './members.js';
+import {
+  decodeGrantResponse,
+  encodeOneGrant,
+  readOneGrant,
+  type OneGrant,
+  type GrantDenial,
+} from './grant-response.js';
+import { isAgentClientId, isMembers, isUint } from './members.js';
 
 /** The longest span from `iat` to `exp` of a grant request, in seconds. */
 export const GRANT_REQUEST_MAX_LIFETIME_SECONDS = 600;
 
 /** The agent profile adds no member. Its `client_id` is the label and its key is JubJub. */
 export type AgentGrantRequest = GrantRequest<object>;
-
-const AGENT_CLIENT_ID = [
-  /^rdns:(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/,
-  /^mais:[a-z0-9._~-]{1,128}$/,
-  /^self:[a-z0-9_-]{1,64}$/,
-];
-
-/** True for a `client_id` in a non-browser form. A web origin is false. */
-export function isAgentClientId(clientId: string): boolean {
-  return AGENT_CLIENT_ID.some((form) => form.test(clientId));
-}
 
 /**
  * Refuses `redirect_uri` and `state`, a web origin, a span over the limit, and a key that is not
@@ -73,4 +69,33 @@ export function parseAgentGrantLink(
   const request = values.get('request');
   const proof = values.get('proof');
   return request === undefined || proof === undefined ? undefined : { request, proof };
+}
+
+/** The agent return leg for one grant. Only the chain record gives it authority. */
+export type AgentGrantResponse =
+  | (OneGrant & {
+      /** The label the owner approved. Absent: the request's `client_id`. */
+      readonly client_id?: string;
+    })
+  | GrantDenial;
+
+/** The text that the owner gives back over the agent's channel, in the `encodeGrantResponse` form. */
+export function agentGrantResponse(response: AgentGrantResponse): string {
+  const client_id = response.result === 'granted' ? response.client_id : undefined;
+  return encodeOneGrant(response, client_id === undefined ? {} : { client_id });
+}
+
+/**
+ * `undefined` unless `decodeGrantResponse` reads the text with no `state` and no `iss`, and a grant
+ * has one record whose scope reads. It checks the form only.
+ */
+export function readAgentGrantResponse(text: string): AgentGrantResponse | undefined {
+  const decoded = decodeGrantResponse(text);
+  if (!decoded.ok) return undefined;
+  const { response } = decoded;
+  if (response.state !== undefined || response.iss !== undefined) return undefined;
+  const answer = readOneGrant(response);
+  return answer?.result === 'granted' && 'client_id' in response
+    ? { ...answer, client_id: response.client_id }
+    : answer;
 }

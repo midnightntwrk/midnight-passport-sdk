@@ -1,7 +1,10 @@
 import { isBase64url } from './base64url.js';
-import { isHex32, originHost, readJsonParam } from './members.js';
+import { jsonParam } from './grant-request.js';
+import { readRequestedGrants, requestedGrantsJson } from './grant-scope.js';
+import type { RequestedGrant } from './grant-scope.js';
+import { isAgentClientId, isHex32, originHost, readJsonParam } from './members.js';
 import { midnightChainId } from './network.js';
-import { checkProtocolVersion } from './version.js';
+import { checkProtocolVersion, PROTOCOL_VERSION } from './version.js';
 import type { ProtocolVersion } from './version.js';
 
 /** One issued record, in the order of the request's `grants`. */
@@ -25,6 +28,8 @@ export type GrantResponse =
       readonly result: 'granted' | 'pending';
       readonly chain: string;
       readonly account: string;
+      /** Non-browser binding only: the label the owner approved. It feeds the grant id. */
+      readonly client_id?: string;
       readonly records: readonly GrantResponseRecord[];
       readonly tx?: string;
       /** GrantViewSeal, base64url. Granted with `read` only. */
@@ -42,7 +47,7 @@ export type GrantResponseDecode =
 
 const VERSION = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 const COMMON = ['v', 'state', 'iss', 'result'];
-const GRANTED = ['chain', 'account', 'tx', 'view'];
+const GRANTED = ['chain', 'account', 'client_id', 'tx', 'view'];
 const RECORD = ['grant_id', 'scope_salt', 'scope'];
 const ERROR = ['error', 'error_description'];
 const RESULTS = ['granted', 'pending', 'denied', 'error'];
@@ -61,6 +66,7 @@ export function encodeGrantResponse(response: GrantResponse): string {
   pairs.push(['result', response.result]);
   if ('records' in response) {
     pairs.push(['chain', response.chain], ['account', response.account]);
+    if (response.client_id !== undefined) pairs.push(['client_id', response.client_id]);
     for (const record of response.records) {
       pairs.push(
         ['grant_id', record.grant_id],
@@ -141,6 +147,7 @@ export function decodeGrantResponse(params: string): GrantResponseDecode {
   if (!granted) return invalid;
   const chain = one('chain');
   const account = one('account');
+  const clientId = one('client_id');
   const tx = one('tx');
   const view = one('view');
   let canonical = false;
@@ -156,6 +163,7 @@ export function decodeGrantResponse(params: string): GrantResponseDecode {
     chain === undefined ||
     !canonical ||
     !isHex32(account) ||
+    (clientId !== undefined && !isAgentClientId(clientId)) ||
     ids.length === 0 ||
     salts.length !== ids.length ||
     scopes.length !== ids.length ||
@@ -179,9 +187,66 @@ export function decodeGrantResponse(params: string): GrantResponseDecode {
       result,
       chain,
       account,
+      ...(clientId === undefined ? {} : { client_id: clientId }),
       records,
       ...(tx === undefined ? {} : { tx }),
       ...(view === undefined ? {} : { view }),
     },
+  };
+}
+
+/** One issued grant with its scope read. */
+export interface OneGrant {
+  readonly result: 'granted';
+  readonly chain: string;
+  readonly account: string;
+  readonly grant_id: string;
+  readonly scope_salt: string;
+  /** The approved scope. It equals or narrows the request. */
+  readonly grant: RequestedGrant;
+}
+
+export interface GrantDenial {
+  readonly result: 'denied' | 'error';
+  /** A MIP error code, such as `access_denied`. */
+  readonly error: string;
+}
+
+export function encodeOneGrant(
+  answer: OneGrant | GrantDenial,
+  binding: { readonly state: string; readonly iss: string } | { readonly client_id?: string },
+): string {
+  const common = { v: PROTOCOL_VERSION, ...binding };
+  if (answer.result !== 'granted') {
+    return encodeGrantResponse({ ...common, result: answer.result, error: answer.error });
+  }
+  const { chain, account, grant_id, scope_salt } = answer;
+  const [scope] = requestedGrantsJson([answer.grant]);
+  return encodeGrantResponse({
+    ...common,
+    result: 'granted',
+    chain,
+    account,
+    records: [{ grant_id, scope_salt, scope: jsonParam(scope ?? {}) }],
+  });
+}
+
+/** Reject pending answers and any grant without exactly one readable record. */
+export function readOneGrant(response: GrantResponse): OneGrant | GrantDenial | undefined {
+  if (!('records' in response)) return { result: response.result, error: response.error };
+  const { result, chain, account, records } = response;
+  const [record] = records;
+  if (result !== 'granted' || records.length !== 1 || !record) return undefined;
+  const object = readJsonParam(record.scope);
+  const grants = object === undefined ? undefined : readRequestedGrants([object]);
+  const grant = typeof grants === 'object' ? grants[0] : undefined;
+  if (!grant) return undefined;
+  return {
+    result,
+    chain,
+    account,
+    grant_id: record.grant_id,
+    scope_salt: record.scope_salt,
+    grant,
   };
 }

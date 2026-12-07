@@ -3,19 +3,21 @@ import { equalBytes } from '@noble/curves/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, hexToBytes } from '@noble/hashes/utils.js';
 import { fromBase64url, toBase64url } from './base64url.js';
-import { decodeGrantProof, decodeGrantRequest, jsonParam } from './grant-request.js';
+import { decodeGrantProof, decodeGrantRequest } from './grant-request.js';
 import type {
   BindingReader,
   GrantProof,
   GrantRequest,
   GrantRequestError,
 } from './grant-request.js';
-import { readRequestedGrants, requestedGrantsJson } from './grant-scope.js';
-import type { RequestedGrant } from './grant-scope.js';
-import { decodeGrantResponse, encodeGrantResponse } from './grant-response.js';
-import type { GrantResponse } from './grant-response.js';
+import {
+  decodeGrantResponse,
+  encodeOneGrant,
+  readOneGrant,
+  type OneGrant,
+  type GrantDenial,
+} from './grant-response.js';
 import { originHost, readJsonParam } from './members.js';
-import { PROTOCOL_VERSION } from './version.js';
 
 export interface BrowserBinding {
   /** On the `client_id` origin, with no fragment. The return leg compares it by exact string. */
@@ -94,43 +96,12 @@ export type BrowserGrantResponse = {
   readonly state: string;
   /** The authorizer origin. */
   readonly iss: string;
-} & (
-  | {
-      readonly result: 'granted';
-      readonly chain: string;
-      readonly account: string;
-      readonly grant_id: string;
-      readonly scope_salt: string;
-      /** The approved scope. It equals or narrows the request. */
-      readonly grant: RequestedGrant;
-    }
-  | {
-      readonly result: 'denied' | 'error';
-      /** A MIP error code, such as `access_denied`. */
-      readonly error: string;
-    }
-);
+} & (OneGrant | GrantDenial);
 
 /** The `redirect_uri` with the answer in the fragment, in the `encodeGrantResponse` form. */
 export function grantResponseUrl(redirectUri: string, response: BrowserGrantResponse): string {
-  const common = { v: PROTOCOL_VERSION, state: response.state, iss: response.iss };
-  const full: GrantResponse =
-    response.result === 'granted'
-      ? {
-          ...common,
-          result: response.result,
-          chain: response.chain,
-          account: response.account,
-          records: [
-            {
-              grant_id: response.grant_id,
-              scope_salt: response.scope_salt,
-              scope: jsonParam(requestedGrantsJson([response.grant])[0] ?? {}),
-            },
-          ],
-        }
-      : { ...common, result: response.result, error: response.error };
-  return `${redirectUri}#${encodeGrantResponse(full)}`;
+  const { state, iss } = response;
+  return `${redirectUri}#${encodeOneGrant(response, { state, iss })}`;
 }
 
 /**
@@ -142,26 +113,9 @@ export function readGrantResponse(fragment: string): BrowserGrantResponse | unde
   if (!decoded.ok) return undefined;
   const { response } = decoded;
   const { state, iss } = response;
-  if (state === undefined || iss === undefined) return undefined;
-  if (!('records' in response)) {
-    return { state, iss, result: response.result, error: response.error };
-  }
-  const [record, ...more] = response.records;
-  if (response.result !== 'granted' || record === undefined || more.length > 0) return undefined;
-  const object = readJsonParam(record.scope);
-  const grants = object === undefined ? undefined : readRequestedGrants([object]);
-  const grant = typeof grants === 'object' ? grants[0] : undefined;
-  if (grant === undefined) return undefined;
-  return {
-    state,
-    iss,
-    result: response.result,
-    chain: response.chain,
-    account: response.account,
-    grant_id: record.grant_id,
-    scope_salt: record.scope_salt,
-    grant,
-  };
+  if (state === undefined || iss === undefined || 'client_id' in response) return undefined;
+  const answer = readOneGrant(response);
+  return answer && { state, iss, ...answer };
 }
 
 /** The proof from an assertion made with `grantRequestDigest(request)` as the challenge. */

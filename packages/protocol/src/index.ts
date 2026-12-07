@@ -61,10 +61,12 @@ export {
   GRANT_REQUEST_MAX_LIFETIME_SECONDS,
   agentBinding,
   agentGrantLink,
-  isAgentClientId,
+  agentGrantResponse,
   parseAgentGrantLink,
+  readAgentGrantResponse,
 } from './grant-request-agent.js';
-export type { AgentGrantRequest } from './grant-request-agent.js';
+export { isAgentClientId } from './members.js';
+export type { AgentGrantRequest, AgentGrantResponse } from './grant-request-agent.js';
 export {
   checkSignIn,
   formatSignInMessage,
