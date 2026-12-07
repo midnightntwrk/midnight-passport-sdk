@@ -15,6 +15,9 @@ import { PassportError } from '../passport-error.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
 import type { Indexer } from '../seams/indexer.js';
 import type { KeyProvider } from '../seams/key-provider.js';
+import type { Prover } from '../seams/prover.js';
+import type { TransactionStatus } from '../seams/transaction.js';
+import type { Sender } from '../send.js';
 import {
   checkGrantSpend,
   grantActiveAt,
@@ -239,4 +242,49 @@ export async function buildGrantSpend(
     authNonce: held.record.nonce,
     spent: opening.spent + amount,
   };
+}
+
+// A payment can change the opening and clear pending fields. Keep the caller's other data.
+type UpdatedGrant<G extends HeldGrant> = HeldGrant & Omit<G, keyof HeldGrant>;
+
+export interface GrantWithdrawInput<G extends HeldGrant = HeldGrant> extends Omit<
+  GrantSpendInput,
+  'options'
+> {
+  readonly grant: G;
+  readonly prover: Pick<Prover, 'prove'>;
+  /** Its fee payer pays the call. The account and the grant key pay nothing. */
+  readonly sender: Pick<Sender, 'send'>;
+  /** Bounds each wait on the chain. */
+  readonly timeoutMs: number;
+}
+
+export interface GrantWithdrawal<G extends HeldGrant = HeldGrant> {
+  readonly status: TransactionStatus;
+  /** Store it in place of the old one: the next spend needs the new spent total. */
+  readonly grant: UpdatedGrant<G>;
+}
+
+/**
+ * Withdraws under a grant key, with no owner key and no prompt, and waits until `final`. A spend
+ * that the account would refuse rejects with `GrantSpendRefusedError` before any proof. Run one
+ * spend of a grant at a time, from the grant stored last; across tabs, hold one lock over that read,
+ * the spend, and the store.
+ */
+export async function withdrawWithGrant<G extends HeldGrant>(
+  input: GrantWithdrawInput<G>,
+  spend: UnshieldedGrantSpend,
+  options: CallOptions = {},
+): Promise<GrantWithdrawal<G>> {
+  let spent = input.grant.opening.spent;
+  const status = await input.sender.send(
+    async (o) => {
+      const built = await buildGrantSpend({ ...input, options: o }, spend);
+      spent = built.spent;
+      return input.prover.prove(built.transaction, [built.circuit], o);
+    },
+    { account: input.grant.address, until: 'final', timeoutMs: input.timeoutMs, ...options },
+  );
+  const { grant } = input;
+  return { status, grant: { ...grant, opening: { ...grant.opening, spent } } };
 }

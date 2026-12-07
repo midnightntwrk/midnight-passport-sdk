@@ -5,8 +5,10 @@ test('connect exports the consent gate, the sign-in check, the grant withdraw an
   const entry = await import('@midnight-ntwrk/mn-passport-connect');
   assert.deepEqual(Object.keys(entry).sort(), [
     'GrantAnswerError',
+    'GrantSpendRefusedError',
     'ProverConsentDeclinedError',
     'ProverConsentRecordError',
+    'checkHeldGrant',
     'grantKey',
     'proverDisclosure',
     'receiveGrant',
