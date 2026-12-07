@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -131,7 +131,10 @@ export async function openLocal() {
   const cache = join(root, 'node_modules/.cache/mn-passport-local');
   await mkdir(cache, { recursive: true });
   const copy = join(cache, `acc-${artifact.binding.manifestHash.slice(0, 16)}.js`);
-  await writeFile(copy, await artifact.read('contract/index.js'));
+  // Test files run at the same time, so another process may import the copy mid-write.
+  const part = `${copy}.${process.pid}`;
+  await writeFile(part, await artifact.read('contract/index.js'));
+  await rename(part, copy);
   const acc = /** @type {AccModule} */ (await importFile(copy));
   const runtime = await import('@midnight-ntwrk/compact-runtime');
 
