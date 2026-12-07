@@ -45,6 +45,9 @@
     },
     {
       "path": "examples/passport-page/tsconfig.test.json"
+    },
+    {
+      "path": "examples/dapp-template/tsconfig.test.json"
     }
   ]
 }

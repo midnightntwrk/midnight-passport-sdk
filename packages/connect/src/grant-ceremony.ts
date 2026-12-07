@@ -4,6 +4,9 @@ import {
   be32,
   createSoftwareKeyProvider,
   fromHex,
+  grantOriginHash,
+  grantSpentCommit,
+  sameBytes,
   jubjubDigestSign,
   jubjubWireKey,
   randomJubjubScalar,
@@ -23,6 +26,9 @@ import {
   AccountMissingError,
   GrantAnswerError,
   checkGrantAnswer,
+  grantActiveAt,
+  opensGrant,
+  readGrant,
   type CheckedGrant,
   type GrantAnswerRefusal,
   type GrantCheckModule,
@@ -170,6 +176,89 @@ async function readPending(store: LocalStore, key: string) {
     scope: wanted[0].scope,
   };
   return { sealedKey, authorizer, asked };
+}
+
+interface SavedGrant {
+  readonly grant: ConnectedGrant;
+  readonly module: GrantCheckModule;
+  readonly indexer: Pick<Indexer, 'callInputs' | 'latestBlockTime'>;
+}
+
+type ConnectionResult =
+  | { readonly state: 'live'; readonly grant: ConnectedGrant }
+  | { readonly state: 'pending' | 'unknown' };
+
+export type Connection =
+  | ConnectionResult
+  | {
+      readonly state: 'none' | 'other-account' | 'gone' | 'stale' | 'revoked' | 'expired' | 'full';
+    };
+
+/**
+ * Resume a dApp connection from a grant saved by receiveGrant. No navigation or writes.
+ * Use the returned grant under its original limits. For a new allowance call requestGrant
+ * on explicit user intent. Resolve pending payments and retry unknown reads first.
+ * This check does not produce a fresh signed sign-in or authorize a particular payment.
+ */
+export async function resumeConnection(
+  input: Pick<SavedGrant, 'module' | 'indexer'> & {
+    readonly platform: Pick<Platform, 'deviceKeys'>;
+    readonly origin: string;
+    readonly account: ContractAddress | undefined;
+    readonly grant: ConnectedGrant | undefined;
+  },
+  options: CallOptions = {},
+): Promise<Connection> {
+  const { grant, platform, module, indexer } = input;
+  if (!grant) return { state: 'none' };
+  if (grant.withdrawal || grant.pending?.length) return { state: 'pending' };
+  if (grant.address !== input.account) return { state: 'other-account' };
+  if (
+    !sameBytes(grant.originHash, grantOriginHash(input.origin)) ||
+    !(await platform.deviceKeys?.get(DEVICE_KEY))
+  )
+    return { state: 'gone' };
+  const read = await readGrant({ module, indexer, address: grant.address }, grant.grantId, options);
+  if (!read) return { state: 'gone' };
+  if (read.status !== 'live') return { state: read.status };
+  if (read.record.scope.expires_at !== 0n) {
+    const now = await indexer.latestBlockTime(options);
+    if (now === undefined) return { state: 'unknown' };
+    if (!grantActiveAt(read, BigInt(Math.floor(now / 1000)))) return { state: 'expired' };
+  }
+  if (
+    !opensGrant(read.record, grant.opening) ||
+    !sameBytes(read.record.spent_commit, grantSpentCommit(grant.opening.salt, grant.opening.spent))
+  )
+    return { state: 'stale' };
+  if (grant.opening.spent >= read.record.scope.cap && !read.record.scope.read)
+    return { state: 'full' };
+  return { state: 'live', grant };
+}
+
+/**
+ * Connect on a user gesture. Reuse a saved allowance under its approved scope, or return
+ * a request URL for the proposed scope. Pass a saved grant only for this app and network.
+ * A pending payment or unavailable chain time never triggers a replacement.
+ */
+export async function connect(
+  input: GrantRequestInput & { readonly saved?: SavedGrant },
+  options: CallOptions = {},
+): Promise<ConnectionResult | { readonly state: 'redirect'; readonly url: string }> {
+  if (input.saved) {
+    const result = await resumeConnection(
+      {
+        ...input.saved,
+        platform: input.platform,
+        account: input.account ?? input.saved.grant.address,
+        origin: input.origin,
+      },
+      options,
+    );
+    if (result.state === 'live' || result.state === 'unknown' || result.state === 'pending')
+      return result;
+  }
+  return { state: 'redirect', url: await requestGrant(input) };
 }
 
 /**
