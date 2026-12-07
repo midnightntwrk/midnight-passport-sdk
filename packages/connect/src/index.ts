@@ -16,9 +16,12 @@ export {
   type GrantCheckModule,
 } from '@midnight-ntwrk/mn-passport-core/chain';
 export {
+  connect,
+  type Connection,
   grantKey,
   receiveGrant,
   requestGrant,
+  resumeConnection,
   type ConnectedGrant,
   type GrantAnswer,
   type GrantReceiveInput,

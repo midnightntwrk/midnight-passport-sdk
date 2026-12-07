@@ -9,6 +9,7 @@ import {
   createSoftwareKeyProvider,
   grantCommitments,
   grantOriginHash,
+  grantSpentCommit,
   grantScopeArguments,
   jubjubWireKey,
   littleEndian,
@@ -29,6 +30,8 @@ import {
   type GrantScope,
 } from '@midnight-ntwrk/mn-passport-protocol';
 import {
+  connect,
+  resumeConnection,
   GrantAnswerError,
   grantKey,
   receiveGrant,
@@ -176,6 +179,47 @@ test('a grant comes back live and opens under its salt', async () => {
   assert.equal(await refusalOf(run), 'state');
 });
 
+test('connect reuses the issued grant only for the matching account, opening and lifetime', async () => {
+  const run = await ceremony();
+  const answer = await receiveGrant(run.input, run.fragment);
+  assert.ok(answer.result === 'granted');
+  const { grant } = answer;
+  const at = (now?: number) => ({
+    callInputs: indexer.callInputs.bind(indexer),
+    latestBlockTime: async () => now,
+  });
+  const request = requestInput(run.platform);
+  const saved = { module: run.input.module, grant, indexer: at(NOW * 1000) };
+  const resume = (changes: Partial<Parameters<typeof resumeConnection>[0]>) =>
+    resumeConnection({ ...request, ...saved, ...changes }).then((result) => result.state);
+  const open = (changes: Partial<typeof saved>) =>
+    connect({ ...request, saved: { ...saved, ...changes } }).then((result) => result.state);
+  const revoked = module(() => ({ ...run.issued, active: false }));
+  assert.deepEqual(await connect({ ...request, saved }), { state: 'live', grant });
+  assert.equal(await open({ grant: { ...grant, pending: [1n] } }), 'pending');
+  assert.equal(await open({ indexer: at() }), 'unknown');
+  assert.equal(await open({ module: revoked }), 'redirect');
+  assert.equal((await connect(request)).state, 'redirect');
+  assert.equal(await resume({ account: 'ab'.repeat(32) }), 'other-account');
+  assert.equal(await resume({ platform: memory() }), 'gone');
+  assert.equal(await resume({ origin: AUTHORIZER }), 'gone');
+  assert.equal(await resume({ indexer: at((NOW + 86400) * 1000) }), 'expired');
+  const spent = run.issued.scope.cap;
+  const full = module(() => ({
+    ...run.issued,
+    spent_commit: grantSpentCommit(grant.opening.salt, spent),
+  }));
+  assert.equal(
+    await resume({ module: full, grant: { ...grant, opening: { ...grant.opening, spent } } }),
+    'full',
+  );
+  assert.equal(await resume({ module: revoked }), 'revoked');
+  assert.equal(
+    await resume({ grant: { ...grant, opening: { ...grant.opening, spent: 1n } } }),
+    'stale',
+  );
+});
+
 test('a malformed seal does not consume a pending v1 request', async () => {
   const run = await ceremony();
   const key = `passport:connect:pending:v1:${run.request.state}`;
@@ -246,17 +290,18 @@ test('two tabs that receive one answer at once under the platform lock: one gets
   assert.deepEqual(outcomes, ['granted', 'state']);
 });
 
-const requestOn = (platform: GrantRequestInput['platform']) =>
-  requestGrant({
-    platform,
-    origin: ORIGIN,
-    redirectUri: `${ORIGIN}/cb`,
-    authorizer: AUTHORIZER,
-    chain: 'midnight:undeployed',
-    account: ACCOUNT,
-    scope: asked,
-    now: NOW,
-  });
+const requestInput = (platform: GrantRequestInput['platform']) => ({
+  platform,
+  origin: ORIGIN,
+  redirectUri: `${ORIGIN}/cb`,
+  authorizer: AUTHORIZER,
+  chain: 'midnight:undeployed',
+  account: ACCOUNT,
+  scope: asked,
+  now: NOW,
+});
+
+const requestOn = (platform: GrantRequestInput['platform']) => requestGrant(requestInput(platform));
 
 test('two first requests at once under the platform lock seal under one device key', async () => {
   const shared = memory();

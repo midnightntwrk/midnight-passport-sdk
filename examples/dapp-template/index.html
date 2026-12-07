@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dApp with Passport</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      section {
+        border-top: 1px solid #ccc;
+        padding: 1rem 0;
+      }
+      output {
+        display: block;
+        font-family: ui-monospace, monospace;
+        overflow-wrap: anywhere;
+      }
+      #log {
+        color: #555;
+        font-size: 0.875rem;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>dApp with Passport</h1>
+    <section>
+      <button id="continue">Connect with Passport</button>
+      <button id="disconnect" hidden>Disconnect</button>
+      <details>
+        <summary>More options</summary>
+        <button id="sign-in">Sign in with Passport</button>
+        <button id="replace" hidden>Replace current allowance</button>
+      </details>
+      <p>Account: <output id="account">none</output></p>
+    </section>
+    <section>
+      <p>Allowance: <output id="grant">none</output></p>
+      <label>Amount (NIGHT) <input id="amount" value="1" size="6" /></label>
+      <label
+        >To <input id="recipient" size="64" placeholder="Unshielded wallet address (mn_addr…)"
+      /></label>
+      <button id="pay">Pay</button>
+    </section>
+    <pre id="log"></pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
