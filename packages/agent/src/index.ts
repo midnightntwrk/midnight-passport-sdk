@@ -11,11 +11,36 @@ export {
   type ProverDisclosure,
 } from '@midnight-ntwrk/mn-passport-core';
 export {
+  be32,
+  createSoftwareKeyProvider,
+  randomJubjubScalar,
+  type SoftwareJubjubProvider,
+} from '@midnight-ntwrk/mn-passport-core';
+export {
+  GrantAnswerError,
+  GrantSpendRefusedError,
   checkHeldGrant,
+  withdrawWithGrant,
+  type CheckedGrant,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
   type GrantSpend,
   type GrantSpendRefusal,
+  type GrantWithdrawal,
+  type GrantWithdrawInput,
   type HeldGrant,
   type HeldGrantCheck,
   type HeldGrantCheckInput,
   type HeldGrantPaymentCheckInput,
+  type UnshieldedGrantSpend,
 } from '@midnight-ntwrk/mn-passport-core/chain';
+export type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+export {
+  receiveAgentGrant,
+  requestAgentGrant,
+  type AgentGrantAnswer,
+  type AgentGrantAsk,
+  type AgentGrantReceiveInput,
+  type AgentGrantRequestInput,
+} from './ceremony.js';
+export { decodeAgentState, encodeAgentState, type AgentState } from './state.js';

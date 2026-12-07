@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
 import {
   be32,
@@ -17,6 +17,7 @@ import {
 import type { GrantRecord } from '@midnight-ntwrk/mn-passport-core/chain';
 import {
   createStubChain,
+  createStubGrantModule,
   createStubIndexer,
   createStubPlatform,
 } from '@midnight-ntwrk/mn-passport-dev';
@@ -32,7 +33,6 @@ import {
   receiveGrant,
   requestGrant,
   type GrantAnswerRefusal,
-  type GrantCheckModule,
   type GrantRequestInput,
 } from '@midnight-ntwrk/mn-passport-connect';
 
@@ -40,11 +40,6 @@ const ORIGIN = 'https://bank.example';
 const AUTHORIZER = 'https://passport.example';
 const ACCOUNT = 'ac'.repeat(32);
 const NOW = 1_790_000_000;
-const sha256 = (...parts: Uint8Array[]) => {
-  const hash = createHash('sha256');
-  for (const part of parts) hash.update(part);
-  return new Uint8Array(hash.digest());
-};
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 const asked: GrantScope = {
   operations: ['withdraw_unshielded'],
@@ -66,25 +61,7 @@ function memory() {
   return { store, deviceKeys: deviceKeys ?? assert.fail(), lock: processLock() };
 }
 
-// A stand-in for the circuit: any function of every input does.
-const module = (stored: () => GrantRecord | undefined): GrantCheckModule => ({
-  ledger: () => ({
-    enc_key: new Uint8Array(32),
-    auth_nonce: 0n,
-    inbox_count: 0n,
-    inbox: { member: () => false, lookup: () => assert.fail() },
-    device_epoch: 0n,
-    grant_generation: 0n,
-    grants: {
-      member: () => stored() !== undefined,
-      lookup: () => stored() ?? assert.fail(),
-    },
-  }),
-  pureCircuits: {
-    derive_grant_id_with_jubjub: (self, pk, originHash, slot) =>
-      sha256(self.bytes, Buffer.from(`${pk.x}:${pk.y}:${slot}`), originHash),
-  },
-});
+const module = createStubGrantModule;
 
 const chain = createStubChain();
 chain.setContract(ACCOUNT, new ContractState().serialize());

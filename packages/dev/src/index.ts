@@ -27,6 +27,7 @@ export { createStubBroadcast } from './stubs/broadcast.js';
 export { feesContract, type FeesHarness } from './contracts/fees.js';
 export { broadcastContract, type BroadcastHarness } from './contracts/broadcast.js';
 export { createStubIndexer, type StubIndexer } from './stubs/indexer.js';
+export { createStubGrantModule } from './stubs/grant-check.js';
 export {
   createStubPlatform,
   type HttpHandler,

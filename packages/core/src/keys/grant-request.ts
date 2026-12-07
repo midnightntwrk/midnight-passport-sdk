@@ -14,6 +14,8 @@ import type {
 } from '@midnight-ntwrk/mn-passport-protocol';
 import { concat } from '../bytes.js';
 import { fromHex } from '../hex.js';
+import type { CallOptions } from '../seams/common.js';
+import type { KeyProvider } from '../seams/key-provider.js';
 import { host } from '../service-url.js';
 import {
   JUBJUB_GENERATOR,
@@ -21,6 +23,7 @@ import {
   bigEndian,
   littleEndian,
   randomJubjubScalar,
+  swapPointEndian,
 } from './challenge.js';
 
 export type AgentGrantRequestCheck =
@@ -106,6 +109,28 @@ export function jubjubDigestSign(
   const publicKey = wire(JUBJUB_GENERATOR.multiply(sk));
   const c = littleEndian(sha256(concat(nonceCommitment, publicKey, digest))) % JUBJUB_ORDER;
   return concat(nonceCommitment, le32((k + c * sk) % JUBJUB_ORDER));
+}
+
+/** The signature that `jubjubDigestSignatureValid` checks, made through the key seam. */
+export async function signGrantDigest(
+  key: KeyProvider & { readonly scheme: 'jubjub' },
+  digest: Uint8Array,
+  options?: CallOptions,
+): Promise<Uint8Array> {
+  const publicKey = swapPointEndian(await key.publicKey(options));
+  const signed = await key.sign(
+    {
+      // A request signature has no account, so no `auth_nonce` and no grinding.
+      authNonce: 0n,
+      bind: (commitment) => {
+        const hashed = sha256(concat(swapPointEndian(commitment), publicKey, digest));
+        return { bytes: le32(littleEndian(hashed) % JUBJUB_ORDER), grindNonce: 0n };
+      },
+    },
+    options,
+  );
+  if (signed.scheme !== 'jubjub') throw new TypeError('The key gave another scheme.');
+  return concat(swapPointEndian(signed.commitment), Uint8Array.from(signed.response).reverse());
 }
 
 // Each comparison is false for a NaN `now`, so a NaN is outside.

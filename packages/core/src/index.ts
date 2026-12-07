@@ -74,6 +74,7 @@ export {
   checkBrowserGrantRequest,
   jubjubDigestSign,
   jubjubWireKey,
+  signGrantDigest,
   type AgentGrantRequestCheck,
   type BrowserGrantRequestCheck,
 } from './keys/grant-request.js';

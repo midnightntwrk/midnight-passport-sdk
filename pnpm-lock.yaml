@@ -176,6 +176,10 @@ importers:
       '@midnight-ntwrk/mn-passport-protocol':
         specifier: workspace:*
         version: link:../protocol
+    devDependencies:
+      '@midnight-ntwrk/mn-passport-dev':
+        specifier: workspace:*
+        version: link:../dev
 
   packages/connect:
     dependencies:
