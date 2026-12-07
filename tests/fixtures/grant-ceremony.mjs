@@ -5,7 +5,12 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { checkBrowserGrantRequest, fromHex, toHex } from '../../packages/core/dist/index.js';
+import {
+  checkBrowserGrantRequest,
+  fromHex,
+  swapPointEndian,
+  toHex,
+} from '../../packages/core/dist/index.js';
 import { issueGrant } from '../../packages/owner/dist/index.js';
 import { grantResponseUrl } from '../../packages/protocol/dist/index.js';
 import { parseJson } from '../../scripts/json.mjs';
@@ -320,12 +325,7 @@ export function testAuthorizer({ local, account, iss, page }) {
     seen.add(request.nonce);
     const [grant] = request.grants;
     assert.ok(grant && request.grantee.scheme === 'schnorr_jubjub');
-    const wire = fromHex(request.grantee.pk) ?? assert.fail();
-    // The owner takes the key big-endian, the wire is little-endian.
-    const publicKey = Uint8Array.from([
-      ...wire.subarray(0, 32).reverse(),
-      ...wire.subarray(32).reverse(),
-    ]);
+    const publicKey = swapPointEndian(fromHex(request.grantee.pk) ?? assert.fail());
     const from = Date.now();
     const issued = await issueGrant(grants, {
       origin: request.client_id,

@@ -51,6 +51,7 @@ export {
   JUBJUB_ORDER,
   littleEndian,
   randomJubjubScalar,
+  swapPointEndian,
   type ChallengeContext,
   type DeviceChallenge,
   type DeviceOperation,

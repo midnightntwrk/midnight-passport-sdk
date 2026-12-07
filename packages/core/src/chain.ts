@@ -45,6 +45,17 @@ export {
   type HeldGrantPaymentCheckInput,
   type UnshieldedGrantSpend,
 } from './grants/spend.js';
+export {
+  GrantAnswerError,
+  checkGrantAnswer,
+  type AskedGrant,
+  type CheckedGrant,
+  type GivenGrant,
+  type GrantAnswerCheck,
+  type GrantAnswerCheckInput,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
+} from './grants/answer.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
 export {
   AccountMissingError,

@@ -1,20 +1,15 @@
 import {
-  PassportError,
   ascii,
   be32,
   createSoftwareKeyProvider,
   fromHex,
-  grantCommitments,
-  grantOriginHash,
-  grantScopeArguments,
   jubjubDigestSign,
   jubjubWireKey,
   randomJubjubScalar,
-  sameBytes,
+  swapPointEndian,
   toHex,
   type ContractAddress,
   type DeviceKey,
-  type GrantScopeArguments,
   type Indexer,
   type KeyProvider,
   type LocalStore,
@@ -22,9 +17,11 @@ import {
   type PlatformLock,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
-  readGrant,
-  type AccountLedgerOf,
-  type GrantRecord,
+  GrantAnswerError,
+  checkGrantAnswer,
+  type CheckedGrant,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
 } from '@midnight-ntwrk/mn-passport-core/chain';
 import {
   GRANT_REQUEST_MAX_LIFETIME_SECONDS,
@@ -87,19 +84,6 @@ export interface GrantRequestInput {
   readonly now: number;
 }
 
-/** The compiled ACC module parts that the check of an answer runs. */
-export interface GrantCheckModule {
-  readonly ledger: AccountLedgerOf;
-  readonly pureCircuits: {
-    derive_grant_id_with_jubjub(
-      self: { readonly bytes: Uint8Array },
-      pk: { readonly x: bigint; readonly y: bigint },
-      originHash: Uint8Array,
-      slot: bigint,
-    ): Uint8Array;
-  };
-}
-
 export interface GrantReceiveInput {
   readonly store: LocalStore;
   readonly module: GrantCheckModule;
@@ -109,51 +93,17 @@ export interface GrantReceiveInput {
 }
 
 /** What the dApp keeps to spend. `grantKey` signs with it on this origin only. */
-export interface ConnectedGrant {
-  readonly address: ContractAddress;
-  readonly grantId: Uint8Array;
-  readonly originHash: Uint8Array;
-  readonly slot: number;
-  readonly opening: {
-    readonly salt: Uint8Array;
-    readonly scope: GrantScopeArguments;
-    /** Update it after each spend. */
-    readonly spent: bigint;
-  };
-  /** The approved scope, which can be narrower than the request. */
-  readonly scope: GrantScope;
+export interface ConnectedGrant extends CheckedGrant {
   /** The grant key, x and y, each 32 bytes big-endian. */
   readonly publicKey: Uint8Array;
   /** The secret under this origin's device key. Useless without that key. */
   readonly sealedKey: Uint8Array;
-  readonly record: GrantRecord;
 }
 
 export type GrantAnswer =
   | { readonly result: 'granted'; readonly grant: ConnectedGrant }
   /** `error` is a MIP code, such as `access_denied`. */
   | { readonly result: 'denied' | 'error'; readonly error: string };
-
-/**
- * `state`: no request of this browser waits for the answer. `answer`: the issuer, chain,
- * account, or scope differs from the request. `not-indexed`: the chain has no record yet; try the
- * same fragment again later. The other reasons are evidence against the authorizer: do not use
- * the key, and ask the user to revoke from another device.
- */
-export type GrantAnswerRefusal =
-  'malformed' | 'state' | 'answer' | 'grant-id' | 'not-indexed' | 'not-live' | 'opening';
-
-export class GrantAnswerError extends PassportError {
-  readonly _tag = 'GrantAnswerError';
-  readonly code = 'GRANT_ANSWER_REFUSED';
-  readonly reason: GrantAnswerRefusal;
-
-  constructor(reason: GrantAnswerRefusal) {
-    super(`The grant answer was refused (${reason}).`);
-    this.name = 'GrantAnswerError';
-    this.reason = reason;
-  }
-}
 
 /** What the answer is checked against. Plain JSON in the dApp's store. */
 interface Pending {
@@ -170,24 +120,14 @@ const DEVICE_KEY = 'grant-keys';
 const IV_LENGTH = 12;
 const pendingKey = (state: string) => `passport:connect:pending:v1:${state}`;
 const noLock: PlatformLock = (_name, fn) => fn();
-const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
 // A web origin with no path. The authorizer checks the full form.
 const ORIGIN = /^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?$/;
-// The wire form of a point: each coordinate 32 bytes little-endian. The same swap undoes it.
-const wireOf = (bigEndianKey: Uint8Array) =>
-  Uint8Array.from([...bigEndianKey.slice(0, 32).reverse(), ...bigEndianKey.slice(32).reverse()]);
-const littleEndian = (bytes: Uint8Array) =>
-  bytes.reduceRight((value, byte) => (value << 8n) | BigInt(byte), 0n);
 
-async function readJson(store: LocalStore, key: string): Promise<unknown> {
+/** A corrupt local entry is a bug. Only a missing entry means no request is pending. */
+async function readPending(store: LocalStore, key: string) {
   const bytes = await store.get(key);
-  // Our own entry, so a bad one is a bug: let the parse throw.
-  return bytes === undefined ? undefined : JSON.parse(text(bytes));
-}
-
-/** Our own entry, so a bad one is a bug and throws. */
-function readPending(value: unknown) {
-  if (value === undefined) return undefined;
+  if (bytes === undefined) return undefined;
+  const value: unknown = JSON.parse(String.fromCharCode(...bytes));
   const bad = () => new TypeError('Bad pending grant request.');
   if (typeof value !== 'object' || value === null) throw bad();
   const {
@@ -199,6 +139,7 @@ function readPending(value: unknown) {
     pk,
     grant,
   } = value as Record<string, unknown>;
+  const publicKey = typeof pk === 'string' ? fromHex(pk) : undefined;
   const sealedKey = typeof hex === 'string' ? fromHex(hex) : undefined;
   if (
     // The v1 seal holds the IV, a 32-byte scalar and the AES-GCM tag.
@@ -207,20 +148,21 @@ function readPending(value: unknown) {
     typeof chain !== 'string' ||
     typeof origin !== 'string' ||
     (account !== undefined && typeof account !== 'string') ||
-    typeof pk !== 'string' ||
-    fromHex(pk)?.length !== 64
+    publicKey?.length !== 64
   ) {
     throw bad();
   }
-  return {
-    sealedKey,
-    authorizer,
+  const wanted = readRequestedGrants([grant]);
+  if (typeof wanted === 'string' || wanted[0] === undefined)
+    throw new TypeError('Bad pending grant.');
+  const asked = {
     chain,
-    origin,
     ...(account === undefined ? {} : { account }),
-    pk,
-    grant,
+    clientId: origin,
+    publicKey,
+    scope: wanted[0].scope,
   };
+  return { sealedKey, authorizer, asked };
 }
 
 /**
@@ -291,30 +233,6 @@ export async function requestGrant(input: GrantRequestInput): Promise<string> {
   }
 }
 
-/** `returned` equals `asked` or narrows it. */
-function narrows(asked: GrantScope, returned: GrantScope): boolean {
-  if (returned.read && !asked.read) return false;
-  if (!returned.operations.every((op) => (asked.operations as readonly string[]).includes(op))) {
-    return false;
-  }
-  const a = asked.bounds;
-  const r = returned.bounds;
-  if (r === undefined) return true;
-  if (a === undefined) return false;
-  const pinned = <T>(want: T | null, got: T | null, same: (x: T, y: T) => boolean) =>
-    want === null || (got !== null && same(want, got));
-  return (
-    r.color === a.color &&
-    r.perCallCap <= a.perCallCap &&
-    r.cap <= a.cap &&
-    r.maxCoinValue <= a.maxCoinValue &&
-    pinned(a.expiresAt, r.expiresAt, (x, y) => y <= x) &&
-    pinned(a.recipient, r.recipient, (x, y) => x.kind === y.kind && x.value === y.value) &&
-    // A caller pin must stay the same pin.
-    pinned(a.caller, r.caller, (x, y) => x === y)
-  );
-}
-
 /**
  * Checks the answer in the return fragment against the request and against the chain: the
  * redirect gives only the salt and the scope, and the record must open under them. A refused
@@ -338,11 +256,8 @@ async function receiveUnlocked(
 ): Promise<GrantAnswer> {
   const refuse = (reason: GrantAnswerRefusal) => new GrantAnswerError(reason);
   const key = pendingKey(answer.state);
-  const pending = readPending(await readJson(input.store, key));
+  const pending = await readPending(input.store, key);
   if (pending === undefined) throw refuse('state');
-  const asked = readRequestedGrants([pending.grant]);
-  if (typeof asked === 'string' || asked[0] === undefined)
-    throw new TypeError('Bad pending grant.');
   const done = () => input.store.delete(key);
   if (answer.iss !== pending.authorizer) {
     await done();
@@ -352,70 +267,19 @@ async function receiveUnlocked(
     await done();
     return { result: answer.result, error: answer.error };
   }
-  const fail = async (reason: GrantAnswerRefusal) => {
-    await done();
-    return refuse(reason);
-  };
-  const { scope } = answer.grant;
-  if (
-    answer.chain !== pending.chain ||
-    (pending.account !== undefined && answer.account !== pending.account) ||
-    answer.grant.slot !== 0 ||
-    !narrows(asked[0].scope, scope)
-  ) {
-    throw await fail('answer');
-  }
-  const address = answer.account;
-  const pk = fromHex(pending.pk) ?? new Uint8Array(64);
-  const originHash = grantOriginHash(pending.origin);
-  const grantId = input.module.pureCircuits.derive_grant_id_with_jubjub(
-    { bytes: fromHex(address) ?? new Uint8Array(32) },
-    { x: littleEndian(pk.subarray(0, 32)), y: littleEndian(pk.subarray(32)) },
-    originHash,
-    0n,
-  );
-  if (toHex(grantId) !== answer.grant_id) throw await fail('grant-id');
   // Not caught: a failed read keeps the pending request for another try.
-  const read = await readGrant({ module: input.module, indexer: input.indexer, address }, grantId);
-  // The authorizer's indexer can be ahead of this one.
-  if (read === undefined) throw refuse('not-indexed');
-  if (read.status !== 'live') throw await fail('not-live');
-  const salt = fromHex(answer.scope_salt) ?? new Uint8Array(32);
-  const zero = new Uint8Array(32);
-  const binding = { rpIdHash: zero, readPkHash: zero };
-  const commits = grantCommitments(salt, scope, binding);
-  const args = grantScopeArguments(scope, binding);
-  const { record } = read;
-  const [unshielded, shielded, toContract, reads, , , , , perCall, cap, expires] = args;
-  const r = record.scope;
-  if (
-    !sameBytes(commits.objectCommit, r.object_commit) ||
-    !sameBytes(commits.rpCommit, r.rp_commit) ||
-    !sameBytes(commits.callerCommit, r.caller_commit) ||
-    !sameBytes(commits.spentCommit, record.spent_commit) ||
-    unshielded !== r.op_withdraw_unshielded ||
-    shielded !== r.op_withdraw_shielded ||
-    toContract !== r.op_withdraw_shielded_to_contract ||
-    reads !== r.read ||
-    perCall !== r.per_call_cap ||
-    cap !== r.cap ||
-    expires !== r.expires_at
-  ) {
-    throw await fail('opening');
+  const check = await checkGrantAnswer(input, pending.asked, answer);
+  if (!check.ok) {
+    if (check.reason !== 'not-indexed') await done();
+    throw refuse(check.reason);
   }
   await done();
   return {
     result: 'granted',
     grant: {
-      address,
-      grantId,
-      originHash,
-      slot: 0,
-      opening: { salt, scope: args, spent: 0n },
-      scope,
-      publicKey: wireOf(pk),
+      ...check.grant,
+      publicKey: swapPointEndian(pending.asked.publicKey),
       sealedKey: pending.sealedKey,
-      record,
     },
   };
 }
@@ -439,7 +303,7 @@ export function grantKey(
       const algorithm = {
         name: 'AES-GCM',
         iv: sealedKey.subarray(0, IV_LENGTH),
-        additionalData: wireOf(publicKey),
+        additionalData: swapPointEndian(publicKey),
       } as const;
       const secretKey = new Uint8Array(
         await crypto.subtle.decrypt(algorithm, device, sealedKey.subarray(IV_LENGTH)),

@@ -112,14 +112,23 @@ function field(value: bigint, name: string): Uint8Array {
   return uint(value, 256, name);
 }
 
+/**
+ * Reverses each 32-byte coordinate of a 64-byte point. The seam form (big-endian) becomes the wire
+ * form (little-endian), and the wire form becomes the seam form.
+ */
+export function swapPointEndian(point: Uint8Array): Uint8Array {
+  bytes(point, 64, 'point');
+  // On a Node Buffer, `slice` is a view, so reverse a copy.
+  return Uint8Array.from([
+    ...Uint8Array.from(point.subarray(0, 32)).reverse(),
+    ...Uint8Array.from(point.subarray(32)).reverse(),
+  ]);
+}
+
 // The seam gives big-endian coordinates; the contract hashes them little-endian.
 function point(value: Uint8Array, name: string): Uint8Array[] {
-  bytes(value, 64, name);
-  // On a Node Buffer, `slice` is a view, so reverse a copy.
-  return [
-    Uint8Array.from(value.subarray(0, 32)).reverse(),
-    Uint8Array.from(value.subarray(32)).reverse(),
-  ];
+  const swapped = swapPointEndian(bytes(value, 64, name));
+  return [swapped.subarray(0, 32), swapped.subarray(32)];
 }
 
 function address(value: ContractAddress, name: string): Uint8Array {

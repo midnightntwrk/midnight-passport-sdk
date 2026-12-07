@@ -8,14 +8,18 @@ import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-cont
 import {
   AddressError,
   encodePaymentAddress,
+  grantCommitments,
   grantObjectCommit,
+  grantOriginHash,
   grantScopeArguments,
   grantSpentCommit,
+  littleEndian,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
   AccountMissingError,
   GrantSpendRefusedError,
   buildGrantSpend,
+  checkGrantAnswer,
   checkGrantSpend,
   checkHeldGrant,
   grantActiveAt,
@@ -281,6 +285,82 @@ test('the held-grant check says go only for a live, unexpired grant that the ope
     ),
     { code: 'CIRCUIT_NOT_DEPLOYED' },
   );
+});
+
+test('a granted answer is refused unless it matches the request and opens the record on chain', async () => {
+  const salt = new Uint8Array(32).fill(9);
+  const commits = grantCommitments(salt, unshielded, noBinding);
+  const base = record();
+  const opens = {
+    ...base,
+    spent_commit: commits.spentCommit,
+    scope: {
+      ...base.scope,
+      object_commit: commits.objectCommit,
+      rp_commit: commits.rpCommit,
+      caller_commit: commits.callerCommit,
+    },
+  };
+  const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+  // A stand-in for the circuit: any function of every input does.
+  const derive = (
+    self: { readonly bytes: Uint8Array },
+    pk: { readonly x: bigint; readonly y: bigint },
+    originHash: Uint8Array,
+    slot: bigint,
+  ) =>
+    Uint8Array.from(Buffer.from(`${hex(self.bytes)}:${pk.x}:${pk.y}:${hex(originHash)}:${slot}`));
+  const publicKey = Uint8Array.from({ length: 64 }, (_, i) => i);
+  const request = {
+    chain: 'midnight:undeployed',
+    account: address,
+    clientId: 'https://a.example',
+    publicKey,
+    scope: unshielded,
+  };
+  const grantId = (clientId = request.clientId) =>
+    Buffer.from(
+      derive(
+        { bytes: Buffer.from(address, 'hex') },
+        { x: littleEndian(publicKey.subarray(0, 32)), y: littleEndian(publicKey.subarray(32)) },
+        grantOriginHash(clientId),
+        0n,
+      ),
+    ).toString('hex');
+  const given = {
+    chain: request.chain,
+    account: address,
+    grant_id: grantId(),
+    scope_salt: '09'.repeat(32),
+    grant: { slot: 0, scope: unshielded },
+  };
+  const reason = async (change: Partial<typeof given> = {}, stored: GrantRecord | null = opens) => {
+    const answer = await checkGrantAnswer(
+      {
+        module: {
+          ledger: ledgerWith(stored ?? undefined),
+          pureCircuits: { derive_grant_id_with_jubjub: derive },
+        },
+        indexer: { callInputs: async () => inputs },
+      },
+      request,
+      { ...given, ...change },
+    );
+    return answer.ok ? 'ok' : answer.reason;
+  };
+  const wider = { ...unshielded, bounds: { ...bounds, cap: 1001n } };
+  const narrower = { ...unshielded, bounds: { ...bounds, cap: 999n } };
+  assert.equal(await reason(), 'ok');
+  assert.equal(await reason({ chain: 'midnight:preview' }), 'answer');
+  assert.equal(await reason({ account: 'cd'.repeat(32) }), 'answer');
+  assert.equal(await reason({ grant: { slot: 1, scope: unshielded } }), 'answer');
+  assert.equal(await reason({ grant: { slot: 0, scope: wider } }), 'answer');
+  assert.equal(await reason({ grant_id: grantId('https://b.example') }), 'grant-id');
+  assert.equal(await reason({}, null), 'not-indexed');
+  assert.equal(await reason({}, { ...opens, active: false }), 'not-live');
+  assert.equal(await reason({ scope_salt: '08'.repeat(32) }), 'opening');
+  // The record holds the request's cap, so an answer that names a narrower one does not open it.
+  assert.equal(await reason({ grant: { slot: 0, scope: narrower } }), 'opening');
 });
 
 const dir = process.env.ACC_ARTIFACT_DIR;

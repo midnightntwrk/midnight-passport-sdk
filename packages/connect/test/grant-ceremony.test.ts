@@ -311,24 +311,12 @@ test('a request that fails after the secret exists zeroes the secret', async () 
   assert.ok(plain?.every((byte) => byte === 0));
 });
 
-test('each mismatch between the answer, the request, and the chain refuses the grant', async () => {
-  const wider = (g: BrowserGrantResponse & { result: 'granted' }) => ({
-    ...g,
-    grant: { ...g.grant, scope: { ...asked, bounds: { ...asked.bounds, cap: 1001n } } },
-  });
+// The checks of the answer against the chain are core's. These are the ones connect wires.
+test('an answer for another state, issuer, or account refuses the grant', async () => {
   const cases: [string, Parameters<typeof ceremony>[0], GrantAnswerRefusal][] = [
     ['another state', { answer: (g) => ({ ...g, state: 'B'.repeat(22) }) }, 'state'],
     ['another issuer', { answer: (g) => ({ ...g, iss: 'https://evil.example' }) }, 'answer'],
     ['another account', { answer: (g) => ({ ...g, account: 'ad'.repeat(32) }) }, 'answer'],
-    ['a widened cap', { answer: wider }, 'answer'],
-    ['another key grant id', { answer: (g) => ({ ...g, grant_id: 'ee'.repeat(32) }) }, 'grant-id'],
-    ['a revoked record', { record: (r) => ({ ...r, active: false }) }, 'not-live'],
-    ['another salt', { answer: (g) => ({ ...g, scope_salt: 'ff'.repeat(32) }) }, 'opening'],
-    [
-      'a record with a higher cap',
-      { record: (r) => ({ ...r, scope: { ...r.scope, cap: 2000n } }) },
-      'opening',
-    ],
   ];
   for (const [name, change, reason] of cases) {
     assert.equal(await refusalOf(await ceremony(change)), reason, name);

@@ -12,13 +12,15 @@ export {
 } from '@midnight-ntwrk/mn-passport-core';
 export {
   GrantAnswerError,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
+} from '@midnight-ntwrk/mn-passport-core/chain';
+export {
   grantKey,
   receiveGrant,
   requestGrant,
   type ConnectedGrant,
   type GrantAnswer,
-  type GrantAnswerRefusal,
-  type GrantCheckModule,
   type GrantReceiveInput,
   type GrantRequestInput,
 } from './grant-ceremony.js';
