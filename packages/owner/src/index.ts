@@ -69,6 +69,8 @@ export { findAccountByPasskey } from './find-account.js';
 export type { FindOptions, PasskeyAccount } from './find-account.js';
 export { AuthorityRetiredError, planAddition, readCircuitSets } from './deploy/add.js';
 export type { AdditionOptions, CircuitSets } from './deploy/add.js';
+export { agentGrantIssue, issueAgentGrant } from './agent-grant.js';
+export type { AgentGrantApproval, IssuedAgentGrant } from './agent-grant.js';
 export { grantsToReplace, issueGrant } from './grant.js';
 export type {
   AccGrantModule,
