@@ -41,13 +41,44 @@ export const grantBuild = {
 
 // A test stand-in for the Passport app's authorizer page. It checks the request, shows the scope,
 // and on approval asks its server to issue the grant. The server signs through `ownerGet`.
+// At `/signin` the owner passkey signs a sign-in for the account that `/account` names.
 export const AUTHORIZER_PAGE = `
   import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-  import { checkBrowserGrantRequest } from '@midnight-ntwrk/mn-passport-core';
-  import { describeGrantScope, grantResponseUrl, readGrantFragment } from '@midnight-ntwrk/mn-passport-protocol';
+  import { checkBrowserGrantRequest, p256SignatureFromDer } from '@midnight-ntwrk/mn-passport-core';
+  import {
+    PROTOCOL_VERSION, describeGrantScope, formatSignInMessage, grantResponseUrl, readGrantFragment,
+    signInDigest,
+  } from '@midnight-ntwrk/mn-passport-protocol';
   const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   const bytes = (h) => Uint8Array.from(h.match(/../g) ?? [], (pair) => parseInt(pair, 16));
   const show = (text) => { document.body.textContent = text; window.shown = text; };
+  if (location.pathname === '/signin') {
+    const params = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname);
+    let ask;
+    try { ask = JSON.parse(params.get('signin') ?? ''); } catch { ask = undefined; }
+    const redirect = URL.parse(params.get('redirect_uri') ?? '');
+    // The answer goes only to the origin that the signed message names.
+    if (!ask || !redirect || redirect.origin !== URL.parse(ask.uri ?? '')?.origin || redirect.host !== ask.domain) {
+      show('error: invalid_request');
+    } else {
+      show(ask.domain + ' asks you to sign in');
+      const back = (fields) => location.replace(redirect.origin + redirect.pathname + '#' + new URLSearchParams(fields));
+      window.signIn = async (name) => {
+        const { account, credentialId } = JSON.parse(await (await fetch('/account', { method: 'POST' })).text());
+        const fields = { ...ask, account };
+        const a = await browserPlatform().webauthn.get({
+          rpId: location.hostname, challenge: await signInDigest(fields), allowCredentialIds: [bytes(credentialId)],
+        });
+        back({ signin: JSON.stringify({
+          version: PROTOCOL_VERSION, message: formatSignInMessage(fields), name,
+          signature: hex(p256SignatureFromDer(a.signature)), authenticatorData: hex(a.authenticatorData),
+          clientDataJSON: hex(a.clientDataJSON),
+        }) });
+      };
+      window.deny = () => back({ error: 'access_denied' });
+    }
+  } else {
   const sent = readGrantFragment(location.hash);
   history.replaceState(null, '', location.pathname);
   const checked = sent && window.top === window
@@ -78,6 +109,7 @@ export const AUTHORIZER_PAGE = `
     window.deny = () => location.replace(grantResponseUrl(request.redirect_uri, {
       state: request.state, iss: location.origin, result: 'denied', error: 'access_denied',
     }));
+  }
   }
 `;
 
@@ -212,14 +244,15 @@ export async function until(page, expression, timeoutMs = 120_000) {
 }
 
 /**
- * Loads the owner's passkey into the page's virtual authenticator. `signCounts` reads the owner's
- * count and the count of any dApp passkey.
+ * Loads the owner's passkey into the page's virtual authenticator, a new one unless
+ * `authenticatorId` names one. `signCounts` reads the owner's count and the count of any dApp passkey.
  * @param {import('../chromium.mjs').Page} page
  * @param {Awaited<ReturnType<typeof import('../local-node.mjs').birth>>} account
  * @param {Uint8Array} ownerKey
+ * @param {string} [authenticatorId]
  */
-export async function ownerCredential(page, account, ownerKey) {
-  const authenticatorId = await addAuthenticator(page, true);
+export async function ownerCredential(page, account, ownerKey, authenticatorId) {
+  authenticatorId ??= await addAuthenticator(page, true);
   const credentialId = fromHex(account.record.passkey?.credentialId ?? '') ?? assert.fail();
   const owner = Buffer.from(credentialId).toString('base64');
   await page.send('WebAuthn.addCredential', {
