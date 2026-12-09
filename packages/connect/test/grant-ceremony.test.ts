@@ -1,8 +1,9 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
 import {
+  CancelledError,
   be32,
   checkBrowserGrantRequest,
   createSoftwareKeyProvider,
@@ -318,6 +319,10 @@ test('a declined request returns its error code and ends the pending request', a
   const run = await ceremony({
     answer: (g) => ({ state: g.state, iss: g.iss, result: 'denied', error: 'access_denied' }),
   });
+  await assert.rejects(
+    receiveGrant(run.input, run.fragment, { signal: AbortSignal.abort() }),
+    CancelledError,
+  );
   assert.deepEqual(await receiveGrant(run.input, run.fragment), {
     result: 'denied',
     error: 'access_denied',
@@ -325,16 +330,94 @@ test('a declined request returns its error code and ends the pending request', a
   assert.equal(await refusalOf(run), 'state');
 });
 
-test('a failed chain read keeps the pending request, so the same answer can be checked again', async () => {
+test('a failed or cancelled chain read keeps the request even if the indexer returns a result', async () => {
   const run = await ceremony();
   const down = { ...run.input, indexer: { callInputs: () => Promise.reject(new Error('down')) } };
   await assert.rejects(receiveGrant(down, run.fragment), /down/);
+  const stop = new AbortController();
+  const late = {
+    async callInputs(address: string) {
+      const inputs = await indexer.callInputs(address);
+      stop.abort();
+      return inputs;
+    },
+  };
+  await assert.rejects(
+    receiveGrant({ ...run.input, indexer: late }, run.fragment, { signal: stop.signal }),
+    CancelledError,
+  );
   assert.equal((await receiveGrant(run.input, run.fragment)).result, 'granted');
 });
 
-test('a record that is not indexed yet keeps the pending request, so a later try succeeds', async () => {
+/**
+ * Runs `work` under fake timers, moving the clock 1 s at a time, and gives its outcome. Work that
+ * has not settled after 600 s is aborted, so a wait with no bound fails and does not hang.
+ */
+async function underFakeTimers<A>(
+  t: TestContext,
+  work: (signal: AbortSignal) => Promise<A>,
+  each: (seconds: number) => void = () => undefined,
+) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const stop = new AbortController();
+  let outcome: { value: A } | { error: unknown } | undefined;
+  work(stop.signal).then(
+    (value) => (outcome = { value }),
+    (error: unknown) => (outcome = { error }),
+  );
+  let seconds = 0;
+  for (; outcome === undefined && seconds < 600; seconds++) {
+    // The dev indexer answers after a zero timer, so zero timers run before each second passes.
+    for (let turn = 0; turn < 4; turn++) {
+      await new Promise((done) => setImmediate(done));
+      t.mock.timers.tick(0);
+    }
+    each(seconds);
+    t.mock.timers.tick(1000);
+  }
+  stop.abort();
+  t.mock.timers.reset();
+  return { outcome, seconds };
+}
+
+test('a new account and then its grant reach the indexer during the same call', async (t) => {
+  let elapsed = 0;
+  const run = await ceremony();
+  const input = {
+    ...run.input,
+    indexer: {
+      callInputs: async (address: string) =>
+        elapsed >= 4 ? indexer.callInputs(address) : undefined,
+    },
+    module: module(() => (elapsed >= 10 ? run.issued : undefined)),
+  };
+  const { outcome, seconds } = await underFakeTimers(
+    t,
+    (signal) => receiveGrant(input, run.fragment, { signal }),
+    (s) => (elapsed = s),
+  );
+  assert.ok(outcome && 'value' in outcome && outcome.value.result === 'granted');
+  assert.ok(seconds >= 10 && seconds <= 14, String(seconds));
+});
+
+test('a record that never reaches the indexer refuses after about a minute and keeps the request', async (t) => {
   const run = await ceremony({ record: () => undefined });
-  assert.equal(await refusalOf(run), 'not-indexed');
+  const { outcome, seconds } = await underFakeTimers(t, (signal) =>
+    receiveGrant(run.input, run.fragment, { signal }),
+  );
+  assert.ok(outcome && 'error' in outcome);
+  assert.equal((outcome.error as { reason?: string }).reason, 'not-indexed');
+  assert.ok(seconds >= 55 && seconds <= 65, String(seconds));
+  const later = { ...run.input, module: module(() => run.issued) };
+  assert.equal((await receiveGrant(later, run.fragment)).result, 'granted');
+});
+
+test('an abort during the wait ends the call and keeps the request', async () => {
+  const run = await ceremony({ record: () => undefined });
+  await assert.rejects(
+    receiveGrant(run.input, run.fragment, { signal: AbortSignal.timeout(50) }),
+    CancelledError,
+  );
   const later = { ...run.input, module: module(() => run.issued) };
   assert.equal((await receiveGrant(later, run.fragment)).result, 'granted');
 });

@@ -1,4 +1,5 @@
 import {
+  CancelledError,
   ascii,
   be32,
   createSoftwareKeyProvider,
@@ -6,8 +7,10 @@ import {
   jubjubDigestSign,
   jubjubWireKey,
   randomJubjubScalar,
+  sleep,
   swapPointEndian,
   toHex,
+  type CallOptions,
   type ContractAddress,
   type DeviceKey,
   type Indexer,
@@ -17,6 +20,7 @@ import {
   type PlatformLock,
 } from '@midnight-ntwrk/mn-passport-core';
 import {
+  AccountMissingError,
   GrantAnswerError,
   checkGrantAnswer,
   type CheckedGrant,
@@ -118,6 +122,9 @@ interface Pending {
 
 const DEVICE_KEY = 'grant-keys';
 const IV_LENGTH = 12;
+// The authorizer's indexer can be ahead of this one, most of all for a new account.
+const INDEXED_WAIT_MS = 60_000;
+const INDEXED_POLL_MS = 2_000;
 const pendingKey = (state: string) => `passport:connect:pending:v1:${state}`;
 const noLock: PlatformLock = (_name, fn) => fn();
 // A web origin with no path. The authorizer checks the full form.
@@ -236,29 +243,49 @@ export async function requestGrant(input: GrantRequestInput): Promise<string> {
 /**
  * Checks the answer in the return fragment against the request and against the chain: the
  * redirect gives only the salt and the scope, and the record must open under them. A refused
- * answer throws `GrantAnswerError`. The pending request is used once, except when the chain read
- * fails or holds no record yet, so the same fragment can be checked again.
+ * answer throws `GrantAnswerError`. It waits about a minute for the account and grant to
+ * reach the indexer before refusing as `not-indexed`. A failed read, timeout or cancellation
+ * before deletion starts keeps the request for another try with the same fragment.
  */
 export async function receiveGrant(
   input: GrantReceiveInput,
   fragment: string,
+  options: CallOptions = {},
 ): Promise<GrantAnswer> {
   const answer = readGrantResponse(fragment);
   if (answer === undefined) throw new GrantAnswerError('malformed');
   const lock = input.lock ?? noLock;
-  // The pending read and its delete are one step, so a second tab finds no request.
-  return lock(`mn-passport:connect:pending:${answer.state}`, () => receiveUnlocked(input, answer));
+  for (let waited = 0; ; waited += INDEXED_POLL_MS) {
+    try {
+      // The pending read and its delete are one step, so a second tab finds no request.
+      return await lock(`mn-passport:connect:pending:${answer.state}`, () =>
+        receiveUnlocked(input, answer, options),
+      );
+    } catch (error) {
+      const notIndexed = error instanceof GrantAnswerError && error.reason === 'not-indexed';
+      if (!notIndexed || waited >= INDEXED_WAIT_MS) throw error;
+    }
+    await sleep(INDEXED_POLL_MS, options.signal);
+  }
 }
 
 async function receiveUnlocked(
   input: GrantReceiveInput,
   answer: BrowserGrantResponse,
+  options: CallOptions,
 ): Promise<GrantAnswer> {
   const refuse = (reason: GrantAnswerRefusal) => new GrantAnswerError(reason);
+  const checkCancelled = () => {
+    if (options.signal?.aborted) throw new CancelledError('caller');
+  };
+  checkCancelled();
   const key = pendingKey(answer.state);
   const pending = await readPending(input.store, key);
   if (pending === undefined) throw refuse('state');
-  const done = () => input.store.delete(key);
+  const done = () => {
+    checkCancelled();
+    return input.store.delete(key);
+  };
   if (answer.iss !== pending.authorizer) {
     await done();
     throw refuse('answer');
@@ -267,8 +294,13 @@ async function receiveUnlocked(
     await done();
     return { result: answer.result, error: answer.error };
   }
-  // Not caught: a failed read keeps the pending request for another try.
-  const check = await checkGrantAnswer(input, pending.asked, answer);
+  // During onboarding even the account may not have reached this indexer yet.
+  const check = await checkGrantAnswer({ ...input, options }, pending.asked, answer).catch(
+    (error: unknown) => {
+      if (error instanceof AccountMissingError) throw refuse('not-indexed');
+      throw error;
+    },
+  );
   if (!check.ok) {
     if (check.reason !== 'not-indexed') await done();
     throw refuse(check.reason);
