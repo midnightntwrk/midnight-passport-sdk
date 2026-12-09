@@ -114,9 +114,10 @@ const inWindow = ({ iat, exp }: { iat: number; exp: number }, now: number): bool
 
 /**
  * Reads a browser request as received, checks its window at `now` (UNIX seconds), and checks its
- * origin proof. A JubJub grantee also needs its key signature. `referrer` is `document.referrer`
- * as the page read it on arrival: a request that another origin, or no origin, sent is
- * `origin_mismatch`. The caller still checks `aud`, `nonce` replay, `chain`, and the account.
+ * possession proof: a WebAuthn assertion for a p256 grantee, the key signature for a JubJub one.
+ * `referrer` is `document.referrer` as the page read it on arrival: a request that another origin,
+ * or no origin, sent is `origin_mismatch`. The caller still checks `aud`, `nonce` replay, `chain`,
+ * and the account.
  */
 export function checkBrowserGrantRequest(
   request: string,
@@ -128,7 +129,7 @@ export function checkBrowserGrantRequest(
   if (!checked.ok) return checked;
   const { request: grant, digest, rpIdHash, keySignature } = checked;
   if (!inWindow(grant, now)) return { ok: false, error: 'invalid_request' };
-  // The assertion proves the key, not the origin: anyone can sign client data that names it.
+  // A proof shows the key, not the origin: anyone can sign a request that names any origin.
   if (host.URL.parse(referrer)?.origin !== grant.client_id) {
     return { ok: false, error: 'origin_mismatch' };
   }
@@ -138,8 +139,7 @@ export function checkBrowserGrantRequest(
       return { ok: false, error: 'invalid_proof' };
     }
   }
-  const committed = keySignature === undefined ? rpIdHash : new Uint8Array(32);
-  return { ok: true, request: grant, digest, rpIdHash: committed };
+  return { ok: true, request: grant, digest, rpIdHash };
 }
 
 /**
@@ -157,11 +157,10 @@ export function checkAgentGrantRequest(
   if (!signed.ok) return signed;
   const { grantee } = decoded.request;
   if (!inWindow(decoded.request, now)) return { ok: false, error: 'invalid_request' };
+  if (signed.proof.type !== 'signature') return { ok: false, error: 'invalid_proof' };
   const key = fromHex(grantee.pk);
-  const signature =
-    signed.proof.key_signature === undefined ? undefined : fromHex(signed.proof.key_signature);
+  const signature = fromHex(signed.proof.key_signature);
   if (
-    signed.proof.type !== 'signature' ||
     key === undefined ||
     signature === undefined ||
     !jubjubDigestSignatureValid(key, decoded.digest, signature)

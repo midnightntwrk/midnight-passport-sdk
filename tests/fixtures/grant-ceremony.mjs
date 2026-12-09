@@ -208,7 +208,7 @@ export async function until(page, expression, timeoutMs = 120_000) {
 
 /**
  * Loads the owner's passkey into the page's virtual authenticator. `signCounts` reads the owner's
- * count and the dApp companion's count.
+ * count and the count of any dApp passkey.
  * @param {import('../chromium.mjs').Page} page
  * @param {Awaited<ReturnType<typeof import('../local-node.mjs').birth>>} account
  * @param {Uint8Array} ownerKey

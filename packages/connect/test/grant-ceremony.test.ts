@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
 import {
   be32,
@@ -13,8 +13,6 @@ import {
   littleEndian,
   processLock,
   randomJubjubScalar,
-  webauthnClientData,
-  type WebAuthn,
 } from '@midnight-ntwrk/mn-passport-core';
 import type { GrantRecord } from '@midnight-ntwrk/mn-passport-core/chain';
 import {
@@ -65,53 +63,7 @@ const asked: GrantScope = {
 /** A store and device keys in memory. */
 function memory() {
   const { store, deviceKeys } = createStubPlatform({ deviceKeys: true });
-  return { store, deviceKeys: deviceKeys ?? assert.fail() };
-}
-
-/** One P-256 passkey on `ORIGIN`. It counts its prompts. */
-function authenticator() {
-  let key: KeyObject | undefined;
-  const counts = { prompts: 0 };
-  const webauthn: WebAuthn = {
-    create: async () => {
-      counts.prompts++;
-      const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-      key = pair.privateKey;
-      const spki = pair.publicKey.export({ format: 'der', type: 'spki' });
-      return {
-        credentialId: new Uint8Array(16).fill(7),
-        clientDataJSON: new Uint8Array(),
-        attestationObject: new Uint8Array(),
-        publicKey: new Uint8Array(spki),
-        prf: undefined,
-        userVerified: true,
-      };
-    },
-    get: async (options) => {
-      counts.prompts++;
-      assert.ok(key, 'no passkey yet');
-      const authenticatorData = Uint8Array.from([
-        ...sha256(Buffer.from(options.rpId)),
-        5,
-        0,
-        0,
-        0,
-        counts.prompts,
-      ]);
-      const clientDataJSON = webauthnClientData(options.challenge, ORIGIN, false);
-      const message = Uint8Array.from([...authenticatorData, ...sha256(clientDataJSON)]);
-      return {
-        credentialId: new Uint8Array(16).fill(7),
-        clientDataJSON,
-        authenticatorData,
-        signature: new Uint8Array(sign('sha256', message, { key, dsaEncoding: 'der' })),
-        userHandle: undefined,
-        prf: undefined,
-        userVerified: true,
-      };
-    },
-  };
-  return { webauthn, counts };
+  return { store, deviceKeys: deviceKeys ?? assert.fail(), lock: processLock() };
 }
 
 // A stand-in for the circuit: any function of every input does.
@@ -180,9 +132,9 @@ async function ceremony(
     answer?: (granted: BrowserGrantResponse & { result: 'granted' }) => BrowserGrantResponse;
     record?: (record: GrantRecord) => GrantRecord | undefined;
   } = {},
+  shared = memory(),
 ) {
-  const { store, deviceKeys } = memory();
-  const { webauthn, counts } = authenticator();
+  const { store, lock } = shared;
   // The 64-byte draws hold the source of the grant secret, so a test can find it.
   const draws: Uint8Array[] = [];
   const random = (n: number) => {
@@ -190,7 +142,7 @@ async function ceremony(
     if (n === 64) draws.push(bytes);
     return bytes;
   };
-  const platform = { randomBytes: random, store, webauthn, deviceKeys };
+  const platform = { ...shared, randomBytes: random };
   const url = await requestOn(platform);
   const sent = readGrantFragment(new URL(url).hash) ?? assert.fail('no request in the URL');
   const checked = checkBrowserGrantRequest(sent.request, sent.proof, NOW, `${ORIGIN}/`);
@@ -219,9 +171,9 @@ async function ceremony(
   const answer = change.answer?.(granted) ?? granted;
   const issued = recordOf(salt, grant.scope);
   const stored = change.record ? change.record(issued) : issued;
-  const input = { store, module: module(() => stored), indexer };
+  const input = { store, lock, module: module(() => stored), indexer };
   const fragment = new URL(grantResponseUrl(`${ORIGIN}/cb`, answer)).hash;
-  return { input, fragment, store, counts, platform, request, issued, draws };
+  return { input, fragment, store, platform, request, issued, draws };
 }
 
 const refusalOf = async (run: Awaited<ReturnType<typeof ceremony>>) => {
@@ -233,9 +185,8 @@ const refusalOf = async (run: Awaited<ReturnType<typeof ceremony>>) => {
   return 'accepted';
 };
 
-test('a grant comes back live and opens under its salt, after 2 prompts on a first connect', async () => {
+test('a grant comes back live and opens under its salt', async () => {
   const run = await ceremony();
-  assert.equal(run.counts.prompts, 2);
   const answer = await receiveGrant(run.input, run.fragment);
   assert.ok(answer.result === 'granted');
   const { grant } = answer;
@@ -290,7 +241,7 @@ test('the grant secret is in no store entry and not in the held grant', async ()
 
 test('two tabs that receive one answer at once under the platform lock: one gets the grant', async () => {
   const run = await ceremony();
-  const input = { ...run.input, lock: processLock() };
+  const { input } = run;
   const results = await Promise.allSettled([
     receiveGrant(input, run.fragment),
     receiveGrant(input, run.fragment),
@@ -316,32 +267,13 @@ const requestOn = (platform: GrantRequestInput['platform']) =>
   });
 
 test('two first requests at once under the platform lock seal under one device key', async () => {
-  const platform = {
-    randomBytes: (n: number) => new Uint8Array(randomBytes(n)),
-    ...memory(),
-    webauthn: authenticator().webauthn,
-    lock: processLock(),
-  };
-  await Promise.all([requestOn(platform), requestOn(platform)]);
-  const keys = (await platform.store.keys()).filter((key) =>
-    key.startsWith('passport:connect:pending:'),
-  );
-  const pending = await Promise.all(
-    keys.map(async (key) => {
-      const bytes = (await platform.store.get(key)) ?? assert.fail();
-      return JSON.parse(Buffer.from(bytes).toString()) as Record<string, string>;
-    }),
-  );
-  assert.equal(pending.length, 2);
+  const shared = memory();
+  const tabs = await Promise.all([ceremony({}, shared), ceremony({}, shared)]);
   const challenge = { authNonce: 0n, bind: () => ({ bytes: new Uint8Array(32), grindNonce: 0n }) };
-  for (const entry of pending) {
-    const wire = Buffer.from(entry.pk ?? '', 'hex');
-    const publicKey = Uint8Array.from([
-      ...wire.subarray(0, 32).reverse(),
-      ...wire.subarray(32).reverse(),
-    ]);
-    const sealedKey = Uint8Array.from(Buffer.from(entry.sealedKey ?? '', 'hex'));
-    await grantKey(platform, { publicKey, sealedKey }).sign(challenge);
+  for (const { input, fragment, platform } of tabs) {
+    const answer = await receiveGrant(input, fragment);
+    assert.ok(answer.result === 'granted');
+    await grantKey(platform, answer.grant).sign(challenge);
   }
 });
 
@@ -371,27 +303,12 @@ test('a request that fails after the secret exists zeroes the secret', async () 
     const platform = {
       randomBytes: random,
       ...kept,
-      webauthn: authenticator().webauthn,
     };
     await assert.rejects(requestOn(platform), /random failed/);
   } finally {
     Object.defineProperty(globalThis, 'crypto', real);
   }
   assert.ok(plain?.every((byte) => byte === 0));
-});
-
-test('a later request reuses the companion passkey: 1 prompt', async () => {
-  const run = await ceremony();
-  await requestGrant({
-    platform: run.platform,
-    origin: ORIGIN,
-    redirectUri: `${ORIGIN}/cb`,
-    authorizer: AUTHORIZER,
-    chain: 'midnight:undeployed',
-    scope: asked,
-    now: NOW,
-  });
-  assert.equal(run.counts.prompts, 3);
 });
 
 test('each mismatch between the answer, the request, and the chain refuses the grant', async () => {

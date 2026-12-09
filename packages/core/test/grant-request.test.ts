@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { jubjub } from '@noble/curves/misc.js';
-import { p256 } from '@noble/curves/nist.js';
 import {
   checkAgentGrantRequest,
   checkBrowserGrantRequest,
@@ -13,7 +12,6 @@ import {
 } from '@midnight-ntwrk/mn-passport-core';
 import {
   encodeGrantProof,
-  webauthnGrantProof,
   grantRequestDigest,
   parseAgentGrantLink,
 } from '@midnight-ntwrk/mn-passport-protocol';
@@ -147,7 +145,6 @@ describe('the self-signature', () => {
       client_data_json: 'e30',
       authenticator_data: 'AA',
       signature: 'AA',
-      key_signature: vector.key_signature,
     });
     assert.equal(errorOf({ request: vector.request, proof: webauthn }), 'invalid_proof');
     const short = encodeGrantProof({ type: 'signature', key_signature: 'ab'.repeat(64) });
@@ -177,7 +174,7 @@ test('a digest signature verifies under the wire key of the same secret', () => 
 
 describe('a browser request for a JubJub key', () => {
   const origin = 'https://bank.example';
-  /** A request on `origin` with a companion assertion, and the JubJub key's signature by `signer`. */
+  /** A request on `origin`, signed by `signer`. */
   function browserRequest(signer = be(bytes(vector.sk_le))) {
     const request = param({
       ...body,
@@ -186,29 +183,9 @@ describe('a browser request for a JubJub key', () => {
       state: 'A'.repeat(22),
       grantee: { scheme: 'schnorr_jubjub', pk: PK },
     });
-    const digest = grantRequestDigest(request);
-    const challenge = Buffer.from(digest).toString('base64url');
-    const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin }));
-    const authenticatorData = Uint8Array.from([
-      ...sha256(Buffer.from('bank.example')),
-      5,
-      0,
-      0,
-      0,
-      1,
-    ]);
-    const companion = p256.utils.randomSecretKey();
-    const message = Uint8Array.from([...authenticatorData, ...sha256(clientDataJSON)]);
-    const signature = p256.sign(message, companion, { format: 'der' });
-    const sec1 = p256.getPublicKey(companion, false);
     const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-    const proof = encodeGrantProof({
-      ...webauthnGrantProof({ clientDataJSON, authenticatorData, signature }),
-      credential_pk: hex(
-        Uint8Array.from([...sec1.slice(1, 33).reverse(), ...sec1.slice(33).reverse()]),
-      ),
-      key_signature: hex(jubjubDigestSign(signer, digest, random)),
-    });
+    const signature = jubjubDigestSign(signer, grantRequestDigest(request), random);
+    const proof = encodeGrantProof({ type: 'signature', key_signature: hex(signature) });
     return { request, proof };
   }
   const errorAt = (r: { request: string; proof: string }, now: number, referrer = `${origin}/`) => {
@@ -216,7 +193,7 @@ describe('a browser request for a JubJub key', () => {
     return result.ok ? 'ok' : result.error;
   };
 
-  test('passes with both signatures, inside its window only', () => {
+  test('passes with its key signature, inside its window only', () => {
     const made = browserRequest();
     const checked = checkBrowserGrantRequest(made.request, made.proof, IAT, `${origin}/shop?x=1`);
     assert.ok(checked.ok);

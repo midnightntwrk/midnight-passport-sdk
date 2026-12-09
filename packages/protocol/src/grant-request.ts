@@ -60,8 +60,6 @@ export type GrantProof =
       readonly authenticator_data: string;
       /** ASN.1 DER. */
       readonly signature: string;
-      readonly credential_pk?: string;
-      readonly key_signature?: string;
     }
   | { readonly type: 'signature'; readonly key_signature: string };
 
@@ -202,35 +200,22 @@ export function decodeGrantProof(proof: string): GrantProofDecode {
   const fail = { ok: false, error: 'invalid_request' } as const;
   const object = readJsonParam(proof);
   if (object === undefined) return fail;
-  const { type, client_data_json, authenticator_data, signature, credential_pk, key_signature } =
-    object;
-  const keySignature = typeof key_signature === 'string' && SIGNATURE.test(key_signature);
+  const { type, client_data_json, authenticator_data, signature, key_signature } = object;
   if (type === 'signature') {
-    return hasMembers(object, ['type', 'key_signature']) && keySignature
+    return hasMembers(object, ['type', 'key_signature']) &&
+      typeof key_signature === 'string' &&
+      SIGNATURE.test(key_signature)
       ? { ok: true, proof: { type, key_signature } }
       : fail;
   }
-  const webauthn = ['type', 'client_data_json', 'authenticator_data', 'signature'];
   if (
     type !== 'webauthn' ||
-    !hasMembers(object, [...webauthn, 'credential_pk', 'key_signature'], webauthn) ||
+    !hasMembers(object, ['type', 'client_data_json', 'authenticator_data', 'signature']) ||
     !isBytesMember(client_data_json) ||
     !isBytesMember(authenticator_data) ||
-    !isBytesMember(signature) ||
-    (credential_pk !== undefined && !isKey(credential_pk)) ||
-    (key_signature !== undefined && !keySignature)
+    !isBytesMember(signature)
   ) {
     return fail;
   }
-  return {
-    ok: true,
-    proof: {
-      type,
-      client_data_json,
-      authenticator_data,
-      signature,
-      ...(credential_pk === undefined ? {} : { credential_pk }),
-      ...(key_signature === undefined ? {} : { key_signature }),
-    },
-  };
+  return { ok: true, proof: { type, client_data_json, authenticator_data, signature } };
 }

@@ -285,7 +285,7 @@ test(
           `${seconds(Date.now() - started)} s, issue ${seconds(owner.issues[0]?.ms ?? 0)} s, ${lastFee()}; ` +
           `prompts dApp ${atConsent.dapp}, owner ${granted.owner}`,
       );
-      assert.deepEqual([atConsent.dapp, granted.owner], [2, 1]);
+      assert.deepEqual([atConsent.dapp, granted.owner], [0, 1]);
 
       // 3. The owner closes. Its kernel goes, its server stops, and its page left by the redirect.
       account.kernel.dispose();

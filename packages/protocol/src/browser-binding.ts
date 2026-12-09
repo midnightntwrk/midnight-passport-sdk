@@ -183,13 +183,13 @@ function p256Key(pk: string): Uint8Array | undefined {
   return p256.utils.isValidPublicKey(key, false) ? key : undefined;
 }
 
-/** A software grantee's key still owes a signature over `digest`: core checks it. */
+/** A JubJub grantee's signature over `digest` is not checked here: core checks it. */
 export type BrowserOriginCheck =
   | {
       readonly ok: true;
       readonly request: BrowserGrantRequest;
       readonly digest: Uint8Array;
-      /** The `rp_id_hash` that an r1 grant commits. */
+      /** The `rp_id_hash` that the grant commits: zero for a JubJub grantee. */
       readonly rpIdHash: Uint8Array;
       /** 96 bytes. Present for a `schnorr_jubjub` grantee only. */
       readonly keySignature?: Uint8Array;
@@ -199,9 +199,9 @@ export type BrowserOriginCheck =
 const KEY_SIGNATURE = /^[0-9a-f]{192}$/;
 
 /**
- * Checks the request and the WebAuthn assertion that binds the grantee key to the dApp origin. A
- * p256 grantee makes the assertion itself. A JubJub grantee has a companion passkey on the dApp
- * origin, and its own signature is left to the caller. A k256 grantee is `unsupported_scheme`.
+ * Checks the request and the possession proof. A p256 grantee gives a WebAuthn assertion. A JubJub
+ * grantee gives only its key signature, which is left to the caller. A k256 grantee is
+ * `unsupported_scheme`. Neither proof shows the origin: core takes it from the referrer.
  */
 export function verifyBrowserOriginProof(request: string, proof: string): BrowserOriginCheck {
   const fail = (error: GrantRequestError) => ({ ok: false, error }) as const;
@@ -210,24 +210,24 @@ export function verifyBrowserOriginProof(request: string, proof: string): Browse
   const read = decodeGrantProof(proof);
   if (!read.ok) return read;
   const { request: grant, digest } = decoded;
-  if (read.proof.type !== 'webauthn') return fail('invalid_proof');
-  const { client_data_json, authenticator_data, signature, credential_pk, key_signature } =
-    read.proof;
   const { scheme } = grant.grantee;
   if (scheme === 'ecdsa_secp256k1_sha256') {
     return fail('unsupported_scheme');
   }
-  const software = scheme === 'schnorr_jubjub';
-  if (
-    software
-      ? credential_pk === undefined ||
-        key_signature === undefined ||
-        !KEY_SIGNATURE.test(key_signature)
-      : credential_pk !== undefined || key_signature !== undefined
-  ) {
-    return fail('invalid_request');
+  if (scheme === 'schnorr_jubjub') {
+    if (read.proof.type !== 'signature') return fail('invalid_proof');
+    if (!KEY_SIGNATURE.test(read.proof.key_signature)) return fail('invalid_request');
+    return {
+      ok: true,
+      request: grant,
+      digest,
+      rpIdHash: new Uint8Array(32),
+      keySignature: hexToBytes(read.proof.key_signature),
+    };
   }
-  const key = p256Key(software ? (credential_pk ?? '') : grant.grantee.pk);
+  if (read.proof.type !== 'webauthn') return fail('invalid_proof');
+  const { client_data_json, authenticator_data, signature } = read.proof;
+  const key = p256Key(grant.grantee.pk);
   const clientData = fromBase64url(client_data_json);
   const authData = fromBase64url(authenticator_data);
   const der = fromBase64url(signature);
@@ -254,8 +254,5 @@ export function verifyBrowserOriginProof(request: string, proof: string): Browse
     return fail('invalid_proof');
   }
   if (client.origin !== grant.client_id) return fail('origin_mismatch');
-  const checked = { ok: true, request: grant, digest, rpIdHash } as const;
-  return key_signature === undefined
-    ? checked
-    : { ...checked, keySignature: hexToBytes(key_signature) };
+  return { ok: true, request: grant, digest, rpIdHash };
 }

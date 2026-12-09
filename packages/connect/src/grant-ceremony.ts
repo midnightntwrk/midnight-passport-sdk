@@ -9,7 +9,6 @@ import {
   grantScopeArguments,
   jubjubDigestSign,
   jubjubWireKey,
-  p256KeyFromSpki,
   randomJubjubScalar,
   sameBytes,
   toHex,
@@ -38,7 +37,6 @@ import {
   readRequestedGrants,
   requestedGrantsJson,
   toBase64url,
-  webauthnGrantProof,
   type BrowserGrantRequest,
   type BrowserGrantResponse,
   type GrantScope,
@@ -70,10 +68,10 @@ declare const crypto: {
 
 export interface GrantRequestInput {
   /**
-   * Without `deviceKeys` the request throws before any prompt. Without `lock`, two first requests
-   * in two tabs can each make a device key, and a grant sealed under the lost key never signs.
+   * Without `deviceKeys` the request throws. Without `lock`, two first requests in two tabs can
+   * each make a device key, and a grant sealed under the lost key never signs.
    */
-  readonly platform: Pick<Platform, 'randomBytes' | 'store' | 'webauthn' | 'deviceKeys' | 'lock'>;
+  readonly platform: Pick<Platform, 'randomBytes' | 'store' | 'deviceKeys' | 'lock'>;
   /** The dApp origin as `location.origin` gives it. It is the `client_id`. */
   readonly origin: string;
   /** On `origin`, with no fragment. The answer comes back to this exact string. */
@@ -168,14 +166,13 @@ interface Pending {
   readonly grant: RequestedGrantJson;
 }
 
-const COMPANION_KEY = 'passport:connect:companion:v1';
 const DEVICE_KEY = 'grant-keys';
 const IV_LENGTH = 12;
 const pendingKey = (state: string) => `passport:connect:pending:v1:${state}`;
 const noLock: PlatformLock = (_name, fn) => fn();
 const text = (bytes: Uint8Array) => String.fromCharCode(...bytes);
-// The host of a web origin with no path. The authorizer checks the full form.
-const ORIGIN = /^https?:\/\/([a-z0-9.-]+)(?::\d{1,5})?$/;
+// A web origin with no path. The authorizer checks the full form.
+const ORIGIN = /^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?$/;
 // The wire form of a point: each coordinate 32 bytes little-endian. The same swap undoes it.
 const wireOf = (bigEndianKey: Uint8Array) =>
   Uint8Array.from([...bigEndianKey.slice(0, 32).reverse(), ...bigEndianKey.slice(32).reverse()]);
@@ -226,45 +223,17 @@ function readPending(value: unknown) {
   };
 }
 
-/** The companion passkey on the dApp origin. The first call creates it, with its own prompt. */
-async function companion(
-  platform: GrantRequestInput['platform'],
-  rpId: string,
-): Promise<{ readonly id: Uint8Array; readonly pk: string }> {
-  const webauthn = platform.webauthn;
-  if (webauthn === undefined) throw new TypeError('A grant request needs WebAuthn.');
-  const stored = await readJson(platform.store, COMPANION_KEY);
-  if (typeof stored === 'object' && stored !== null && 'id' in stored && 'pk' in stored) {
-    const id = typeof stored.id === 'string' ? fromHex(stored.id) : undefined;
-    if (id !== undefined && typeof stored.pk === 'string') return { id, pk: stored.pk };
-  }
-  const created = await webauthn.create({
-    rp: { id: rpId, name: rpId },
-    user: { id: platform.randomBytes(16), name: 'passport-grant', displayName: 'Passport grant' },
-    challenge: platform.randomBytes(32),
-  });
-  if (created.publicKey === undefined) throw new TypeError('The passkey gave no public key.');
-  const pk = toHex(wireOf(p256KeyFromSpki(created.publicKey)));
-  const entry = { id: toHex(created.credentialId), pk };
-  await platform.store.set(COMPANION_KEY, ascii(JSON.stringify(entry)));
-  return { id: created.credentialId, pk };
-}
-
 /**
- * Makes a JubJub grant key, signs the request with it and with the companion passkey, and keeps
- * the key in the store, sealed under a device key that cannot leave Web Crypto. Gives the
- * authorizer URL to navigate to. Prompts once, or twice on the first request of this origin. The
+ * Makes a JubJub grant key, signs the request with it, and keeps the key in the store, sealed under
+ * a device key that cannot leave Web Crypto. Gives the authorizer URL to navigate to. The
  * authorizer refuses a navigation that sends no referrer. Under a `no-referrer` or `same-origin`
  * page policy, navigate with a link that has `referrerpolicy="origin"`.
  */
 export async function requestGrant(input: GrantRequestInput): Promise<string> {
   const { platform, origin, now } = input;
-  const host = ORIGIN.exec(origin)?.[1];
-  if (host === undefined) throw new RangeError('origin must be a web origin.');
-  const { deviceKeys, webauthn } = platform;
+  if (!ORIGIN.test(origin)) throw new RangeError('origin must be a web origin.');
+  const { deviceKeys } = platform;
   if (deviceKeys === undefined) throw new TypeError('A grant request needs device keys.');
-  if (webauthn === undefined) throw new TypeError('A grant request needs WebAuthn.');
-  const passkey = await companion(platform, host);
   // `create` replaces a key of the same name, so the read and the create are one step.
   const device = await (platform.lock ?? noLock)(
     `mn-passport:connect:${DEVICE_KEY}`,
@@ -302,16 +271,7 @@ export async function requestGrant(input: GrantRequestInput): Promise<string> {
     const keySignature = toHex(jubjubDigestSign(secretKey, digest, (n) => platform.randomBytes(n)));
     secretKey.fill(0);
     const sealed = new Uint8Array(await sealing);
-    const assertion = await webauthn.get({
-      rpId: host,
-      challenge: digest,
-      allowCredentialIds: [passkey.id],
-    });
-    const proof = encodeGrantProof({
-      ...webauthnGrantProof(assertion),
-      credential_pk: passkey.pk,
-      key_signature: keySignature,
-    });
+    const proof = encodeGrantProof({ type: 'signature', key_signature: keySignature });
     const [grantJson] = requestedGrantsJson([grant]);
     if (grantJson === undefined) throw new TypeError('A grant request has one grant.');
     const pending: Pending = {

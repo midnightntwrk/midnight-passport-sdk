@@ -126,7 +126,7 @@ test(
           `(issue ${String(issues[0]?.ms)} ms); prompts dApp ${before.dapp}, owner ${counts.owner}`,
       );
       t.diagnostic(`held: ${JSON.stringify(first)}`);
-      assert.deepEqual([before.dapp, counts.owner], [2, 1]);
+      assert.deepEqual([before.dapp, counts.owner], [0, 1]);
       assert.deepEqual(
         [first.sealedKeyBytes, first.deviceKeyExtractable, first.signs],
         [60, false, 'jubjub'],
