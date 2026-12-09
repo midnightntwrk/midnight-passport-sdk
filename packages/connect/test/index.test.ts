@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-test('connect exports the consent gate, the sign-in check, the grant withdraw and the ceremony', async () => {
+test('connect exports the consent gate, the sign-in request, answer and check, the grant withdraw and the ceremony', async () => {
   const entry = await import('@midnight-ntwrk/mn-passport-connect');
   assert.deepEqual(Object.keys(entry).sort(), [
     'GrantAnswerError',
@@ -11,9 +11,11 @@ test('connect exports the consent gate, the sign-in check, the grant withdraw an
     'checkHeldGrant',
     'grantKey',
     'proverDisclosure',
+    'readSignInAnswer',
     'receiveGrant',
     'reconcileGrantWithdrawal',
     'requestGrant',
+    'signInUrl',
     'storeConsentRecord',
     'verifySignIn',
     'withProverConsent',

@@ -25,7 +25,11 @@ export {
   type GrantRequestInput,
 } from './grant-ceremony.js';
 export {
+  readSignInAnswer,
+  signInUrl,
   verifySignIn,
+  type SignInAnswer,
+  type SignInAsk,
   type SignInSite,
   type SignInVerification,
   type SignInVerifier,

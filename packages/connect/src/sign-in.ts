@@ -1,6 +1,7 @@
 import type { BindingSource } from '@midnight-ntwrk/mn-passport-contract';
 import {
   AssertionProfileError,
+  fromHex,
   NameNotRegisteredError,
   NameRefusedError,
   checkP256Assertion,
@@ -24,8 +25,76 @@ import {
   checkSignIn,
   type SignIn,
   type SignInExpectation,
+  type SignInMessage,
   type SignInRefusal,
 } from '@midnight-ntwrk/mn-passport-protocol';
+
+// Every supported runtime has `URLSearchParams`. The lib is ES2022 only.
+const { URLSearchParams } = globalThis as typeof globalThis & {
+  URLSearchParams: new (init: string | Record<string, string>) => {
+    get(name: string): string | null;
+    toString(): string;
+  };
+};
+
+/** What the dApp asks Passport to sign. Passport adds the account. */
+export type SignInAsk = Omit<SignInMessage, 'account'>;
+
+export type SignInAnswer =
+  | { readonly result: 'signed'; readonly signIn: SignIn; readonly assertion: P256Assertion }
+  /** `error` is a code such as `access_denied`. */
+  | { readonly result: 'error'; readonly error: string };
+
+/** The Passport sign-in page, with the ask in the fragment so that no server log keeps it. */
+export function signInUrl(passportApp: string, ask: SignInAsk, redirectUri: string): string {
+  const { domain, uri, chainId, nonce, issuedAt, expirationTime } = ask;
+  const signin = JSON.stringify({ domain, uri, chainId, nonce, issuedAt, expirationTime });
+  return `${passportApp}/signin#${new URLSearchParams({ signin, redirect_uri: redirectUri }).toString()}`;
+}
+
+/** `undefined` when the fragment is not a sign-in answer. It checks the form only. */
+export function readSignInAnswer(fragment: string): SignInAnswer | undefined {
+  const params = new URLSearchParams(fragment.replace(/^#/, ''));
+  const error = params.get('error');
+  if (error !== null) return { result: 'error', error };
+  let sent: unknown;
+  try {
+    sent = JSON.parse(params.get('signin') ?? '');
+  } catch {
+    return undefined;
+  }
+  if (typeof sent !== 'object' || sent === null) return undefined;
+  const field = (name: string): unknown => (sent as Record<string, unknown>)[name];
+  const bytes = (name: string): Uint8Array | undefined => {
+    const value = field(name);
+    // An empty string is valid hex, so a missing field must not read as no bytes.
+    return typeof value === 'string' && value !== '' ? fromHex(value) : undefined;
+  };
+  const version = field('version');
+  const { major, minor } =
+    typeof version === 'object' && version !== null ? (version as Record<string, unknown>) : {};
+  const message = field('message');
+  const name = field('name');
+  const signature = bytes('signature');
+  const authenticatorData = bytes('authenticatorData');
+  const clientDataJSON = bytes('clientDataJSON');
+  if (
+    typeof major !== 'number' ||
+    typeof minor !== 'number' ||
+    typeof message !== 'string' ||
+    typeof name !== 'string' ||
+    !signature ||
+    !authenticatorData ||
+    !clientDataJSON
+  ) {
+    return undefined;
+  }
+  return {
+    result: 'signed',
+    signIn: { version: { major, minor }, message, name },
+    assertion: { scheme: 'p256', signature, authenticatorData, clientDataJSON },
+  };
+}
 
 export interface SignInVerifier extends BindingSource {
   readonly names: Pick<Names, 'resolve' | 'namesOf'>;
