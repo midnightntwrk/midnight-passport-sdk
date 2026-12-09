@@ -169,7 +169,7 @@ export function checkBrowserGrantRequest(
 
 /**
  * Reads an agent request as received and checks its window at `now` (UNIX seconds) and the
- * agent key's self-signature. The caller refuses a `nonce` that it saw before the request's `exp`.
+ * agent key's self-signature. `issueAgentGrant` checks `aud`, `chain`, and `nonce` replay.
  */
 export function checkAgentGrantRequest(
   request: string,

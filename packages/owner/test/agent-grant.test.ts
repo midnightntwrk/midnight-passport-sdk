@@ -5,11 +5,19 @@ import {
   be32,
   createSoftwareKeyProvider,
   jubjubWireKey,
+  processLock,
   randomJubjubScalar,
   toHex,
 } from '@midnight-ntwrk/mn-passport-core';
-import { agentGrantIssue } from '@midnight-ntwrk/mn-passport-owner';
+import {
+  AgentRequestRefusedError,
+  agentGrantIssue,
+  issueAgentGrant,
+  memoryNonces,
+  type AgentGrantsInput,
+} from '@midnight-ntwrk/mn-passport-owner';
 import type { AgentGrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
+import { memoryStore } from './fake-chain.js';
 
 const secretKey = be32(randomJubjubScalar((n) => new Uint8Array(randomBytes(n))));
 const request = (clientId: string): AgentGrantRequest => ({
@@ -47,4 +55,106 @@ test('the owner may rename a self: request to a self: label, and no other', () =
   assert.throws(() => origin('self:bot', 'mais:bot'), RangeError);
   assert.throws(() => origin('self:bot', 'https://bank.example'), RangeError);
   assert.throws(() => origin('self:bot', 'self:My Bot'), RangeError);
+});
+
+const spendScope = {
+  operations: ['withdraw_unshielded'],
+  read: false,
+  bounds: {
+    color: '00'.repeat(32),
+    perCallCap: 1n,
+    cap: 1n,
+    maxCoinValue: 1n,
+    expiresAt: null,
+    recipient: null,
+    caller: null,
+  },
+} as const;
+const asked = { ...request('self:bot'), grants: [{ slot: 0, scope: spendScope }] };
+const fail = (what: string) => () => assert.fail(what);
+const owner = (nonces = memoryNonces()): AgentGrantsInput => ({
+  module: {
+    ledger: fail('no state read'),
+    pureCircuits: {
+      derive_grant_id_with_p256: () => new Uint8Array(32),
+      derive_grant_id_with_jubjub: () => new Uint8Array(32),
+    },
+  },
+  address: 'ab'.repeat(32),
+  local: memoryStore(),
+  indexer: { callInputs: fail('no state read'), latestBlockTime: async () => 1 },
+  build: fail('no prompt'),
+  prover: { prove: fail('no proof') },
+  sender: { send: fail('no send') },
+  originLength: 0,
+  randomBytes: (n) => new Uint8Array(n),
+  timeoutMs: 1_000,
+  sleep: async () => undefined,
+  authorizer: asked.aud,
+  chain: asked.chain,
+  nonces,
+});
+const refusal = (reason: string) => (error: unknown) =>
+  error instanceof AgentRequestRefusedError && error.reason === reason;
+
+test('a request for another app or network, or one answered before, stops before any read', async () => {
+  await assert.rejects(
+    issueAgentGrant(owner(), { request: { ...asked, aud: 'https://evil.example' } }),
+    refusal('audience'),
+  );
+  await assert.rejects(
+    issueAgentGrant(owner(), { request: { ...asked, chain: 'midnight:preview' } }),
+    refusal('chain'),
+  );
+  const nonces = memoryNonces();
+  await nonces.mark(asked.nonce, asked.exp);
+  await assert.rejects(issueAgentGrant(owner(nonces), { request: asked }), refusal('used'));
+});
+
+test('an issue that fails leaves the nonce free for a second try', async () => {
+  const input = owner();
+  await assert.rejects(issueAgentGrant(input, { request: asked }), /no state read/);
+  await assert.rejects(issueAgentGrant(input, { request: asked }), /no state read/);
+});
+
+test('two approvals of one request run one at a time', async () => {
+  const steps: string[] = [];
+  const nonces = memoryNonces();
+  const input: AgentGrantsInput = {
+    ...owner(nonces),
+    lock: processLock(),
+    nonces: {
+      used: async (nonce) => {
+        steps.push('used');
+        return nonces.used(nonce);
+      },
+      mark: nonces.mark,
+    },
+    indexer: {
+      callInputs: async () => {
+        steps.push('issue');
+        throw new Error('stop');
+      },
+      latestBlockTime: async () => 1,
+    },
+  };
+  await Promise.allSettled([
+    issueAgentGrant(input, { request: asked }),
+    issueAgentGrant(input, { request: asked }),
+  ]);
+  assert.deepEqual(steps, ['used', 'issue', 'used', 'issue']);
+});
+
+test('the memory store keeps a nonce until its exp', async () => {
+  let now = 100;
+  const nonces = memoryNonces(() => now);
+  await nonces.mark('a', 100);
+  await nonces.mark('b', 300);
+  assert.equal(await nonces.used('a'), true);
+  now = 101;
+  await nonces.mark('c', 300);
+  assert.deepEqual(
+    [await nonces.used('a'), await nonces.used('b'), await nonces.used('c')],
+    [false, true, true],
+  );
 });

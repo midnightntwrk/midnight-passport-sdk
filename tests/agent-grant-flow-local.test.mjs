@@ -18,7 +18,12 @@ import {
   encodePaymentAddress,
   toHex,
 } from '../packages/core/dist/index.js';
-import { agentGrantIssue, grantsToReplace, issueAgentGrant } from '../packages/owner/dist/index.js';
+import {
+  agentGrantIssue,
+  grantsToReplace,
+  issueAgentGrant,
+  memoryNonces,
+} from '../packages/owner/dist/index.js';
 import { parseAgentGrantLink } from '../packages/protocol/dist/index.js';
 import {
   NETWORK_ID,
@@ -44,6 +49,8 @@ test(
     const { address } = account;
     await fundNight(local, address, 300n);
     const owner = () => ownerGrants(local, account).input;
+    const nonces = memoryNonces();
+    const approver = () => ({ ...owner(), authorizer: AUD, chain: 'midnight:undeployed', nonces });
     const destination = random(32);
     const recipient = encodePaymentAddress(
       { kind: 'unshielded', address: destination },
@@ -142,10 +149,11 @@ test(
     ) => {
       const request = ownerReads(agent.link);
       const approval = label === undefined ? { request } : { request, label };
-      return { approval, issued: await issueAgentGrant(owner(), approval) };
+      return { approval, issued: await issueAgentGrant(approver(), approval) };
     };
     const issuedA = await approved(a, undefined);
     const heldA = await agentHolds(a.state, issuedA.issued.answer);
+    await assert.rejects(issueAgentGrant(approver(), issuedA.approval), { reason: 'used' });
     const issuedB = await approved(b, undefined);
     const heldB = await agentHolds(b.state, issuedB.issued.answer);
     const payment = { color: NIGHT, amount: 100n, recipient };
@@ -159,7 +167,7 @@ test(
     const idB = toHex(heldB.grant().grantId);
     assert.deepEqual(await replaces({ request: requestC }), [idB]);
     assert.deepEqual(await replaces({ request: requestC, label: 'self:agent-c' }), []);
-    const issuedC = await issueAgentGrant(owner(), { request: requestC, label: 'self:agent-c' });
+    const issuedC = await issueAgentGrant(approver(), { request: requestC, label: 'self:agent-c' });
     assert.deepEqual(issuedC.issued.revoked, []);
     const heldC = await agentHolds(c.state, issuedC.answer);
     assert.equal(await heldC.check(payment), 'go');

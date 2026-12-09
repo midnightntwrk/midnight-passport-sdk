@@ -1,4 +1,9 @@
-import { swapPointEndian, toHex, type CallOptions } from '@midnight-ntwrk/mn-passport-core';
+import {
+  PassportError,
+  swapPointEndian,
+  toHex,
+  type CallOptions,
+} from '@midnight-ntwrk/mn-passport-core';
 import {
   agentGrantResponse,
   isAgentClientId,
@@ -12,6 +17,52 @@ export interface AgentGrantApproval {
   readonly request: AgentGrantRequest;
   /** The owner's own `self:` label, for a `self:` request only. */
   readonly label?: string;
+}
+
+export interface UsedNonces {
+  used(nonce: string): Promise<boolean>;
+  /** Keeps `nonce` at least until `exp`, in UNIX seconds. */
+  mark(nonce: string, exp: number): Promise<void>;
+}
+
+/** Forgets a nonce after its `exp`, at the next `mark`. `now` gives UNIX seconds. */
+export function memoryNonces(now: () => number = () => Date.now() / 1000): UsedNonces {
+  const kept = new Map<string, number>();
+  return {
+    used: (nonce) => Promise.resolve(kept.has(nonce)),
+    mark: (nonce, exp) => {
+      const at = now();
+      for (const [old, end] of kept) if (end < at) kept.delete(old);
+      kept.set(nonce, exp);
+      return Promise.resolve();
+    },
+  };
+}
+
+const processNonces = memoryNonces();
+
+export interface AgentGrantsInput extends GrantsInput {
+  /** This Passport app's origin. The request must name it as `aud`. */
+  readonly authorizer: string;
+  /** CAIP-2 of the account's network, such as `midnight:undeployed`. */
+  readonly chain: string;
+  /** Defaults to one store in memory for the process, which a restart forgets. */
+  readonly nonces?: UsedNonces;
+}
+
+export type AgentRequestRefusal = 'audience' | 'chain' | 'used';
+
+/** The request is for another app or network, or it got an answer before. */
+export class AgentRequestRefusedError extends PassportError {
+  readonly _tag = 'AgentRequestRefusedError';
+  readonly code = 'AGENT_REQUEST_REFUSED';
+  readonly reason: AgentRequestRefusal;
+
+  constructor(reason: AgentRequestRefusal) {
+    super(`The agent request was refused (${reason}).`);
+    this.name = 'AgentRequestRefusedError';
+    this.reason = reason;
+  }
 }
 
 export interface IssuedAgentGrant {
@@ -50,20 +101,32 @@ export function agentGrantIssue({ request, label }: AgentGrantApproval): GrantIs
 
 /**
  * Issues the grant of an approved agent request, as `issueGrant` does, and gives the answer with
- * the final label. Throws `RangeError` before any prompt when the request names another account.
- * The caller still checks `aud`, `chain`, and `nonce` replay.
+ * the final label. Throws `RangeError` before any prompt when the request names another account,
+ * and `AgentRequestRefusedError` for another `aud` or `chain`, or a `nonce` already answered.
  */
 export async function issueAgentGrant(
-  input: GrantsInput,
+  input: AgentGrantsInput,
   approval: AgentGrantApproval,
   options: CallOptions = {},
 ): Promise<IssuedAgentGrant> {
   const { request } = approval;
+  const { nonces = processNonces } = input;
   const issue = agentGrantIssue(approval);
   if (request.account !== undefined && request.account !== input.address) {
     throw new RangeError('The request names another account.');
   }
-  const issued = await issueGrant(input, issue, options);
+  if (request.aud !== input.authorizer) throw new AgentRequestRefusedError('audience');
+  if (request.chain !== input.chain) throw new AgentRequestRefusedError('chain');
+  const once = async (): Promise<IssuedGrant> => {
+    if (await nonces.used(request.nonce)) throw new AgentRequestRefusedError('used');
+    const done = await issueGrant(input, issue, options);
+    // Marked once the grant is issued, so a cancelled prompt can be tried again.
+    await nonces.mark(request.nonce, request.exp);
+    return done;
+  };
+  // A link opened twice at once would issue twice, and the first answer would open nothing.
+  const name = `mn-passport:agent-request:${request.nonce}`;
+  const issued = await (input.lock === undefined ? once() : input.lock(name, once));
   const answer = agentGrantResponse({
     result: 'granted',
     chain: request.chain,
