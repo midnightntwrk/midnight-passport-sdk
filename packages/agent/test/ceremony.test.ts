@@ -126,7 +126,7 @@ test('a denied answer comes back as such, and an answer for a browser is malform
   assert.equal(await reasonOf(request, browser), 'malformed');
 });
 
-test('the state reads back with the key, the request, and the spent total', async () => {
+test('the state reads back with the key, the request, and the spent and pending totals', async () => {
   const { request } = await asks();
   const secretKey = be32(randomJubjubScalar(random));
   const zero = new Uint8Array(32);
@@ -145,12 +145,18 @@ test('the state reads back with the key, the request, and the spent total', asyn
   const state = { secretKey, request, grant };
   assert.deepEqual(decodeAgentState(encodeAgentState(state)), state);
   assert.deepEqual(decodeAgentState(encodeAgentState({ request })), { request });
+  // A reload during a spend must keep the total that the sent call may have made final.
+  const withdrawal = { id: 'ab'.repeat(16), attempts: [{ id: 'cd'.repeat(33), deadline: 12_345 }] };
+  const sending = { ...state, grant: { ...grant, withdrawal, pending: [2n ** 100n + 9n] } };
+  assert.deepEqual(decodeAgentState(encodeAgentState(sending)), sending);
   const text = encodeAgentState(state);
   for (const bad of [
     '',
     '{',
     text.replace('"v":1', '"v":2'),
     text.replace(/"spent":"\d+"/, '"spent":"-1"'),
+    encodeAgentState(sending).replace('"deadline":12345', '"deadline":-1'),
+    encodeAgentState(sending).replace(/"pending":\["\d+"\]/, '"pending":[9]'),
   ]) {
     assert.equal(decodeAgentState(bad), undefined, bad);
   }
