@@ -2,7 +2,7 @@ import { AccountStateError } from '../acc-call.js';
 import { sameBytes } from '../bytes.js';
 import { toHex } from '../hex.js';
 import type { InboxKey } from '../inbox/entry.js';
-import { readAccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
+import { readAccountLedger, type AccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
 import type { PassportError } from '../passport-error.js';
 import type { BlockRef, ContractAddress } from '../seams/common.js';
 import type { ContractState, Indexer } from '../seams/indexer.js';
@@ -61,7 +61,10 @@ export async function readUnshielded(
   state: ContractState,
   ledger: AccountLedgerOf,
 ): Promise<ReadonlyMap<string, bigint>> {
-  const account = await readAccountLedger(state.bytes, ledger);
+  return unshieldedBalances(await readAccountLedger(state.bytes, ledger));
+}
+
+export function unshieldedBalances(account: AccountLedger): ReadonlyMap<string, bigint> {
   const balances: unknown = Reflect.get(account, 'unshielded_balances');
   if (typeof balances !== 'object' || balances === null || !(Symbol.iterator in balances)) {
     throw new AccountStateError();

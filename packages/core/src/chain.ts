@@ -24,6 +24,7 @@ export {
 } from './coins/withdraw.js';
 export {
   NoCoinLargeEnoughError,
+  NotEnoughFundsError,
   PaymentNotSpentError,
   createPayments,
   type PayRequest,
@@ -39,13 +40,7 @@ export {
   attachWalletInput,
   type RelayWallet,
 } from './coins/relay.js';
-export {
-  NotEnoughFundsError,
-  namePayer,
-  type NamePaid,
-  type NamePayer,
-  type NamePayerInput,
-} from './coins/pay-name.js';
+export { namePayer, type NamePaid, type NamePayer, type NamePayerInput } from './coins/pay-name.js';
 export {
   readUnshielded,
   watchHoldings,

@@ -355,6 +355,7 @@ export function fakeChain(options: FakeChainOptions = {}) {
   }
 
   const account = () => ({
+    unshielded_balances: [[CHANGE.color, chain.unshielded]],
     enc_key: chain.encKey,
     auth_nonce: chain.authNonce,
     inbox_count: BigInt(chain.inbox.length),

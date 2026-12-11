@@ -41,6 +41,18 @@ function funded(options: FakeChainOptions = {}) {
   return { ...f, input: f.payments, payments, keys };
 }
 
+test('an overdraw never prompts or opens a payment to a wallet or account', async () => {
+  const f = funded();
+  const events: PaymentEvent[] = [];
+  const payments = await f.payments((e) => events.push(e));
+  for (const target of [pay, { ...pay, kind: 'unshielded' as const, to: WALLET }]) {
+    await assert.rejects(payments.pay({ ...target, amount: 101n }), {
+      _tag: 'NotEnoughFundsError',
+    });
+  }
+  assert.deepEqual([f.chain.prompts, events, await finishedPayments(f.local, scope)], [0, [], []]);
+});
+
 test('a payee that is not an account is refused before the prompt, the journal, and the wallet key', async () => {
   const f = funded({ payeeMissing: true });
   await assert.rejects((await f.payments()).pay(pay), { _tag: 'DepositTargetError' });

@@ -142,13 +142,16 @@ test('a bad address or amount is refused before the open send appends its change
   const f = funded({ crashAfterLanding: 1 });
   await assert.rejects((await f.payments()).pay(shielded(20n)), Crash);
   f.chain.dead = false;
-  const before = [f.chain.prompts, f.chain.txs.size];
+  const effects = () => [f.chain.prompts, f.chain.txs.size, new Map(f.local.entries)];
+  const before = effects();
   const bad = { kind: 'unshielded', color, amount: 10n, to: UNSHIELDED } as const;
   await assert.rejects((await f.payments()).pay({ ...bad, to: 'not-an-address' }), {
     _tag: 'AddressError',
   });
-  await assert.rejects((await f.payments()).pay({ ...bad, amount: 1n << 128n }), RangeError);
-  assert.deepEqual([f.chain.prompts, f.chain.txs.size], before);
+  for (const request of [{ ...bad, amount: 1n << 128n }, { ...bad, amount: 0n }, shielded(0n)]) {
+    await assert.rejects((await f.payments()).pay(request), RangeError);
+  }
+  assert.deepEqual(effects(), before);
 });
 
 test('the next send appends a pending change entry first; an unshielded send prompts once', async () => {

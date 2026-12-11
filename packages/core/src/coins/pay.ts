@@ -23,6 +23,7 @@ import {
   type PaymentRelay,
   type PaymentStep,
 } from './journal.js';
+import { unshieldedBalances } from './holdings.js';
 import type { BuiltDeposit } from './deposit.js';
 import {
   DeviceKeysMissingError,
@@ -105,6 +106,16 @@ export interface PayResult {
   readonly outcome?: 'sent' | 'returned';
 }
 
+export class NotEnoughFundsError extends PassportError {
+  readonly _tag = 'NotEnoughFundsError';
+  readonly code = 'NOT_ENOUGH_FUNDS';
+
+  constructor() {
+    super('The unshielded balance of this color is too low for the payment.');
+    this.name = 'NotEnoughFundsError';
+  }
+}
+
 /** The contract spends one coin per call. Nothing was sent. */
 export class NoCoinLargeEnoughError extends PassportError {
   readonly _tag = 'NoCoinLargeEnoughError';
@@ -132,7 +143,7 @@ export class PaymentNotSpentError extends PassportError {
 export interface Payments {
   /**
    * Checks the address and the amount, finishes an open send, then sends. Throws `AddressError` or
-   * `RangeError` before anything else; `NoCoinLargeEnoughError` or `PaymentNotSpentError`;
+   * `RangeError` before anything else; `NotEnoughFundsError`, `NoCoinLargeEnoughError` or `PaymentNotSpentError`;
    * `PaymentPendingError` while an open send cannot finish yet; and `SendUncertainError` while a
    * payment can still land. An account payment also rejects with a deposit build error or
    * `DeviceKeysMissingError` before the prompt, and with `PaymentPendingError` after its send.
@@ -418,13 +429,17 @@ export function createPayments(input: PaymentsInput): Payments {
       relayPlatform();
       if (!/^[0-9a-f]{64}$/.test(to)) throw new AddressError('malformed');
       if (to === scope.address) throw new RangeError('An account cannot pay itself.');
-      if (amount === 0n) throw new RangeError('A payment must be worth at least 1.');
     }
+    if (amount === 0n) throw new RangeError('A payment must be worth at least 1.');
     const recipient = account ? undefined : parsePaymentAddress(to, scope.network, request.kind);
     checkCoin({ nonce: new Uint8Array(32), color, value: amount });
     const { journal, finish, land, settle } = await session();
     const pending = await settle({ ...options, append: true });
     if (pending !== undefined) throw new PaymentPendingError(pending);
+    if (recipient?.kind !== 'shielded') {
+      const balances = unshieldedBalances(await input.account(options));
+      if ((balances.get(toHex(color)) ?? 0n) < amount) throw new NotEnoughFundsError();
+    }
     let call: OwnerCall;
     let wallet: RelayWallet | undefined;
     let intent: PaymentIntent = { kind: 'unshielded', color, amount, recipient: to };
