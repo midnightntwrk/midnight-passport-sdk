@@ -1,6 +1,7 @@
 import type { AccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import {
   ProverConsentDeclinedError,
+  fromHex,
   withProverConsent,
   type ConsentAnswer,
   type DeviceKeys,
@@ -90,7 +91,7 @@ export interface Flow {
   start(): Promise<AccountLookup>;
   /** From `none`. Asks for consent before any key, store write, or prompt. */
   create(): Promise<void>;
-  /** Resumes a birth stopped before its passkey. */
+  /** Resumes deployment, registration or activation with the saved keys. */
   resume(found: AccountLookup & { readonly state: 'deploying' }): Promise<void>;
   /**
    * Clears the store and the device key of the known record. The passkey stays. Rejects with
@@ -307,16 +308,32 @@ export function createFlow(options: FlowOptions): Flow {
       runs++;
       try {
         const { record, step } = found;
-        if (step !== 'deploy' && step !== 'register') {
+        if (step === 'update') {
           throw new RangeError(`This page cannot resume a birth at its ${step} step yet.`);
         }
         const acc = await options.acc();
-        // Before registration the keys open from the device key, with no prompt.
         const { authority, temporary } = await openSignedBirth({
           ledger,
           circuits: acc.birth.pureCircuits,
           record,
           deviceKeys,
+          // Before registration the device key opens both wraps without a prompt.
+          passkey: {
+            async readPrf({ first }) {
+              const credential = record.passkey && fromHex(record.passkey.credentialId);
+              if (!credential || !first)
+                throw new RangeError('Missing activation credential or PRF input.');
+              await options.tap('passkey');
+              begin('passkey');
+              const { prf, userVerified } = await webauthn.get({
+                rpId: site.rpId,
+                challenge: platform.randomBytes(32),
+                allowCredentialIds: [credential],
+                prf: { first },
+              });
+              return { ...prf, userVerified };
+            },
+          },
         });
         try {
           await run(acc, record, authority, temporary);
