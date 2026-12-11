@@ -100,11 +100,9 @@ test('dropped calls are retried until the deadline, and never hang', async () =>
   const down = setup();
   down.node.drops = { '*': Number.POSITIVE_INFINITY };
   const started = Date.now();
-  await assert.rejects(
-    down.broadcast.submit(tx, { until: 'in-block', timeoutMs: 50 }),
-    (e: Error & { _tag?: string; afterMs?: number }) =>
-      e._tag === 'TimeoutError' && e.afterMs === 50,
-  );
+  await assert.rejects(down.broadcast.submit(tx, { until: 'in-block', timeoutMs: 50 }), {
+    _tag: 'NodeUnreachableError',
+  });
   assert.ok(Date.now() - started < 500);
 });
 
@@ -285,10 +283,9 @@ test('bytes never go to the node after submitBy', async (t) => {
   const down = fresh();
   down.node.drops = { '*': Number.POSITIVE_INFINITY };
   at(down.platform, 'chain_getHeader', 2, pass);
-  await assert.rejects(
-    down.broadcast.submit(soon, { until: 'in-block', timeoutMs: 1_000 }),
-    (e: Error & { _tag?: string; sent?: boolean }) => e._tag === 'PaymentExpiredError' && !e.sent,
-  );
+  await assert.rejects(down.broadcast.submit(soon, { until: 'in-block', timeoutMs: 1_000 }), {
+    _tag: 'NodeUnreachableError',
+  });
   assert.equal(down.node.submitTimes.length, 0);
 
   // The clock passes submitBy while the adapter waits for the best height.

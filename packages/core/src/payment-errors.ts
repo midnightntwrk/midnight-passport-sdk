@@ -1,5 +1,16 @@
 import { PassportError } from './passport-error.js';
 
+/** The node's initial height was unavailable. No transaction bytes were submitted. */
+export class NodeUnreachableError extends PassportError {
+  readonly _tag = 'NodeUnreachableError';
+  readonly code = 'NODE_UNREACHABLE';
+
+  constructor() {
+    super('Could not reach the node. No transaction was submitted.');
+    this.name = 'NodeUnreachableError';
+  }
+}
+
 /**
  * The payment can no longer land, so a new payment is safe. `sent` is `false`
  * when no send was made before `submitBy`.

@@ -269,8 +269,9 @@ export function createSender(seams: SendSeams, limits: SendLimits = {}): Sender 
             return wait(lostWaitMs);
           });
         } catch (error) {
-          // Only a refusal or an expiry says that the payment cannot land.
-          if (isNodeRefusal(error) || isExpired(error)) throw error;
+          // The initial node read can fail before any submit.
+          if (isNodeRefusal(error) || isExpired(error) || tagOf(error) === 'NodeUnreachableError')
+            throw error;
           throw uncertain(tx.id, error, hold);
         }
       };
