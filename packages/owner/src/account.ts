@@ -1,8 +1,7 @@
 import {
   identifyBinding,
   readDeployedCircuits,
-  type ArtifactRead,
-  type BindingRow,
+  type BindingSource,
   type Identified,
 } from '@midnight-ntwrk/mn-passport-contract';
 import {
@@ -110,13 +109,11 @@ export async function saveRecord(store: LocalStore, record: SignedBirthRecord): 
   await store.set(POINTER, ascii(record.address));
 }
 
-export interface LookupOptions {
+export interface LookupOptions extends BindingSource {
   readonly store: LocalStore;
   /** An unreachable source rejects. It never reads as "no account". */
   readonly indexer: Indexer;
   readonly module: AccLookupModule;
-  /** Reads the manifest of a build in the binding registry. */
-  readonly readFor: (row: BindingRow) => ArtifactRead;
 }
 
 /**

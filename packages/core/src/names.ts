@@ -3,11 +3,9 @@ import type { CallOptions, ContractAddress } from './seams/common.js';
 import { IndexerUnreachableError, type Indexer } from './seams/indexer.js';
 import { NameRefusedError, NamesUnreachableError, type Names } from './seams/names.js';
 
-export interface ResolveAccountInput {
+export interface ResolveAccountInput extends acc.BindingSource {
   readonly names: Pick<Names, 'resolve'>;
   readonly indexer: Pick<Indexer, 'contractState'>;
-  /** Reads the manifest of a build in the binding registry. */
-  readonly readFor: (row: acc.BindingRow) => acc.ArtifactRead;
 }
 
 export interface ResolvedAccount {

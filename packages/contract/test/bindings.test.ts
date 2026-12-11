@@ -4,9 +4,13 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   ACC_MANIFEST_SHA256,
+  AccountStateError,
   AmbiguousBindingError,
   ArtifactPinError,
   MANIFEST_FILE,
+  openAccBuild,
+  identifyBinding,
+  ArtifactIntegrityError,
   UnknownBindingError,
   type BindingRow,
 } from '@midnight-ntwrk/mn-passport-contract';
@@ -143,3 +147,30 @@ test(
     await assert.rejects(identify(account(real, DEPOSITS)), AmbiguousBindingError);
   },
 );
+
+test('an opened build checks each account with the same pinned manifest', async () => {
+  const reads: string[] = [];
+  const read = async (path: string) => {
+    reads.push(path);
+    return PIN_BYTES;
+  };
+  const expectedVk = Object.fromEntries(
+    Object.entries(pin.files)
+      .filter(([path]) => path.endsWith('.verifier'))
+      .map(([path, file]) => [path.slice(5, -9), file.sha256]),
+  );
+  const module = { Contract: Object, pureCircuits: {}, ledger: () => ({}), expectedVk };
+  const build = await openAccBuild(read, async () => module);
+  const { account } = setup(fixtureBytes());
+  assert.equal(
+    (await identifyBinding(account(PIN_BYTES, pin.waveOne.p256), build.readFor)).artifact,
+    build.artifact,
+  );
+  await assert.rejects(identifyBinding(new Map(), build.readFor), UnknownBindingError);
+  assert.throws(() => build.owner.module.ledger(new Uint8Array()), AccountStateError);
+  assert.deepEqual(reads, [MANIFEST_FILE]);
+  await assert.rejects(
+    openAccBuild(read, async () => ({ ...module, expectedVk: {} })),
+    ArtifactIntegrityError,
+  );
+});

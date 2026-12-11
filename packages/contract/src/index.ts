@@ -1,6 +1,13 @@
 export type { BindingVersion } from './binding-version.js';
 export { openAccArtifact, MANIFEST_FILE } from './artifact.js';
-export { BINDINGS, identifyBinding } from './bindings.js';
+export {
+  BINDINGS,
+  identifyBinding,
+  openAccBuild,
+  type AccBuild,
+  type CompiledAcc,
+  type BindingSource,
+} from './bindings.js';
 export type { BindingRow, BindingStatus, Identified } from './bindings.js';
 export type { AccArtifact, ArtifactRead } from './artifact.js';
 export { armsOf, readDeployedCircuits, requireCircuits } from './deployed.js';

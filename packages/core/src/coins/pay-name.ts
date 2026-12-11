@@ -3,14 +3,11 @@ import { fromHex } from '../hex.js';
 import type { AccountLedgerOf } from '../inbox/ledger.js';
 import { resolveAccount, type ResolveAccountInput } from '../names.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
-import type { Indexer } from '../seams/indexer.js';
 import type { Names } from '../seams/names.js';
 import type { Payments } from './pay.js';
 
-export interface NamePayerInput {
+export interface NamePayerInput extends ResolveAccountInput {
   readonly names: Pick<Names, 'fullName' | 'resolve'>;
-  readonly indexer: Pick<Indexer, 'contractState'>;
-  readonly readFor: ResolveAccountInput['readFor'];
   /** @deprecated Payments reads the balance. */
   readonly ledger?: AccountLedgerOf;
   /** With `relay`, for the payer's account. */

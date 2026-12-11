@@ -1,8 +1,7 @@
 import {
   identifyBinding,
   readDeployedCircuits,
-  type ArtifactRead,
-  type BindingRow,
+  type BindingSource,
   type Identified,
 } from '@midnight-ntwrk/mn-passport-contract';
 import {
@@ -47,13 +46,11 @@ export type PasskeyAccount =
       readonly reason: 'not-active' | 'not-listed';
     };
 
-export interface FindOptions {
+export interface FindOptions extends BindingSource {
   readonly site: PasskeySite;
   /** An unreachable source rejects with `IndexerUnreachableError`. It never reads as "no account". */
   readonly indexer: Indexer;
   readonly module: AccLookupModule;
-  /** Reads the manifest of a build in the binding registry. */
-  readonly readFor: (row: BindingRow) => ArtifactRead;
 }
 
 /**

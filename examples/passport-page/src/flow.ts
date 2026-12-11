@@ -1,4 +1,4 @@
-import type { AccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import type { AccArtifact, BindingSource } from '@midnight-ntwrk/mn-passport-contract';
 import {
   ProverConsentDeclinedError,
   fromHex,
@@ -34,7 +34,6 @@ import {
   type BootstrapNetwork,
   type DeployProgress,
   type Ledger,
-  type LookupOptions,
   type RegisterOptions,
   type RunOptions,
   type SignedActivationOptions,
@@ -51,13 +50,12 @@ export interface StepLine {
   readonly seconds: number;
 }
 
-export interface AccBuild {
+export interface AccBuild extends BindingSource {
   readonly artifact: AccArtifact;
   readonly Contract: ActivationOptions['contract'];
   readonly birth: AccSignedBirthModule;
-  readonly lookup: AccLookupModule;
+  readonly module: AccLookupModule;
   readonly activation: SignedActivationOptions['circuits'];
-  readonly readFor: LookupOptions['readFor'];
   readonly plan: BirthPlan;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
 }
@@ -191,7 +189,7 @@ export function createFlow(options: FlowOptions): Flow {
       prover,
       indexer,
       authority,
-      booted: (bytes) => acc.lookup.ledger(bytes).booted,
+      booted: (bytes) => acc.module.ledger(bytes).booted,
       activate: activation(acc, temporary),
       register: async (start) => {
         await options.tap('passkey');
@@ -254,8 +252,7 @@ export function createFlow(options: FlowOptions): Flow {
       return lookupAccount({
         store,
         indexer,
-        module: acc.lookup,
-        readFor: acc.readFor,
+        ...acc,
       });
     },
 

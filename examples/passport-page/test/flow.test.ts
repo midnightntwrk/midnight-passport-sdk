@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact, openAccBuild } from '@midnight-ntwrk/mn-passport-contract';
 import {
   proverDisclosure,
   type ConsentAnswer,
@@ -60,7 +60,7 @@ async function stubAcc(): Promise<AccBuild> {
     // No activation runs here, so the class is never built.
     Contract: Object,
     birth: stubModule(),
-    lookup: {
+    module: {
       ledger: () => ({
         booted: false,
         device_epoch: 0n,
@@ -77,32 +77,31 @@ async function stubAcc(): Promise<AccBuild> {
 }
 
 interface Compiled {
+  readonly expectedVk: Readonly<Record<string, string>>;
   Contract: new (witnesses: object) => AccSignedBirthModule['contract'];
   pureCircuits: AccSignedBirthModule['pureCircuits'] &
-    AccBuild['lookup']['pureCircuits'] &
+    AccBuild['module']['pureCircuits'] &
     AccBuild['activation'];
-  ledger(data: unknown): ReturnType<AccBuild['lookup']['ledger']>;
+  ledger(data: unknown): ReturnType<AccBuild['module']['ledger']>;
 }
 
 async function compiledAcc(): Promise<AccBuild> {
-  const artifact = await openAccArtifact(readFile_);
-  // Beside this test, so that it resolves compact-runtime from the workspace.
-  const copy = new URL('acc-module-page.js', import.meta.url);
-  await writeFile(copy, await artifact.read('contract/index.js'));
-  const compiled = (await import(copy.href)) as Compiled;
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const build = await openAccBuild(readFile_, async (artifact) => {
+    // Beside this test, so that it resolves compact-runtime from the workspace.
+    const copy = new URL('acc-module-page.js', import.meta.url);
+    await writeFile(copy, await artifact.read('contract/index.js'));
+    return (await import(copy.href)) as Compiled;
+  });
+  const { module: compiled, artifact } = build;
   const noCoin = { held_coin: () => assert.fail('no coin read') };
-  const read = (bytes: Uint8Array) =>
-    compiled.ledger(runtime.ContractState.deserialize(bytes).data);
   return {
+    ...build.owner,
     artifact,
+    verifierKey: build.verifierKey,
     Contract: compiled.Contract,
     birth: { contract: new compiled.Contract(noCoin), pureCircuits: compiled.pureCircuits },
-    lookup: { ledger: read, pureCircuits: compiled.pureCircuits },
     activation: compiled.pureCircuits,
-    readFor: () => readFile_,
     plan: planBirth({ manifest: artifact.manifest, price: () => 0 }),
-    verifierKey: (circuit) => artifact.read(`keys/${circuit}.verifier`),
   };
 }
 
