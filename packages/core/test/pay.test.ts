@@ -16,7 +16,15 @@ import {
   createPayments,
   type PaymentEvent,
 } from '@midnight-ntwrk/mn-passport-core/chain';
-import { ADDRESS, CHANGE, Crash, fakeChain, type FakeChainOptions } from './fake-chain.js';
+import {
+  ADDRESS,
+  CHANGE,
+  Crash,
+  crashCases,
+  expectedCrash,
+  fakeChain,
+  type FakeChainOptions,
+} from './fake-chain.js';
 
 const SHIELDED =
   'mn_shield-addr_undeployed1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5z5tpwxqergd3c8g7rus2pgdz5wj2tf484z5642av4kh2lv93k2emfddkk7utnw4mhj7ma0cc37htx';
@@ -112,20 +120,16 @@ test('the pending read lists a send from its intent until it ends, and nothing a
 });
 
 test('a stop at any write or after any landing leaves a store equal to the chain after a restart', async () => {
-  const cases: FakeChainOptions[] = [{ crashAfterLanding: 1 }, { crashAfterLanding: 2 }];
-  for (let n = 1; n < 20; n++) cases.push({ crashAtWrite: n });
-  let crashed = 0;
-  for (const options of cases) {
+  const control = funded();
+  await (await control.payments()).pay(shielded(20n));
+  for (const options of crashCases(control.chain)) {
     const f = funded(options);
-    const payments = await f.payments();
-    await payments.pay(shielded(20n)).catch(() => undefined);
-    if (!f.chain.dead) continue;
-    crashed++;
+    await (await f.payments()).pay(shielded(20n)).catch(expectedCrash);
+    assert.ok(f.chain.dead, JSON.stringify(options));
     f.chain.dead = false;
     assert.equal(await (await f.payments()).reconcile({ append: true }), undefined);
     await settled(f);
   }
-  assert.ok(crashed >= 8, `only ${crashed} stops`);
 });
 
 test('an append that can still land is not sent again, even after one that failed', async () => {
@@ -142,7 +146,7 @@ test('a bad address or amount is refused before the open send appends its change
   const f = funded({ crashAfterLanding: 1 });
   await assert.rejects((await f.payments()).pay(shielded(20n)), Crash);
   f.chain.dead = false;
-  const effects = () => [f.chain.prompts, f.chain.txs.size, new Map(f.local.entries)];
+  const effects = () => [f.chain.prompts, f.chain.txs.size, f.chain.writes];
   const before = effects();
   const bad = { kind: 'unshielded', color, amount: 10n, to: UNSHIELDED } as const;
   await assert.rejects((await f.payments()).pay({ ...bad, to: 'not-an-address' }), {
@@ -191,7 +195,7 @@ test('two tabs on one store pay one at a time under the lock, and neither drops 
   assert.equal(f.chain.unshielded, 80n);
 });
 
-test('a send that the indexer shows late is sent, and no row is refused only past its ttl', async () => {
+test('an indexed send is sent, and an absent send expires only after the indexed deadline', async () => {
   const f = funded({ lostAt: 1 });
   const pay = { kind: 'unshielded', color, amount: 10n, to: UNSHIELDED } as const;
   await assert.rejects((await f.payments()).pay(pay), Crash);
@@ -203,6 +207,11 @@ test('a send that the indexer shows late is sent, and no row is refused only pas
   const restart = async () =>
     createPayments({ ...late, store: await loadCoinStore(f.local, scope) });
   assert.equal(await (await restart()).reconcile(), open.id);
+  await assert.rejects((await restart()).pay(pay), {
+    _tag: 'PaymentPendingError',
+    payment: open.id,
+    deadline: 601_000,
+  });
   const tx = (1).toString(16).padStart(64, '0');
   f.chain.txs.set(tx, {
     id: tx,
@@ -223,7 +232,7 @@ test('a send that the indexer shows late is sent, and no row is refused only pas
   assert.equal(await (await g.payments()).reconcile(), undefined);
   assert.deepEqual(
     (await finishedPayments(g.local, scope)).map((p) => p.outcome),
-    ['refused'],
+    ['expired'],
   );
 });
 

@@ -155,6 +155,21 @@ async function takes(value: bigint): Promise<Uint8Array> {
 }
 const NIGHT = '00'.repeat(32);
 
+export function crashCases(chain: { writes: number; txs: { size: number } }): FakeChainOptions[] {
+  assert.ok(chain.writes > 0);
+  assert.equal(chain.txs.size, 2);
+  return [
+    ...Array.from({ length: chain.writes }, (_, i) => ({ crashAtWrite: i + 1 })),
+    { crashAfterLanding: 1 },
+    { crashAfterLanding: 2 },
+  ];
+}
+
+export function expectedCrash(error: unknown): void {
+  if (error instanceof Crash || (error instanceof Error && error.cause instanceof Crash)) return;
+  throw error;
+}
+
 export function fakeChain(options: FakeChainOptions = {}) {
   const pair = generateKeyPairSync('x25519');
   const der = pair.publicKey.export({ format: 'der', type: 'spki' });
@@ -183,6 +198,7 @@ export function fakeChain(options: FakeChainOptions = {}) {
     time: 1_000,
     prompts: 0,
     dead: false,
+    writes: 0,
     /** Change coins that a spend made. */
     changes: 0,
     /** The circuit of each transaction that ran. */
@@ -233,7 +249,6 @@ export function fakeChain(options: FakeChainOptions = {}) {
     | (OwnerCall & { authNonce: bigint })
     | { circuit: 'deposit'; to: string; amount: bigint; wallet: string | undefined };
   let built: Built | undefined;
-  let writes = 0;
   const die = (): never => {
     chain.dead = true;
     throw new Crash();
@@ -241,7 +256,7 @@ export function fakeChain(options: FakeChainOptions = {}) {
 
   const deviceKeys = memoryDeviceKeys();
   const local = memoryStore(() => {
-    if (chain.dead || ++writes === options.crashAtWrite) die();
+    if (chain.dead || ++chain.writes === options.crashAtWrite) die();
   });
 
   const build = (call: OwnerCall): Promise<BuiltOwnerCall> => {

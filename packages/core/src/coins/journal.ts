@@ -25,7 +25,7 @@ export type PaymentStep =
  * `not-spent`: the transaction is final but its call failed, so the coin is still held.
  * `returned`: a payment to an account went back into the payer's account.
  */
-export type PaymentOutcome = 'sent' | 'not-spent' | 'refused' | 'returned';
+export type PaymentOutcome = 'sent' | 'not-spent' | 'refused' | 'expired' | 'returned';
 
 /** A payment to an account: the send pays `wallet`, then that wallet deposits into `account`. */
 export interface PaymentRelay {
@@ -65,6 +65,8 @@ interface PaymentBase {
 
 export interface PendingPayment extends PaymentBase {
   readonly step: PaymentStep;
+  /** The indexer must pass this time before an absent attempt can be ruled out. */
+  readonly deadline?: number | undefined;
   /** Every payment of the spend so far. */
   readonly transactionIds: readonly TransactionId[];
 }
@@ -110,19 +112,32 @@ export interface JournalEntry {
   readonly finishedAt: number | undefined;
 }
 
+function paymentDeadline(entry: JournalEntry): number | undefined {
+  const attempts =
+    entry.landed === undefined ? entry.attempts : [...entry.appends, ...entry.deposits];
+  if (attempts.length === 0) return undefined;
+  return Math.max(...attempts.map((attempt) => attempt.deadline));
+}
+
 /** One send at a time for each account: finish or reconcile the open one first. */
 export class PaymentPendingError extends PassportError {
   readonly _tag = 'PaymentPendingError';
   readonly code = 'PAYMENT_PENDING';
   readonly payment: string;
 
-  constructor(payment: string, cause?: unknown) {
+  readonly deadline: number | undefined;
+
+  constructor(payment: string | JournalEntry, cause?: unknown) {
+    const deadline = typeof payment === 'string' ? undefined : paymentDeadline(payment);
     super(
-      'A send of this account is not finished yet. Reconcile it first.',
+      deadline === undefined
+        ? 'A send of this account is not finished yet. Reconcile it first.'
+        : `Reconcile the pending payment before retrying. If absent, wait for an indexed block after ${new Date(deadline).toUTCString()}.`,
       cause === undefined ? undefined : { cause },
     );
     this.name = 'PaymentPendingError';
-    this.payment = payment;
+    this.payment = typeof payment === 'string' ? payment : payment.id;
+    this.deadline = deadline;
   }
 }
 
@@ -213,7 +228,7 @@ export async function loadPaymentJournal(
     open,
     async begin(intent) {
       const pending = open();
-      if (pending !== undefined) throw new PaymentPendingError(pending.id);
+      if (pending !== undefined) throw new PaymentPendingError(pending);
       const entry: JournalEntry = {
         id: toHex(crypto.getRandomValues(new Uint8Array(16))),
         intent,
@@ -289,7 +304,8 @@ export async function pendingPayments(
     .map((e) => ({
       ...base(e),
       step: stepOf(e),
-      transactionIds: [...e.attempts, ...e.deposits].map((a) => a.id),
+      deadline: paymentDeadline(e),
+      transactionIds: [...e.attempts, ...e.appends, ...e.deposits].map((a) => a.id),
     }));
 }
 
@@ -398,7 +414,7 @@ function parseEntry(row: unknown): JournalEntry {
 }
 
 const isOutcome = (v: unknown): v is PaymentOutcome =>
-  v === 'sent' || v === 'not-spent' || v === 'refused' || v === 'returned';
+  v === 'sent' || v === 'not-spent' || v === 'refused' || v === 'expired' || v === 'returned';
 const outcomeOf = (v: unknown): PaymentOutcome => (isOutcome(v) ? v : fail());
 const fail = (): never => {
   throw new PaymentJournalFormatError();
