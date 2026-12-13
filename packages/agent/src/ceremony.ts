@@ -61,8 +61,17 @@ export interface AgentGrantReceiveInput {
 }
 
 export type AgentGrantAnswer =
-  /** Reissuing to the same key, account, label and slot reuses the ID. Save the new opening. */
-  | { readonly result: 'granted'; readonly grant: CheckedGrant }
+  | {
+      readonly result: 'granted';
+      /** Stable across key replacement. A lookup key, never proof of current authority.
+       * Replace the stored grant atomically and checkHeldGrant before acting. */
+      readonly identity: {
+        readonly chain: string;
+        readonly account: ContractAddress;
+        readonly service: string;
+      };
+      readonly grant: CheckedGrant;
+    }
   /** `error` is a MIP code, such as `access_denied`. */
   | { readonly result: 'denied' | 'error'; readonly error: string };
 
@@ -106,17 +115,26 @@ export async function receiveAgentGrant(
   if (read === undefined) throw new GrantAnswerError('malformed');
   if (read.result !== 'granted') return read;
   const { chain, account, client_id, grantee } = asked.request;
+  const service = read.client_id ?? client_id;
+  // Only a self-assigned label can be changed during approval.
+  if (service !== client_id && !(client_id.startsWith('self:') && service.startsWith('self:'))) {
+    throw new GrantAnswerError('answer');
+  }
   const check = await checkGrantAnswer(
     input,
     {
       chain,
       ...(account === undefined ? {} : { account }),
-      clientId: read.client_id ?? client_id,
+      clientId: service,
       publicKey: fromHex(grantee.pk) ?? new Uint8Array(64),
       scope: grant.scope,
     },
     read,
   );
   if (!check.ok) throw new GrantAnswerError(check.reason);
-  return { result: 'granted', grant: check.grant };
+  return {
+    result: 'granted',
+    identity: { chain, account: check.grant.address, service },
+    grant: check.grant,
+  };
 }

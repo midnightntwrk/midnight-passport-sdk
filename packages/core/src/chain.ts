@@ -40,6 +40,7 @@ export {
   withdrawWithGrant,
   type BuiltGrantSpend,
   type GrantSpendInput,
+  type GrantWithdrawalSigner,
   type GrantSpendRefusal,
   type GrantReconciliation,
   type GrantWithdrawal,

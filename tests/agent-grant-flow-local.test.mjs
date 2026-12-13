@@ -7,6 +7,7 @@ import {
   checkHeldGrant,
   createSoftwareKeyProvider,
   decodeAgentState,
+  describeGrantScope,
   encodeAgentState,
   randomJubjubScalar,
   receiveAgentGrant,
@@ -43,7 +44,7 @@ const random = (/** @type {number} */ n) => new Uint8Array(randomBytes(n));
 test(
   'agents get grants by link; a relabel keeps both, and a revoke of one leaves the other',
   { skip: localSkip(['MN_LOCAL_FUNDER_URL']), timeout: 3_600_000 },
-  async () => {
+  async (t) => {
     const local = await openLocal();
     const account = await birth(local);
     const { address } = account;
@@ -108,6 +109,8 @@ test(
         answer,
       );
       assert.equal(got.result, 'granted');
+      for (const line of describeGrantScope(got.grant.scope, { timeZone: 'UTC' }))
+        t.diagnostic(line);
       const saved = decodeAgentState(encodeAgentState({ secretKey, grant: got.grant }));
       let grant = saved?.grant ?? assert.fail();
       const key = createSoftwareKeyProvider({ scheme: 'jubjub', secretKey });
@@ -141,7 +144,7 @@ test(
         const answer = await checkHeldGrant(input, grant, payment);
         return answer.ok ? 'go' : answer.reason;
       };
-      return { grant: () => grant, spend, check };
+      return { identity: got.identity, grant: () => grant, spend, check };
     };
 
     const a = await agentAsks('self:agent-a');
@@ -192,6 +195,16 @@ test(
     ) {
       assert.ok(Date.now() < end, 'the check never said revoked');
     }
+
+    // A new key for the same service replaces its grant. The old agent must stop.
+    const next = await agentAsks('self:agent-c');
+    const renewed = await approved(next, undefined);
+    const replacement = await agentHolds(next.state, renewed.issued.answer);
+    assert.deepEqual(replacement.identity, heldC.identity);
+    assert.notDeepEqual(replacement.identity, heldB.identity);
+    assert.notDeepEqual(replacement.grant().grantId, heldC.grant().grantId);
+    assert.equal(await heldC.check(payment), 'revoked');
+    assert.equal(await replacement.check(payment), 'go');
 
     const smaller = { ...payment, amount: 10n };
     assert.equal(await heldB.check(smaller), 'go');

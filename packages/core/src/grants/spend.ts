@@ -12,12 +12,17 @@ import { parsePaymentAddress } from '../address.js';
 import { AccountMissingError, type BuiltSignedCall } from '../coins/signed-call.js';
 import { toHex } from '../hex.js';
 import { readAccountLedger, type AccountLedgerOf } from '../inbox/ledger.js';
-import { bigEndian, grantChallenge } from '../keys/challenge.js';
+import {
+  bigEndian,
+  grantChallenge,
+  type GrantChallengeContext,
+  type DeviceOperationArgs,
+} from '../keys/challenge.js';
 import { PassportError } from '../passport-error.js';
 import { randomBytes } from '../platform-parts.js';
 import type { CallOptions, ContractAddress } from '../seams/common.js';
 import type { Indexer } from '../seams/indexer.js';
-import type { KeyProvider } from '../seams/key-provider.js';
+import type { Authorization, KeyProvider } from '../seams/key-provider.js';
 import type { Prover } from '../seams/prover.js';
 import type { TransactionStatus } from '../seams/transaction.js';
 import type { Sender } from '../send.js';
@@ -211,13 +216,26 @@ async function checkAt(
   return { ok: true, read };
 }
 
+/**
+ * For grant wallets that construct and grind their own challenge. Only the checked
+ * withdrawal fields go to the signer. The grant opening stays with the caller.
+ */
+export interface GrantWithdrawalSigner {
+  publicKey(options?: CallOptions): Promise<Uint8Array>;
+  signWithdrawal(
+    context: GrantChallengeContext & { readonly networkId: string },
+    payment: DeviceOperationArgs['withdraw_unshielded'],
+    options?: CallOptions,
+  ): Promise<Extract<Authorization, { scheme: 'jubjub' }>>;
+}
+
 export interface GrantSpendInput extends Pick<
   AccCallInput,
   'artifact' | 'contract' | 'networkId' | 'ttlSeconds'
 > {
   readonly ledger: AccountLedgerOf;
   readonly indexer: Pick<Indexer, 'callInputs' | 'latestBlockTime'>;
-  readonly key: KeyProvider & { readonly scheme: 'jubjub' };
+  readonly key: (KeyProvider & { readonly scheme: 'jubjub' }) | GrantWithdrawalSigner;
   readonly grant: HeldGrant;
   readonly options?: CallOptions;
 }
@@ -253,14 +271,17 @@ export async function buildGrantSpend(
   const { opening } = grant;
 
   const publicKey = await input.key.publicKey(options);
-  const challenge = grantChallenge(payment.operation, payment, {
+  const context = {
     address: grant.address,
     publicKey,
     grantId: grant.grantId,
     issuedAt: held.record.issued_at,
     nonce: held.record.nonce,
-  });
-  const auth = await input.key.sign(challenge, options);
+  };
+  const auth =
+    'signWithdrawal' in input.key
+      ? await input.key.signWithdrawal({ ...context, networkId: input.networkId }, payment, options)
+      : await input.key.sign(grantChallenge(payment.operation, payment, context), options);
   if (auth.scheme !== 'jubjub') throw new RangeError('The grant key did not sign as JubJub.');
   const [, , , , , recipientKind, pinned, maxCoinValue] = opening.scope;
   const zero = '00'.repeat(32);

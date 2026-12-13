@@ -447,7 +447,7 @@ test(
       noBinding,
     );
     const wallet = 'mn_addr_undeployed1gpq5ys6yg4rywjzfff95cn2wfag9z5jn2324v46ct9d9khzate0s38c6m6';
-    const refusal = (stored: GrantRecord | undefined, recipient = wallet) =>
+    const refusal = (stored: GrantRecord | undefined, recipient = wallet, typed = false) =>
       buildGrantSpend(
         {
           artifact,
@@ -458,11 +458,16 @@ test(
           ttlSeconds: 60,
           ledger: ledgerWith(stored),
           indexer: { callInputs: async () => inputs, latestBlockTime: async () => 0 },
-          key: {
-            scheme: 'jubjub',
-            publicKey: async () => new Uint8Array(64),
-            sign: () => assert.fail('a refused spend must not be signed'),
-          },
+          key: typed
+            ? {
+                publicKey: async () => assert.fail('a refused spend must not open the wallet'),
+                signWithdrawal: async () => assert.fail('a refused spend must not reach OWS'),
+              }
+            : {
+                scheme: 'jubjub',
+                publicKey: async () => new Uint8Array(64),
+                sign: () => assert.fail('a refused spend must not be signed'),
+              },
           grant: {
             address,
             grantId: id,
@@ -480,6 +485,7 @@ test(
             : assert.fail(String(e)),
       );
     assert.equal(await refusal(undefined, address), 'account');
-    assert.equal(await refusal(record({ active: false })), 'revoked');
+    for (const typed of [false, true])
+      assert.equal(await refusal(record({ active: false }), wallet, typed), 'revoked');
   },
 );

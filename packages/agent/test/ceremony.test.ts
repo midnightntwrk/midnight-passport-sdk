@@ -111,6 +111,16 @@ test('the agent checks the grant id against its own key and the final label', as
   // The owner changed the label, so the grant id is under the new one.
   const relabeled = answerFor(mine.link, 'self:my-bot', 'self:my-bot');
   assert.equal(await reasonOf(mine.request, relabeled), 'not-indexed');
+  const registered = await asks('rdns:com.example.bot');
+  for (const [ask, replacement] of [
+    [registered, label],
+    [mine, 'mais:other'],
+  ] as const) {
+    assert.equal(
+      await reasonOf(ask.request, answerFor(ask.link, replacement, replacement)),
+      'answer',
+    );
+  }
   const unsaid = answerFor(mine.link, 'self:my-bot');
   assert.equal(await reasonOf(mine.request, unsaid), 'grant-id');
 });

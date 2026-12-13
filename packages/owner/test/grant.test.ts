@@ -228,7 +228,21 @@ test(
       RangeError,
     );
     assert.equal(calls.length, 6);
-    await born.signed({ circuit: 'revoke_grant', grantId: other.grantId }, noCoin);
+    // A new agent key for the same service must retire the old identity before it can act.
+    const rotated = compiled.pureCircuits.compute_public_point_with_jubjub(8n);
+    const agent = await issueGrant(input, {
+      origin: 'self:agent',
+      grantee: {
+        scheme: 'jubjub',
+        publicKey: new Uint8Array([...be(rotated.x), ...be(rotated.y)]),
+      },
+      scope,
+    });
+    assert.deepEqual(agent.revoked.map(toHex), [toHex(other.grantId)]);
+    assert.equal(await live(other.grantId), false);
+    assert.equal(await live(agent.grantId), true);
+    await born.signed({ circuit: 'revoke_grant', grantId: agent.grantId }, noCoin);
+    assert.equal(await live(agent.grantId), false);
     // Only the id that it issues is live, so the same key may come back on a new device.
     const back = await issueGrant(elsewhere, { origin: site.origin, grantee: p256(1), scope });
     assert.deepEqual(back.revoked.map(toHex), [toHex(second.grantId)]);

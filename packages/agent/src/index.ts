@@ -36,7 +36,7 @@ export {
   type HeldGrantPaymentCheckInput,
   type UnshieldedGrantSpend,
 } from '@midnight-ntwrk/mn-passport-core/chain';
-export type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+export { describeGrantScope, type GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
 export {
   receiveAgentGrant,
   requestAgentGrant,
@@ -46,3 +46,4 @@ export {
   type AgentGrantRequestInput,
 } from './ceremony.js';
 export { decodeAgentState, encodeAgentState, type AgentState } from './state.js';
+export { owsGrantSigner, type OwsGrantWallet } from './ows.js';
