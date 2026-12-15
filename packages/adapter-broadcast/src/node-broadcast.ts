@@ -1,6 +1,7 @@
 import {
   CancelledError,
   checkServiceUrl,
+  NodeUnreachableError,
   PaymentExpiredError,
   checkTimerMs,
   clearTimer,
@@ -103,6 +104,7 @@ export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
           scan.from(
             earlier.refusal ? Math.max(0, earlier.start - REFUSAL_LOOKBACK) : earlier.start,
           );
+        let heightFailures = 0;
         let start = earlier?.start;
         let attempted = earlier !== undefined;
         let sent = earlier?.sent ?? false;
@@ -139,13 +141,16 @@ export function nodeBroadcast(options: NodeBroadcastOptions): Broadcast {
         // `submitBy`. The same bytes land at most once, so a second send cannot pay twice.
         const send = async (): Promise<void> => {
           start ??= await bestHeight(node, call.signal);
+          if (start === undefined) {
+            if (++heightFailures >= 3 || due()) throw new NodeUnreachableError();
+            return;
+          }
           // The clock is read with no wait before the send, so no send starts late.
           if (due()) {
             if (!attempted) throw new PaymentExpiredError(false);
             sent = true;
             return;
           }
-          if (start === undefined) return;
           scan.from(start);
           const tried = attempted;
           // Kept before the send: the node can hold the bytes even when the call ends first.

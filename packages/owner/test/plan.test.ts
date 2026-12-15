@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import {
   createWavePrice,
+  grantSpendCircuits,
   planBirth,
   type BirthPlanOptions,
   type WavePrice,
@@ -45,6 +46,23 @@ test('a wave 1 or a single circuit over the headroom is refused', () => {
   });
 });
 
+test('a birth plans the grant-spend set in its own updates, after the p256 updates', () => {
+  const grants = ['withdraw_unshielded_with_grant_jubjub', 'withdraw_shielded_with_grant_jubjub'];
+  const plan = planBirth({
+    manifest: {
+      ...manifest,
+      circuits: { ...manifest.circuits, jubjub: ['activate_jubjub', ...grants] },
+    },
+    // Four circuits fit a wave, so the last p256 update has room that the set must not take.
+    price: (_kind, circuits) => circuits.length / 8,
+  });
+  assert.deepEqual(plan.updates, [
+    ['deposit_b', 'recover_a', 'withdraw_p256', 'grant_p256'],
+    ['add_p256', 'remove_p256'],
+    grants,
+  ]);
+});
+
 const both: BirthPlanOptions['manifest'] = {
   circuits: {
     shared: ['deposit_a'],
@@ -70,7 +88,7 @@ const MANIFEST = new URL('../../contract/generated/passport-manifest.json', impo
 const dir = process.env.ACC_ARTIFACT_DIR;
 
 test(
-  'at node 2.1.101 parameters, the pinned p256 birth plans into waves that fit',
+  'at node 2.1.101 parameters, the pinned birth with its grant-spend set plans into waves that fit',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const ledger = await import('@midnightntwrk/ledger-v9');
@@ -79,7 +97,11 @@ test(
         ? new Uint8Array(await readFile(MANIFEST))
         : new Uint8Array(await readFile(join(dir ?? '', path))),
     );
-    const birth = [...artifact.manifest.circuits.shared, ...artifact.manifest.circuits.p256];
+    const birth = [
+      ...artifact.manifest.circuits.shared,
+      ...artifact.manifest.circuits.p256,
+      ...grantSpendCircuits(artifact.manifest),
+    ];
     const verifierKeys = new Map<string, Uint8Array>();
     for (const circuit of birth) {
       verifierKeys.set(circuit, await artifact.read(`keys/${circuit}.verifier`));

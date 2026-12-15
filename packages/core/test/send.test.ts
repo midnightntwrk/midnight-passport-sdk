@@ -57,7 +57,7 @@ function harness(script: {
   submits?: Outcome[];
   /** What a wait on a known id gives, when it does not land. */
   resubmit?: Error;
-  submitDelayMs?: number;
+  onSubmit?: () => void;
   /** What the hook of each build answers after a 104. */
   causes?: (TranscriptRejectionCause | Error)[];
 }) {
@@ -117,19 +117,17 @@ function harness(script: {
               if (final) return final;
               throw new TimeoutError(timeoutMs);
             }
-            if (log.submitted.includes(tx.id)) {
+            const repeated = log.submitted.includes(tx.id);
+            log.submitted.push(tx.id);
+            if (repeated) {
               // As the adapter does: a known id is not sent again, only waited on.
               if (script.resubmit) throw script.resubmit;
               await new Promise((resolve) => setTimeout(resolve, timeoutMs));
-              log.events.push(`waited ${tx.id}`);
               if (finals.has(tx.id)) return status(tx.id, 'in-block');
               throw new TimeoutError(timeoutMs);
             }
-            log.submitted.push(tx.id);
-            await new Promise((resolve, reject) => {
-              setTimeout(resolve, script.submitDelayMs ?? 0);
-              signal?.addEventListener('abort', () => reject(new CancelledError('caller')));
-            });
+            script.onSubmit?.();
+            if (signal?.aborted) throw new CancelledError('caller');
             log.events.push(`submitted ${tx.id}`);
             const next = submits.shift() ?? 'block';
             if (next instanceof Error) throw next;
@@ -296,27 +294,24 @@ it('a lost payment that can still land is never paid again, and the proof is not
 });
 
 it('an abort during the submit gives the id, and the slot is held by a wait that never sends', async () => {
-  const h = harness({ submitDelayMs: 20 });
-  const sender = h.sender();
   const controller = new AbortController();
+  const h = harness({ onSubmit: () => controller.abort() });
+  const sender = h.sender({ lostWaitMs: 5_000 });
   const options = { account: 'aa', until: 'in-block', timeoutMs: 50 } as const;
   const first = sender.send(h.build, { ...options, signal: controller.signal });
-  const abortAt = Date.now() + 5;
-  setTimeout(() => controller.abort(), 5);
-  let secondAt = 0;
-  const second = sender.send(async () => ((secondAt = Date.now()), h.build()), options);
+  const second = sender.send(h.build, options);
   await assert.rejects(
     first,
     uncertain(() => h.log.paid[0]),
   );
-  await second;
-  assert.ok(secondAt - abortAt >= 25, 'the slot was held for the indexer wait');
-  assert.deepEqual(h.log.submitted, [...new Set(h.log.submitted)]);
-  assert.equal(h.log.submitted.length, 2);
-  assert.ok(
-    !h.log.events.includes(`waited ${String(h.log.paid[0])}`),
-    'the held wait sent nothing',
-  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.watchers(), 1);
+  assert.equal(h.log.builds, 1);
+  const id = h.log.paid[0] ?? assert.fail();
+  h.land(id);
+  const next = await second;
+  assert.notEqual(next.id, id);
+  assert.deepEqual(h.log.submitted, [id, next.id]);
 });
 
 it('a refusal during the wait on a lost payment takes the action table', async () => {
@@ -410,7 +405,7 @@ it('a send at in-block resolves before final', async () => {
 });
 
 it('two sends for one account never overlap, and two accounts do', async () => {
-  const h = harness({ submitDelayMs: 10 });
+  const h = harness({});
   const sender = h.sender();
   const events = h.log.events;
   const slow = (name: string) => async (): Promise<ProvenTransaction> => {

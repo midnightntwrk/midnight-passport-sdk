@@ -1,6 +1,7 @@
-import type { AccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import type { AccArtifact, BindingSource } from '@midnight-ntwrk/mn-passport-contract';
 import {
   ProverConsentDeclinedError,
+  fromHex,
   withProverConsent,
   type ConsentAnswer,
   type DeviceKeys,
@@ -33,7 +34,6 @@ import {
   type BootstrapNetwork,
   type DeployProgress,
   type Ledger,
-  type LookupOptions,
   type RegisterOptions,
   type RunOptions,
   type SignedActivationOptions,
@@ -50,13 +50,12 @@ export interface StepLine {
   readonly seconds: number;
 }
 
-export interface AccBuild {
+export interface AccBuild extends BindingSource {
   readonly artifact: AccArtifact;
   readonly Contract: ActivationOptions['contract'];
   readonly birth: AccSignedBirthModule;
-  readonly lookup: AccLookupModule;
+  readonly module: AccLookupModule;
   readonly activation: SignedActivationOptions['circuits'];
-  readonly readFor: LookupOptions['readFor'];
   readonly plan: BirthPlan;
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
 }
@@ -90,7 +89,7 @@ export interface Flow {
   start(): Promise<AccountLookup>;
   /** From `none`. Asks for consent before any key, store write, or prompt. */
   create(): Promise<void>;
-  /** Resumes a birth stopped before its passkey. */
+  /** Resumes deployment, registration or activation with the saved keys. */
   resume(found: AccountLookup & { readonly state: 'deploying' }): Promise<void>;
   /**
    * Clears the store and the device key of the known record. The passkey stays. Rejects with
@@ -190,7 +189,7 @@ export function createFlow(options: FlowOptions): Flow {
       prover,
       indexer,
       authority,
-      booted: (bytes) => acc.lookup.ledger(bytes).booted,
+      booted: (bytes) => acc.module.ledger(bytes).booted,
       activate: activation(acc, temporary),
       register: async (start) => {
         await options.tap('passkey');
@@ -253,8 +252,7 @@ export function createFlow(options: FlowOptions): Flow {
       return lookupAccount({
         store,
         indexer,
-        module: acc.lookup,
-        readFor: acc.readFor,
+        ...acc,
       });
     },
 
@@ -307,16 +305,32 @@ export function createFlow(options: FlowOptions): Flow {
       runs++;
       try {
         const { record, step } = found;
-        if (step !== 'deploy' && step !== 'register') {
+        if (step === 'update') {
           throw new RangeError(`This page cannot resume a birth at its ${step} step yet.`);
         }
         const acc = await options.acc();
-        // Before registration the keys open from the device key, with no prompt.
         const { authority, temporary } = await openSignedBirth({
           ledger,
           circuits: acc.birth.pureCircuits,
           record,
           deviceKeys,
+          // Before registration the device key opens both wraps without a prompt.
+          passkey: {
+            async readPrf({ first }) {
+              const credential = record.passkey && fromHex(record.passkey.credentialId);
+              if (!credential || !first)
+                throw new RangeError('Missing activation credential or PRF input.');
+              await options.tap('passkey');
+              begin('passkey');
+              const { prf, userVerified } = await webauthn.get({
+                rpId: site.rpId,
+                challenge: platform.randomBytes(32),
+                allowCredentialIds: [credential],
+                prf: { first },
+              });
+              return { ...prf, userVerified };
+            },
+          },
         });
         try {
           await run(acc, record, authority, temporary);

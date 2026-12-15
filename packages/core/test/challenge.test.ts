@@ -39,6 +39,23 @@ for (const arm of ['k256', 'p256'] as const) {
   });
 }
 
+test('a Node Buffer public key is left as given, so a second challenge from it still matches', () => {
+  const [v] = loadVectors('p256.json');
+  assert.ok(v !== undefined && v.publicKey instanceof Uint8Array);
+  const publicKey = Buffer.from(v.publicKey);
+  for (let i = 0; i < 2; i++) {
+    const result: unknown = Reflect.apply(deviceChallenge, undefined, [
+      'p256',
+      v.operation,
+      v.args,
+      { ...v, publicKey },
+    ]);
+    assert.ok(isRecord(result));
+    assert.equal(hex(result.bytes), hex(v.challenge));
+  }
+  assert.equal(hex(publicKey), hex(v.publicKey));
+});
+
 test('the JubJub challenge grinds to the nonce and bytes of the pure circuit', () => {
   const vectors = loadVectors('jubjub.json');
   assert.equal(vectors.length, 48);

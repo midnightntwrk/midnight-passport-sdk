@@ -23,6 +23,7 @@ import {
   type PaymentRelay,
   type PaymentStep,
 } from './journal.js';
+import { unshieldedBalances } from './holdings.js';
 import type { BuiltDeposit } from './deposit.js';
 import {
   DeviceKeysMissingError,
@@ -105,6 +106,16 @@ export interface PayResult {
   readonly outcome?: 'sent' | 'returned';
 }
 
+export class NotEnoughFundsError extends PassportError {
+  readonly _tag = 'NotEnoughFundsError';
+  readonly code = 'NOT_ENOUGH_FUNDS';
+
+  constructor() {
+    super('The unshielded balance of this color is too low for the payment.');
+    this.name = 'NotEnoughFundsError';
+  }
+}
+
 /** The contract spends one coin per call. Nothing was sent. */
 export class NoCoinLargeEnoughError extends PassportError {
   readonly _tag = 'NoCoinLargeEnoughError';
@@ -132,7 +143,7 @@ export class PaymentNotSpentError extends PassportError {
 export interface Payments {
   /**
    * Checks the address and the amount, finishes an open send, then sends. Throws `AddressError` or
-   * `RangeError` before anything else; `NoCoinLargeEnoughError` or `PaymentNotSpentError`;
+   * `RangeError` before anything else; `NotEnoughFundsError`, `NoCoinLargeEnoughError` or `PaymentNotSpentError`;
    * `PaymentPendingError` while an open send cannot finish yet; and `SendUncertainError` while a
    * payment can still land. An account payment also rejects with a deposit build error or
    * `DeviceKeysMissingError` before the prompt, and with `PaymentPendingError` after its send.
@@ -144,6 +155,31 @@ export interface Payments {
    * prompt. Resolves with the open entry's id, or `undefined`.
    */
   reconcile(options?: Settle): Promise<string | undefined>;
+}
+
+/** A success first, then `undefined` while any attempt can still land, then the failure or `none`. */
+export async function paymentOutcome(
+  indexer: Pick<Indexer, 'transaction' | 'latestBlockTime'>,
+  attempts: readonly PaymentAttempt[],
+  options: CallOptions,
+): Promise<TransactionStatus | 'none' | undefined> {
+  let failed: TransactionStatus | undefined;
+  let open = false;
+  let indexed: number | undefined;
+  for (const attempt of attempts) {
+    const status = await indexer.transaction(attempt.id, options);
+    if (status?.level === 'final' && status.result === 'succeeded') return status;
+    if (status?.level === 'final') failed = status;
+    else if (status !== undefined) open = true;
+    else {
+      indexed ??= (await indexer.latestBlockTime(options)) ?? 0;
+      // A row that lands between the two reads must keep the attempt open.
+      if (indexed <= attempt.deadline || (await indexer.transaction(attempt.id, options))) {
+        open = true;
+      }
+    }
+  }
+  return open ? undefined : (failed ?? 'none');
 }
 
 /** Without `lock`, one `Payments` per scope: another writer of the journal can pay twice. */
@@ -166,27 +202,6 @@ export function createPayments(input: PaymentsInput): Payments {
     if (platform.deviceKeys === undefined) throw new DeviceKeysMissingError();
     return { randomBytes: platform.randomBytes, deviceKeys: platform.deviceKeys };
   };
-
-  /** A success first, then `undefined` while any attempt can still land, then the failure or `none`. */
-  async function outcome(attempts: readonly PaymentAttempt[], options: CallOptions) {
-    let failed: TransactionStatus | undefined;
-    let open = false;
-    let indexed: number | undefined;
-    for (const attempt of attempts) {
-      const status = await indexer.transaction(attempt.id, options);
-      if (status?.level === 'final' && status.result === 'succeeded') return status;
-      if (status?.level === 'final') failed = status;
-      else if (status !== undefined) open = true;
-      else {
-        indexed ??= (await indexer.latestBlockTime(options)) ?? 0;
-        // A row that lands between the two reads must keep the attempt open.
-        if (indexed <= attempt.deadline || (await indexer.transaction(attempt.id, options))) {
-          open = true;
-        }
-      }
-    }
-    return open ? undefined : (failed ?? 'none');
-  }
 
   function send(
     payment: string,
@@ -262,7 +277,7 @@ export function createPayments(input: PaymentsInput): Payments {
 
     /** The second leg of an account payment, after its send landed. */
     async function relayed(entry: JournalEntry, relay: PaymentRelay, options: Settle) {
-      const found = entry.deposits.length > 0 ? await outcome(entry.deposits, options) : 'none';
+      const found = await paymentOutcome(indexer, entry.deposits, options);
       if (found === undefined) return entry.id;
       if (found !== 'none' && found.result === 'succeeded') {
         const back = entry.deposits.find((d) => d.id === found.id)?.to === 'payer';
@@ -329,10 +344,11 @@ export function createPayments(input: PaymentsInput): Payments {
       if (entry === undefined) return undefined;
       if (entry.landed === undefined) {
         // The attempt is saved before its submit, so with none, nothing went out.
-        const found = entry.attempts.length === 0 ? 'none' : await outcome(entry.attempts, options);
+        const found = await paymentOutcome(indexer, entry.attempts, options);
         if (found === undefined) return entry.id;
         if (found === 'none' || found.result !== 'succeeded') {
-          await finish(entry.id, found === 'none' ? 'refused' : 'not-spent');
+          const absent = entry.attempts.length === 0 ? 'refused' : 'expired';
+          await finish(entry.id, found === 'none' ? absent : 'not-spent');
           return undefined;
         }
         return (await land(entry, found, options)) ? settle(options, entry.id) : entry.id;
@@ -352,7 +368,7 @@ export function createPayments(input: PaymentsInput): Payments {
         return settle(options, entry.id);
       }
       // An append that can still land must not be sent twice.
-      const found = entry.appends.length > 0 ? await outcome(entry.appends, options) : 'none';
+      const found = await paymentOutcome(indexer, entry.appends, options);
       if (found === undefined || (found !== 'none' && found.result === 'succeeded'))
         return entry.id;
       if (options.append !== true) return entry.id;
@@ -418,13 +434,20 @@ export function createPayments(input: PaymentsInput): Payments {
       relayPlatform();
       if (!/^[0-9a-f]{64}$/.test(to)) throw new AddressError('malformed');
       if (to === scope.address) throw new RangeError('An account cannot pay itself.');
-      if (amount === 0n) throw new RangeError('A payment must be worth at least 1.');
     }
+    if (amount === 0n) throw new RangeError('A payment must be worth at least 1.');
     const recipient = account ? undefined : parsePaymentAddress(to, scope.network, request.kind);
     checkCoin({ nonce: new Uint8Array(32), color, value: amount });
     const { journal, finish, land, settle } = await session();
+    const entryFor = (id: string) => journal.entries().find((entry) => entry.id === id);
+    const pendingError = (id: string, cause?: unknown) =>
+      new PaymentPendingError(entryFor(id) ?? id, cause);
     const pending = await settle({ ...options, append: true });
-    if (pending !== undefined) throw new PaymentPendingError(pending);
+    if (pending !== undefined) throw pendingError(pending);
+    if (recipient?.kind !== 'shielded') {
+      const balances = unshieldedBalances(await input.account(options));
+      if ((balances.get(toHex(color)) ?? 0n) < amount) throw new NotEnoughFundsError();
+    }
     let call: OwnerCall;
     let wallet: RelayWallet | undefined;
     let intent: PaymentIntent = { kind: 'unshielded', color, amount, recipient: to };
@@ -452,9 +475,9 @@ export function createPayments(input: PaymentsInput): Payments {
     const { id } = await journal.begin(intent);
     const landSend = async (sent: TransactionStatus) => {
       for (let tries = 0; ; tries++) {
-        const entry = journal.entries().find((e) => e.id === id);
+        const entry = entryFor(id);
         if (entry?.landed !== undefined || (entry && (await land(entry, sent, options)))) return;
-        if (tries * 1_000 >= input.timeoutMs) throw new PaymentPendingError(id);
+        if (tries * 1_000 >= input.timeoutMs) throw pendingError(id);
         await sleep(1_000, request.signal);
       }
     };
@@ -471,7 +494,8 @@ export function createPayments(input: PaymentsInput): Payments {
       if (error instanceof SendUncertainError) throw error;
       // Any other end of a send means that none of its payments can land.
       const failed = error instanceof CallFailedError ? error.status : undefined;
-      await finish(id, failed ? 'not-spent' : 'refused').catch(() => undefined);
+      const outcome = tagOf(error) === 'PaymentExpiredError' ? 'expired' : 'refused';
+      await finish(id, failed ? 'not-spent' : outcome).catch(() => undefined);
       throw failed ? new PaymentNotSpentError(failed) : error;
     }
     if (account) {
@@ -479,12 +503,12 @@ export function createPayments(input: PaymentsInput): Payments {
       try {
         await landSend(status);
         if ((await settle(options, id)) !== undefined) {
-          throw new PaymentPendingError(id);
+          throw pendingError(id);
         }
       } catch (cause) {
-        throw cause instanceof PaymentPendingError ? cause : new PaymentPendingError(id, cause);
+        throw cause instanceof PaymentPendingError ? cause : pendingError(id, cause);
       }
-      const outcome = journal.entries().find((e) => e.id === id)?.outcome;
+      const outcome = entryFor(id)?.outcome;
       return {
         payment: id,
         status,
@@ -493,7 +517,7 @@ export function createPayments(input: PaymentsInput): Payments {
       };
     }
     await landSend(status);
-    const landed = journal.entries().find((e) => e.id === id);
+    const landed = entryFor(id);
     const change = landed && landedChange(landed);
     // The spend landed, so an error here leaves only the change entry for `reconcile`.
     const left = await settle({ ...options, append: true }, id).catch(() => id);

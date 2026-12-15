@@ -192,7 +192,30 @@ export async function loadAccModule(
   artifact: AccArtifact,
   load: () => Promise<unknown>,
 ): Promise<AccModule> {
-  const loaded = await load();
+  const { Contract, ledger } = checkedModule(artifact, await load());
+
+  return Object.freeze({
+    Contract,
+    async decodeState(stateBytes: Uint8Array): Promise<AccountState> {
+      // Loaded here, so that a browser can load the runtimes first.
+      const { ContractState } = await import('@midnight-ntwrk/compact-runtime');
+      try {
+        const view: unknown = Reflect.apply(ledger, undefined, [
+          ContractState.deserialize(stateBytes).data,
+        ]);
+        return accountState(view);
+      } catch (cause) {
+        throw cause instanceof AccountStateError ? cause : new AccountStateError({ cause });
+      }
+    },
+  });
+}
+
+/** The same build check for the decoded view and the generated module. */
+export function checkedModule(
+  artifact: AccArtifact,
+  loaded: unknown,
+): { Contract: new (witnesses: never) => object; ledger: (state: never) => unknown } {
   const refuse = (): never => {
     throw new ArtifactIntegrityError(ACC_MODULE_FILE, 'build');
   };
@@ -212,20 +235,8 @@ export async function loadAccModule(
   ) {
     return refuse();
   }
-  return Object.freeze({
-    // The check above proves only that it is a function. The pinned build makes it the class.
+  return {
     Contract: Contract as new (witnesses: never) => object,
-    async decodeState(stateBytes: Uint8Array): Promise<AccountState> {
-      // Loaded here, so that a browser can load the runtimes first.
-      const { ContractState } = await import('@midnight-ntwrk/compact-runtime');
-      try {
-        const view: unknown = Reflect.apply(ledger, undefined, [
-          ContractState.deserialize(stateBytes).data,
-        ]);
-        return accountState(view);
-      } catch (cause) {
-        throw cause instanceof AccountStateError ? cause : new AccountStateError({ cause });
-      }
-    },
-  });
+    ledger: ledger as (state: never) => unknown,
+  };
 }

@@ -65,7 +65,7 @@ function world({ busyFirst = false, refuseFirst = false, bodyLimit } = {}) {
     },
     { lostWaitMs: 50 },
   );
-  return Object.assign(w, { sender });
+  return Object.assign(w, { sender, node });
 }
 
 const options = { account: 'aa', until: /** @type {const} */ ('in-block'), timeoutMs: 2_000 };
@@ -126,3 +126,17 @@ test(
     assert.equal(w.submitted.length, 1);
   },
 );
+
+test('an unreachable node stops before a second sponsor payment', async () => {
+  const tx = await provenTx();
+  const w = world();
+  w.node.drops = { chain_getHeader: Infinity };
+  await assert.rejects(
+    w.sender.send(async () => tx, { ...options, timeoutMs: 300 }),
+    {
+      _tag: 'NodeUnreachableError',
+    },
+  );
+  assert.equal(w.sponsorCalls, 1);
+  assert.equal(w.submitted.length, 0);
+});

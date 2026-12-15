@@ -65,7 +65,17 @@ export interface BirthPlanOptions {
   readonly price: WavePrice;
 }
 
-/** The birth set is the shared circuits and the p256 circuits. */
+/** The circuits that let a dApp's JubJub grant key spend under its grant. */
+export function grantSpendCircuits(manifest: Pick<AccManifest, 'circuits'>): readonly string[] {
+  return manifest.circuits.jubjub.filter((circuit) =>
+    /^withdraw_.*_with_grant_jubjub$/.test(circuit),
+  );
+}
+
+/**
+ * The birth set is the shared circuits and the p256 circuits. The grant-spend set follows in its
+ * own updates, so the price must know its keys.
+ */
 export function planBirth(options: BirthPlanOptions): BirthPlan {
   const { manifest, price } = options;
   // The rest of each block stays free for the sponsor's fee and other transactions.
@@ -82,6 +92,9 @@ export function planBirth(options: BirthPlanOptions): BirthPlan {
   );
   return {
     waveOne,
-    updates: packWaves(rest, price, headroom),
+    updates: [
+      ...packWaves(rest, price, headroom),
+      ...packWaves(grantSpendCircuits(manifest), price, headroom),
+    ],
   };
 }

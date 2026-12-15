@@ -224,6 +224,60 @@ test('a complete account is ready with the live use counter of this passkey, onc
   assert.equal(held.state === 'deploying' && held.step, 'update');
 });
 
+test('an account that lacks a planned grant-spend or k256 update is still deploying, and one whose plan has no such update is ready', async () => {
+  const { chain, store, record, address, pk } = await setup();
+  const grant = 'withdraw_unshielded_with_grant_jubjub';
+  const arm = 'add_device_with_k256';
+  const withSet: AccManifest = {
+    ...manifest,
+    circuits: {
+      ...manifest.circuits,
+      jubjub: ['activate_initial_device_with_jubjub', grant],
+      k256: [arm],
+    },
+    files: new Map([
+      ...manifest.files,
+      [`keys/${grant}.verifier`, keyFile],
+      [`keys/${arm}.verifier`, keyFile],
+    ]),
+  };
+  const view = {
+    booted: true,
+    nonce: 3n,
+    epoch: 1n,
+    entries: new Set([fakeEntry(address, pk, 1n, 2n)]),
+  };
+  const state = async (): Promise<string> => {
+    const found = await lookupWith(
+      { store, indexer: chain.indexer, module: moduleFor(view) },
+      async (deployed) => ({
+        artifact: { ...pin, manifest: withSet },
+        status: 'current',
+        ...armsOf(withSet, deployed),
+      }),
+    );
+    return found.state === 'deploying' ? found.step : found.state;
+  };
+  await saveRecord(store, {
+    ...record,
+    plan: { ...record.plan, updates: [...record.plan.updates, [grant]] },
+  });
+  chain.state = await onChain(ALL);
+  assert.equal(await state(), 'update');
+  chain.state = await onChain([...ALL, grant]);
+  assert.equal(await state(), 'ready');
+  // A run follows the stored plan, so a set that the plan does not name must not hold the account.
+  await saveRecord(store, record);
+  chain.state = await onChain(ALL);
+  assert.equal(await state(), 'ready');
+  // The tab closed after the k256 plan was saved and before the run sent it.
+  await saveRecord(store, {
+    ...record,
+    plan: { ...record.plan, updates: [...record.plan.updates, [arm]] },
+  });
+  assert.equal(await state(), 'update');
+});
+
 test('an account shows each step from the record and the chain, then is ready at its passkey entry once the temporary key is dropped', async () => {
   const chain = new FakeChain();
   const store = memoryStore();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact, openAccBuild } from '@midnight-ntwrk/mn-passport-contract';
 import {
   proverDisclosure,
   type ConsentAnswer,
@@ -23,6 +23,7 @@ import {
   type StepLine,
 } from '../dist/flow.js';
 import {
+  ACTIVATION,
   FakeChain,
   memoryDeviceKeys,
   memoryStore,
@@ -59,7 +60,7 @@ async function stubAcc(): Promise<AccBuild> {
     // No activation runs here, so the class is never built.
     Contract: Object,
     birth: stubModule(),
-    lookup: {
+    module: {
       ledger: () => ({
         booted: false,
         device_epoch: 0n,
@@ -76,32 +77,31 @@ async function stubAcc(): Promise<AccBuild> {
 }
 
 interface Compiled {
+  readonly expectedVk: Readonly<Record<string, string>>;
   Contract: new (witnesses: object) => AccSignedBirthModule['contract'];
   pureCircuits: AccSignedBirthModule['pureCircuits'] &
-    AccBuild['lookup']['pureCircuits'] &
+    AccBuild['module']['pureCircuits'] &
     AccBuild['activation'];
-  ledger(data: unknown): ReturnType<AccBuild['lookup']['ledger']>;
+  ledger(data: unknown): ReturnType<AccBuild['module']['ledger']>;
 }
 
 async function compiledAcc(): Promise<AccBuild> {
-  const artifact = await openAccArtifact(readFile_);
-  // Beside this test, so that it resolves compact-runtime from the workspace.
-  const copy = new URL('acc-module-page.js', import.meta.url);
-  await writeFile(copy, await artifact.read('contract/index.js'));
-  const compiled = (await import(copy.href)) as Compiled;
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const build = await openAccBuild(readFile_, async (artifact) => {
+    // Beside this test, so that it resolves compact-runtime from the workspace.
+    const copy = new URL('acc-module-page.js', import.meta.url);
+    await writeFile(copy, await artifact.read('contract/index.js'));
+    return (await import(copy.href)) as Compiled;
+  });
+  const { module: compiled, artifact } = build;
   const noCoin = { held_coin: () => assert.fail('no coin read') };
-  const read = (bytes: Uint8Array) =>
-    compiled.ledger(runtime.ContractState.deserialize(bytes).data);
   return {
+    ...build.owner,
     artifact,
+    verifierKey: build.verifierKey,
     Contract: compiled.Contract,
     birth: { contract: new compiled.Contract(noCoin), pureCircuits: compiled.pureCircuits },
-    lookup: { ledger: read, pureCircuits: compiled.pureCircuits },
     activation: compiled.pureCircuits,
-    readFor: () => readFile_,
     plan: planBirth({ manifest: artifact.manifest, price: () => 0 }),
-    verifierKey: (circuit) => artifact.read(`keys/${circuit}.verifier`),
   };
 }
 
@@ -262,14 +262,41 @@ test(
 );
 
 test(
-  'with the compiled ACC, a reload after the registration finds the account at its activation',
+  'with the compiled ACC, a reload after registration activates with the saved passkey',
   { skip: !dir && 'set ACC_ARTIFACT_DIR to a compiled ACC directory' },
   async () => {
     const d = device(compiledAcc);
     await assert.rejects(d.page({ stopAt: 'activate' }).flow.create(), closed);
-    const found = await d.page().flow.start();
+    const { flow } = d.page({
+      indexer: {
+        ...d.chain.indexer,
+        async callInputs(address) {
+          const inputs = await d.chain.indexer.callInputs(address);
+          assert.ok(inputs);
+          return {
+            ...inputs,
+            ledgerParameters: ledger.LedgerParameters.initialParameters().serialize(),
+            zswapChainState: new ledger.ZswapChainState().serialize(),
+          };
+        },
+      },
+      prover: {
+        // Build the real activation. FakeChain recognizes its proof by this marker.
+        async prove(tx, circuits, options) {
+          const proven = await d.chain.prover.prove(tx, circuits, options);
+          return circuits.includes('activate_initial_passkey')
+            ? { ...proven, bytes: ACTIVATION }
+            : proven;
+        },
+      },
+    });
+    const found = await flow.start();
     assert.ok(found.state === 'deploying' && found.step === 'activate');
-    assert.deepEqual([d.chain.sent, d.authenticator.creates], [['deploy'], 1]);
+    await flow.resume(found);
+    assert.deepEqual(d.chain.sent.slice(0, 2), ['deploy', 'activation']);
+    assert.equal(d.chain.sent.length, 2 + found.record.plan.updates.length);
+    assert.deepEqual([d.authenticator.creates, flow.prompts(), d.asked.length], [1, 1, 1]);
+    assert.ok(d.chain.booted);
   },
 );
 

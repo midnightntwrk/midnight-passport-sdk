@@ -27,7 +27,7 @@ export { sha256 as sha256Hex } from '@midnight-ntwrk/mn-passport-contract';
 export * from './refusals.js';
 export * from './prover-consent.js';
 export { proverDisclosure } from './prover-disclosure.js';
-export { PaymentExpiredError, ProofExpiredError } from './payment-errors.js';
+export { NodeUnreachableError, PaymentExpiredError, ProofExpiredError } from './payment-errors.js';
 export {
   CallFailedError,
   OutOfGasError,

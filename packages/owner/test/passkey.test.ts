@@ -163,6 +163,13 @@ describe('passkeyProvider', () => {
     assert.equal(authenticator.prompts, 1);
   });
 
+  test('refuses an assertion with no user verification as needing a PIN, before the caller can send it', async () => {
+    const { authenticator, provider } = await enroll();
+    authenticator.flags = 1;
+    await assert.rejects(provider.sign(challenge), refusal('user-verification'));
+    assert.equal(authenticator.prompts, 2);
+  });
+
   const cases: Record<string, [string, (a: FakeAuthenticator) => void]> = {
     'a cross-origin assertion': [
       'client-data',
@@ -170,7 +177,7 @@ describe('passkeyProvider', () => {
         (a.getClientData = (json) =>
           Buffer.from(Buffer.from(json).toString('latin1').replace('false', 'true'), 'latin1')),
     ],
-    'an assertion with no user verification': ['flags', (a) => (a.flags = 1)],
+    'an assertion with attested credential data': ['flags', (a) => (a.flags = 0x45)],
     'a signature by another key': ['signature', (a) => (a.signingKey = new Uint8Array(32).fill(6))],
   };
   for (const [name, [reason, change]] of Object.entries(cases)) {
