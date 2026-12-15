@@ -321,7 +321,7 @@ export function fakeChain(options: FakeChainOptions = {}) {
         intentHash: 'ab'.repeat(32),
         outputNo: 0,
       };
-    } else {
+    } else if (call.circuit === 'withdraw_shielded') {
       if (!chain.live.has(id(call.coin))) return ['partly-failed', []];
       chain.live.delete(id(call.coin));
       events.push(spentEvent(call.coin));
@@ -330,7 +330,7 @@ export function fakeChain(options: FakeChainOptions = {}) {
         events.push(create({ ...CHANGE, value: left }));
         chain.changes++;
       }
-    }
+    } else throw new Error('A payment makes no grant call.');
     chain.authNonce++;
     return ['succeeded', events];
   };

@@ -1,11 +1,6 @@
-import type {
-  ConstructorContext,
-  JubjubPoint,
-  Secp256r1Point,
-} from '@midnight-ntwrk/compact-runtime';
-import type { WebAuthnPolicy } from '@midnight-ntwrk/mn-passport-core';
+import type { ConstructorContext, JubjubPoint } from '@midnight-ntwrk/compact-runtime';
 import { VETO_WINDOW_SECONDS } from '@midnight-ntwrk/mn-passport-protocol';
-import { ascii, fromHex } from '../bytes.js';
+import { fromHex } from '../bytes.js';
 import { PassportError, toHex } from '@midnight-ntwrk/mn-passport-core';
 import {
   AuthorityKey,
@@ -83,11 +78,6 @@ export async function openViewing(
   return kernel.holdSecret(secret);
 }
 
-export interface ContractPolicy {
-  readonly rp_id_hash: Uint8Array;
-  readonly origin: Uint8Array;
-}
-
 /** The constructor of the compiled ACC module. The app bundles the module. */
 export interface AccBirthModule {
   readonly contract: {
@@ -111,17 +101,6 @@ export interface BirthOptions {
   readonly verifierKey: (circuit: string) => Promise<Uint8Array>;
   readonly networkId: string;
   readonly randomBytes: (length: number) => Uint8Array;
-}
-
-const big = (bytes: Uint8Array): bigint => BigInt(`0x${toHex(bytes)}`);
-
-export function contractPoint(publicKey: Uint8Array): Secp256r1Point {
-  if (publicKey.length !== 64) throw new RangeError('A p256 public key is 64 bytes.');
-  return { x: big(publicKey.subarray(0, 32)), y: big(publicKey.subarray(32)), identity: false };
-}
-
-export function contractPolicy(policy: WebAuthnPolicy): ContractPolicy {
-  return { rp_id_hash: policy.rpIdHash, origin: ascii(policy.origin) };
 }
 
 export async function holdViewing(

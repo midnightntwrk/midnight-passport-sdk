@@ -11,11 +11,4 @@ export function concat(...parts: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-/** Throws `RangeError` on a character above 0x7f. The ES2022 lib has no `TextEncoder`. */
-export function ascii(text: string): Uint8Array {
-  return Uint8Array.from(text, (char) => {
-    const code = char.charCodeAt(0);
-    if (code > 0x7f) throw new RangeError('Not ASCII.');
-    return code;
-  });
-}
+export { ascii } from '@midnight-ntwrk/mn-passport-protocol';

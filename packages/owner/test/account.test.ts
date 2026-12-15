@@ -28,7 +28,7 @@ import {
 } from '@midnight-ntwrk/mn-passport-owner';
 import { lookupWith } from '../dist/account.js';
 import { findAccountWith } from '../dist/find-account.js';
-import { contractPoint } from '../dist/deploy/birth.js';
+import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
 import { AuthorityKey } from '../dist/kernel/index.js';
 import {
   ACTIVATION,

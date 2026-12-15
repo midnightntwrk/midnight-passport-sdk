@@ -38,10 +38,16 @@
       "path": "packages/adapter-names/tsconfig.test.json"
     },
     {
+      "path": "packages/adapter-waas/tsconfig.test.json"
+    },
+    {
       "path": "packages/dev/tsconfig.test.json"
     },
     {
       "path": "examples/passport-page/tsconfig.test.json"
+    },
+    {
+      "path": "examples/dapp-template/tsconfig.test.json"
     }
   ]
 }

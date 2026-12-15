@@ -10,6 +10,8 @@ export interface MetadataEntry {
 /**
  * Each origin of the provider can read the entries: never write a secret in readable form.
  * A write or delete with a stale `revision` rejects with `MetadataConflictError`.
+ * A provider rate limit rejects with `RateLimitedError`. After a write or delete starts, an
+ * abort or a rate limit does not tell if the change landed: read again.
  */
 export interface AccountMetadata {
   readonly maxEntryBytes: number;

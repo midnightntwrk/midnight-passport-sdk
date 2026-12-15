@@ -42,19 +42,53 @@ export {
 } from './send.js';
 export {
   be32,
+  bigEndian,
   deviceChallenge,
   envelopeDigest,
+  grantChallenge,
+  grantOriginHash,
   grindJubjubChallenge,
   JUBJUB_ORDER,
   littleEndian,
   randomJubjubScalar,
+  swapPointEndian,
   type ChallengeContext,
   type DeviceChallenge,
   type DeviceOperation,
   type DeviceOperationArgs,
+  type GrantChallengeContext,
   type ShieldedCoin,
 } from './keys/challenge.js';
+export {
+  grantCallerCommit,
+  grantCommitments,
+  grantObjectCommit,
+  grantScopeArguments,
+  grantSpentCommit,
+  type GrantCommitments,
+  type GrantScopeArguments,
+  type GranteeBinding,
+} from './grants/scope.js';
+export {
+  checkAgentGrantRequest,
+  checkBrowserGrantRequest,
+  jubjubDigestSign,
+  jubjubWireKey,
+  signGrantDigest,
+  type AgentGrantRequestCheck,
+  type BrowserGrantRequestCheck,
+} from './keys/grant-request.js';
 export { StaleNonceError, assertFresh } from './keys/nonce.js';
+export {
+  contractPoint,
+  contractPolicy,
+  liveCounter,
+  liveUseCounter,
+  type ContractPoint,
+  type ContractPolicy,
+  type LiveEntryState,
+  type P256EntryCircuits,
+} from './keys/device-entry.js';
 export {
   createSoftwareKeyProvider,
   type SoftwareJubjubProvider,
@@ -93,7 +127,7 @@ export {
 } from './inbox/entry.js';
 export { walkInbox, type InboxLedger, type InboxWalk } from './inbox/walk.js';
 export { fromHex, toHex } from './hex.js';
-export { NIGHT_COLOR, NIGHT_DECIMALS, formatAmount } from './amount.js';
+export { NIGHT_COLOR, NIGHT_DECIMALS, formatAmount, parseAmount } from './amount.js';
 export { decodeUtf8 } from './utf8.js';
 export {
   AddressError,

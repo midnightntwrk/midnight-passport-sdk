@@ -60,8 +60,11 @@ const HMAC_SECRET = Uint8Array.from([
 /** The authenticator's PRF of an `eval` input. */
 export const prf = (input: Uint8Array): Uint8Array => input.map((byte) => byte ^ 0x5a);
 
-/** An authenticator in memory with one ES256 credential. */
-export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
+/** An authenticator in memory with one ES256 credential. Its client data names `at.origin`. */
+export function fakeAuthenticator(
+  secretKey = new Uint8Array(32).fill(5),
+  at: { readonly origin: string } = site,
+): {
   authenticator: FakeAuthenticator;
   webauthn: WebAuthn;
 } {
@@ -82,7 +85,7 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
       const fields = {
         type: 'webauthn.create',
         challenge: webauthnChallenge(options.challenge),
-        origin,
+        origin: at.origin,
         crossOrigin: false,
       };
       const json = authenticator.createClientData?.(fields) ?? fields;
@@ -115,7 +118,7 @@ export function fakeAuthenticator(secretKey = new Uint8Array(32).fill(5)): {
         0,
         ...(extensions ? HMAC_SECRET : []),
       ]);
-      const plain = webauthnClientData(options.challenge, origin, authenticator.grease);
+      const plain = webauthnClientData(options.challenge, at.origin, authenticator.grease);
       const clientDataJSON = authenticator.getClientData?.(plain) ?? plain;
       const digest = sha256(Buffer.concat([authenticatorData, sha256(clientDataJSON)]));
       const key = authenticator.signingKey ?? secretKey;

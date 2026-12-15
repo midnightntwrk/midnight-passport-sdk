@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,11 +9,19 @@ import { createIndexer } from '../packages/adapter-indexer/dist/index.js';
 import { nodePlatform } from '../packages/adapter-nodejs/dist/index.js';
 import { remoteProver } from '../packages/adapter-prover-remote/dist/index.js';
 import { MANIFEST_FILE, openAccArtifact } from '../packages/contract/dist/index.js';
-import { createSender, proverDisclosure, storeConsentRecord } from '../packages/core/dist/index.js';
+import { buildDeposit, buildOwnerCall, requireDeposited } from '../packages/core/dist/chain.js';
+import {
+  createSender,
+  fromHex,
+  proverDisclosure,
+  storeConsentRecord,
+  webauthnPolicy,
+} from '../packages/core/dist/index.js';
 import {
   createWavePrice,
   grantSpendCircuits,
   Kernel,
+  passkeySigner,
   planBirth,
   prepareSignedBirth,
   registerPasskey,
@@ -39,7 +47,9 @@ import { fakeAuthenticator, site as fakeSite } from '../packages/owner/dist-test
  *   Contract: new (witnesses: object) => import('../packages/owner/dist/index.js').AccBirthModule['contract'],
  *   pureCircuits: import('../packages/owner/dist/index.js').AccLookupModule['pureCircuits'] &
  *     import('../packages/owner/dist/index.js').AccSignedBirthModule['pureCircuits'] &
- *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'],
+ *     import('../packages/owner/dist/index.js').SignedActivationOptions['circuits'] &
+ *     import('../packages/owner/dist/index.js').AccK256Module['pureCircuits'] &
+ *     import('../packages/owner/dist/index.js').AccGrantModule['pureCircuits'],
  *   ledger(data: unknown): AccountState & { enc_key: Uint8Array },
  * }} AccModule
  */
@@ -94,7 +104,7 @@ const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(
  * @param {Uint8Array} bytes
  * @param {Uint8Array} params
  */
-function dustOf(ledger, bytes, params) {
+export function dustOf(ledger, bytes, params) {
   const tx = ledger.Transaction.deserialize('signature', 'proof', 'binding', bytes);
   let paid = 0n;
   for (const intent of tx.intents?.values() ?? []) {
@@ -121,7 +131,10 @@ export async function openLocal() {
   const cache = join(root, 'node_modules/.cache/mn-passport-local');
   await mkdir(cache, { recursive: true });
   const copy = join(cache, `acc-${artifact.binding.manifestHash.slice(0, 16)}.js`);
-  await writeFile(copy, await artifact.read('contract/index.js'));
+  // Test files run at the same time, so another process may import the copy mid-write.
+  const part = `${copy}.${process.pid}`;
+  await writeFile(part, await artifact.read('contract/index.js'));
+  await rename(part, copy);
   const acc = /** @type {AccModule} */ (await importFile(copy));
   const runtime = await import('@midnight-ntwrk/compact-runtime');
 
@@ -214,12 +227,18 @@ async function genesisHash() {
  * holds one account. With `grants: false`, the account is born with no grant-spend set.
  * @param {Local} local
  * @param {(progress: DeployProgress) => void} [onProgress]
- * @param {{ grants?: boolean }} [options]
+ * @param {{ grants?: boolean, update?: string[], at?: { rpId: string, origin: string },
+ *   secretKey?: Uint8Array<ArrayBuffer> }} [options] `update`: circuits that one more update wave adds. `at`:
+ *   the passkey's site. `secretKey`: the passkey's P-256 key, to load it in a browser later.
  */
-export async function birth(local, onProgress, { grants = true } = {}) {
+export async function birth(
+  local,
+  onProgress,
+  { grants = true, update = [], at = fakeSite, secretKey = new Uint8Array(randomBytes(32)) } = {},
+) {
   const { ledger, artifact, acc, verifierKey } = local;
   const { manifest } = artifact;
-  const { authenticator, webauthn } = fakeAuthenticator(randomBytes(32));
+  const { authenticator, webauthn } = fakeAuthenticator(secretKey, at);
   authenticator.prfAtCreate = true;
   const platform = {
     ...nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-local-')) }),
@@ -229,8 +248,8 @@ export async function birth(local, onProgress, { grants = true } = {}) {
   const deviceKeys = memoryDeviceKeys();
   const site = {
     platform,
-    rpId: fakeSite.rpId,
-    origin: fakeSite.origin,
+    rpId: at.rpId,
+    origin: at.origin,
     originLength: manifest.originLength,
     rpName: 'Passport',
     user: { name: 'local', displayName: 'Local' },
@@ -238,7 +257,13 @@ export async function birth(local, onProgress, { grants = true } = {}) {
   const params = await local.indexer.ledgerParameters();
   const keys = new Map();
   const grantSpend = grantSpendCircuits(manifest);
-  for (const circuit of [...manifest.circuits.shared, ...manifest.circuits.p256, ...grantSpend]) {
+  const circuits = [
+    ...manifest.circuits.shared,
+    ...manifest.circuits.p256,
+    ...grantSpend,
+    ...update,
+  ];
+  for (const circuit of circuits) {
     keys.set(circuit, await verifierKey(circuit));
   }
   const price = createWavePrice(ledger, {
@@ -248,9 +273,10 @@ export async function birth(local, onProgress, { grants = true } = {}) {
   });
   const full = planBirth({ manifest, price });
   // The grant-spend set has updates of its own.
-  const plan = grants
+  const base = grants
     ? full
     : { ...full, updates: full.updates.filter((w) => !w.some((c) => grantSpend.includes(c))) };
+  const plan = update.length > 0 ? { ...base, updates: [...base.updates, update] } : base;
   const kernel = new Kernel();
   const born = await prepareSignedBirth({
     ledger,
@@ -320,6 +346,29 @@ export async function birth(local, onProgress, { grants = true } = {}) {
 /** @typedef {Awaited<ReturnType<typeof birth>>} Account */
 
 /**
+ * The account's passkey in a later session: the PRF of one sign-in opens the authority wrap.
+ * @param {Pick<Account, 'record' | 'site'>} account
+ * @returns {import('../packages/owner/dist/index.js').SessionPasskey}
+ */
+export function sessionPasskey({ record, site }) {
+  const credentialId = fromHex(record.passkey?.credentialId ?? '');
+  if (credentialId === undefined || credentialId.length === 0) throw new Error('no passkey');
+  return {
+    readPrf: async ({ first }) => {
+      if (first === undefined) throw new Error('the authority needs the first input');
+      const answer = await site.platform.webauthn.get({
+        rpId: site.rpId,
+        challenge: site.platform.randomBytes(32),
+        allowCredentialIds: [credentialId],
+        prf: { first },
+      });
+      const out = answer.prf?.first;
+      return { ...(out && { first: out }), userVerified: answer.userVerified };
+    },
+  };
+}
+
+/**
  * Pays `proven` through `MN_LOCAL_FUNDER_URL`, whose tokens balance a test deposit, and follows it
  * to `final`. The SDK's sponsor adapter refuses such an answer, because the funder adds inputs.
  * @param {Local} local
@@ -342,4 +391,91 @@ export async function fund(local, proven) {
     { stage: 'paid', bytes, id, submitBy: Date.now() + 50_000 },
     { until: 'final', timeoutMs: TIMEOUT_MS },
   );
+}
+
+/**
+ * Funds a new account and waits for the opening balance.
+ * @param {Local} local
+ * @param {ContractAddress} address
+ * @param {bigint} amount
+ */
+export async function fundNight(local, address, amount) {
+  const color = new Uint8Array(32);
+  const deposit = await buildDeposit({
+    artifact: local.artifact,
+    contract: local.acc.Contract,
+    ledger: local.acc.ledger,
+    indexer: local.indexer,
+    address,
+    deposit: { kind: 'unshielded', color, amount },
+    coinPublicKey: '00'.repeat(32),
+    encryptionPublicKey: '00'.repeat(32),
+    networkId: NETWORK_ID,
+    ttlSeconds: 600,
+  });
+  requireDeposited(
+    await fund(local, await local.prover.prove(deposit.transaction, ['deposit_unshielded'])),
+  );
+  await indexed(
+    local,
+    address,
+    ({ unshielded_balances }) =>
+      unshielded_balances.member(color) && unshielded_balances.lookup(color) === amount,
+  );
+}
+
+/**
+ * The owner's grant calls on `account`, signed by its passkey. `store` holds the origin index;
+ * the account's own store by default.
+ * @param {Local} local
+ * @param {Account} account
+ * @param {import('../packages/core/dist/index.js').LocalStore} [store]
+ */
+export function ownerGrants(local, account, store = account.store) {
+  const { address, record, site } = account;
+  const credentialId = fromHex(record.passkey?.credentialId ?? '');
+  const publicKey = fromHex(record.passkey?.publicKey ?? '');
+  if (!credentialId?.length || !publicKey?.length) throw new Error('no passkey');
+  const signer = passkeySigner({ ...site, credentialId, publicKey, module: local.acc });
+  /** @type {import('../packages/owner/dist/index.js').GrantsInput} */
+  const input = {
+    module: local.acc,
+    address,
+    local: store,
+    indexer: local.indexer,
+    build: (call, options) =>
+      buildOwnerCall(
+        {
+          artifact: local.artifact,
+          contract: local.acc.Contract,
+          ledger: local.acc.ledger,
+          indexer: local.indexer,
+          address,
+          signer,
+          networkId: NETWORK_ID,
+          ttlSeconds: 600,
+          options,
+        },
+        call,
+      ),
+    prover: local.prover,
+    sender: local.sender,
+    originLength: local.artifact.manifest.originLength,
+    randomBytes: (n) => new Uint8Array(randomBytes(n)),
+    timeoutMs: TIMEOUT_MS,
+    sleep,
+  };
+  return { input, rpIdHash: webauthnPolicy(site.rpId, site.origin).rpIdHash };
+}
+
+/** A fresh grantee passkey on the account's own site. */
+export function granteePasskey() {
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({
+    format: 'jwk',
+  });
+  const coordinate = (/** @type {string | undefined} */ c) => Buffer.from(c ?? '', 'base64url');
+  return /** @type {const} */ ({
+    scheme: 'p256',
+    publicKey: new Uint8Array([...coordinate(jwk.x), ...coordinate(jwk.y)]),
+  });
 }

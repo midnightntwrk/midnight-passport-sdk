@@ -1,0 +1,30 @@
+{
+  "name": "@midnight-ntwrk/mn-passport-adapter-waas",
+  "version": "0.0.0",
+  "description": "The wallet-as-a-service adapter of Midnight Passport: a k256 backup key and public account metadata.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/.tsbuildinfo"
+  ],
+  "scripts": {
+    "build": "tsc -b tsconfig.test.json",
+    "test": "node --test \"dist-test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@midnight-ntwrk/mn-passport-core": "workspace:*",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@midnight-ntwrk/mn-passport-dev": "workspace:*"
+  }
+}

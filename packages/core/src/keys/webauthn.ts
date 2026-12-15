@@ -1,5 +1,6 @@
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { toBase64url } from '@midnight-ntwrk/mn-passport-protocol';
 import { RefusalError } from '../refusals.js';
 import type { Authorization } from '../seams/key-provider.js';
 import { ascii, sameBytes } from '../bytes.js';
@@ -45,23 +46,12 @@ export class AssertionProfileError extends RefusalError {
 const ORIGIN = /^[!#-[\]-~]+$/;
 const GREASE =
   ',"other_keys_can_be_added_here":"do not compare clientDataJSON against a template. See https://goo.gl/yabPex"';
-const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 // User present and user verified, alone or with backup eligible, or with backup eligible and backed up.
 const FLAGS: ReadonlySet<number | undefined> = new Set([5, 13, 29]);
 
-function base64url(data: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < data.length; i += 3) {
-    const n = ((data[i] ?? 0) << 16) | ((data[i + 1] ?? 0) << 8) | (data[i + 2] ?? 0);
-    const chars = Math.min(4, Math.ceil(((data.length - i) * 8) / 6));
-    for (let j = 0; j < chars; j++) out += BASE64URL.charAt((n >> (18 - 6 * j)) & 63);
-  }
-  return out;
-}
-
 /** The 43 unpadded base64url characters that carry the challenge in `clientDataJSON`. */
 export function webauthnChallenge(challenge: Uint8Array): string {
-  return base64url(bytes(challenge, 32, 'challenge'));
+  return toBase64url(bytes(challenge, 32, 'challenge'));
 }
 
 /** The contract can rebuild the client data of this origin: its length and its bytes. */
@@ -162,6 +152,8 @@ export function p256SignatureFromDer(der: Uint8Array): Uint8Array {
 
 /** The keys that fit the signature of one assertion, one of them the signer's: often two. */
 export function p256KeyCandidates(assertion: P256Assertion): Uint8Array[] {
+  // The contract takes no other length, so no key fits. A verifier refuses, and does not throw.
+  if (assertion.authenticatorData.length !== 37) return [];
   const digest = webauthnDigest(assertion.authenticatorData, assertion.clientDataJSON);
   const keys: Uint8Array[] = [];
   // Recovery bits 2 and 3 need r + n < p, with odds of about 2^-128.

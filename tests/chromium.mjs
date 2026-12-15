@@ -310,7 +310,7 @@ export async function addAuthenticator(page, verifies) {
 const NAMES = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome'];
 
 /** @returns {string | undefined} */
-function findChromium() {
+export function findChromium() {
   if (process.env.MN_PASSPORT_CHROMIUM) return process.env.MN_PASSPORT_CHROMIUM;
   const dirs = (process.env.PATH ?? '').split(delimiter);
   return NAMES.flatMap((name) => dirs.map((dir) => join(dir, name))).find((path) =>
@@ -346,7 +346,7 @@ export function browserTest(name, run) {
  * @param {string} url
  * @param {string[]} [extraFlags]
  */
-async function openPage(bin, url, extraFlags = []) {
+export async function openPage(bin, url, extraFlags = []) {
   const profile = await mkdtemp(join(tmpdir(), 'mn-passport-chromium-'));
   const flags = [
     '--no-first-run',
@@ -440,6 +440,12 @@ async function openPage(bin, url, extraFlags = []) {
       },
       /** @param {string} method @param {object} [params] */
       send: (method, params) => send(method, params, sessionId),
+      /** Opens `target` in the same tab and waits for its load event. */
+      async navigate(/** @type {string} */ target) {
+        const next = new Promise((resolve) => (loaded = () => resolve(undefined)));
+        await send('Page.navigate', { url: target }, sessionId);
+        await next;
+      },
       close: stop,
     };
   } catch (error) {

@@ -10,6 +10,13 @@ const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 // the literals it searches for.
 const needles = ['midnight:' + 'passport:', 'midnight:' + 'account:', 'midnight:' + 'custody:'];
 const tagModule = join('packages', 'protocol', 'src', 'domain-tags.ts');
+// The grant scope strings share the prefix, but they are names, not tags.
+const exempt = [
+  tagModule,
+  join('packages', 'protocol', 'src', 'grant-scope.ts'),
+  // The vectors spell the tag out, so a wrong constant fails them.
+  join('scripts', 'grant-request-vectors.mjs'),
+];
 
 /**
  * @param {string} dir
@@ -40,7 +47,7 @@ test('the tag prefixes stay inside the tag module', async () => {
   /** @type {string[]} */
   const offenders = [];
   for (const rel of files) {
-    if (rel === tagModule) continue;
+    if (exempt.includes(rel)) continue;
     const text = await readFile(join(repoRoot, rel), 'utf8');
     if (needles.some((needle) => text.includes(needle))) offenders.push(rel);
   }

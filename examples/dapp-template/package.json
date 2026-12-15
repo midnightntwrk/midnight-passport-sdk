@@ -1,0 +1,29 @@
+{
+  "name": "passport-dapp-template",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The dApp to copy: sign in with Passport, ask for a grant, and pay under it. Never published.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b tsconfig.test.json"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnight-ntwrk/mn-passport-adapter-broadcast": "workspace:*",
+    "@midnight-ntwrk/mn-passport-adapter-browser": "workspace:*",
+    "@midnight-ntwrk/mn-passport-adapter-indexer": "workspace:*",
+    "@midnight-ntwrk/mn-passport-adapter-names": "workspace:*",
+    "@midnight-ntwrk/mn-passport-adapter-prover-remote": "workspace:*",
+    "@midnight-ntwrk/mn-passport-connect": "workspace:*",
+    "@midnight-ntwrk/mn-passport-contract": "workspace:*",
+    "@midnight-ntwrk/mn-passport-core": "workspace:*",
+    "@midnightntwrk/ledger-v9": "1.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.7"
+  }
+}

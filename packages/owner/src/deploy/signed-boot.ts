@@ -6,7 +6,11 @@ import {
 } from '@midnight-ntwrk/mn-passport-core';
 import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
 import { ascii, fromHex } from '../bytes.js';
-import { contractPoint, contractPolicy, type ContractPolicy } from './birth.js';
+import {
+  contractPoint,
+  contractPolicy,
+  type ContractPolicy,
+} from '@midnight-ntwrk/mn-passport-core';
 
 /** The signed-bootstrap pure circuits of the compiled ACC module. */
 export interface SignedBootCircuits {

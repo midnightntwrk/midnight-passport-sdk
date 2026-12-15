@@ -9,7 +9,59 @@ export {
   type Deposit,
   type DepositInput,
 } from './coins/deposit.js';
-export { readAccountLedger, type AccountLedger, type AccountLedgerOf } from './inbox/ledger.js';
+export {
+  readAccountLedger,
+  readDeviceLedger,
+  type AccountLedger,
+  type AccountLedgerOf,
+  type DeviceLedger,
+} from './inbox/ledger.js';
+export {
+  checkGrantSpend,
+  grantActiveAt,
+  grantRemaining,
+  listGrants,
+  opensGrant,
+  readGrant,
+  type GrantOpening,
+  type GrantRead,
+  type GrantReadInput,
+  type GrantRecord,
+  type GrantRefusal,
+  type GrantSpend,
+  type GrantStatus,
+  type ListedGrant,
+} from './grants/read.js';
+export {
+  GrantSpendRefusedError,
+  buildGrantSpend,
+  checkHeldGrant,
+  reconcileGrantWithdrawal,
+  withdrawWithGrant,
+  type BuiltGrantSpend,
+  type GrantSpendInput,
+  type GrantWithdrawalSigner,
+  type GrantSpendRefusal,
+  type GrantReconciliation,
+  type GrantWithdrawal,
+  type GrantWithdrawInput,
+  type HeldGrant,
+  type HeldGrantCheck,
+  type HeldGrantCheckInput,
+  type HeldGrantPaymentCheckInput,
+  type UnshieldedGrantSpend,
+} from './grants/spend.js';
+export {
+  GrantAnswerError,
+  checkGrantAnswer,
+  type AskedGrant,
+  type CheckedGrant,
+  type GivenGrant,
+  type GrantAnswerCheck,
+  type GrantAnswerCheckInput,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
+} from './grants/answer.js';
 export { receiveCoins, type ReceiveInput } from './coins/receive.js';
 export {
   AccountMissingError,
@@ -22,6 +74,16 @@ export {
   type OwnerSigner,
   type SignedState,
 } from './coins/withdraw.js';
+export {
+  buildDeviceCall,
+  buildSignedCall,
+  type BuiltSignedCall,
+  type DeviceCall,
+  type K256Authorization,
+  type K256OwnerSigner,
+  type SignedCallInput,
+  type SignedStep,
+} from './coins/signed-call.js';
 export {
   NoCoinLargeEnoughError,
   NotEnoughFundsError,

@@ -79,6 +79,15 @@ export class AccountStateError extends PassportError {
   }
 }
 
+async function deployedCircuits(stateBytes: Uint8Array) {
+  try {
+    return await acc.readDeployedCircuits(stateBytes);
+  } catch (e) {
+    if (e instanceof acc.AccountStateError) throw new AccountStateError();
+    throw e;
+  }
+}
+
 /**
  * Run it before the prompt of a circuit that takes a signature, on the state that the call is
  * built from. A key can change at any time, so a result is never reused.
@@ -89,16 +98,25 @@ export async function checkAccCircuits(
   circuits: readonly string[],
 ): Promise<void> {
   try {
-    const onChain = await acc.readDeployedCircuits(stateBytes);
+    const onChain = await deployedCircuits(stateBytes);
     acc.requireCircuits(artifact.manifest, onChain, circuits);
   } catch (e) {
     if (e instanceof acc.CircuitNotDeployedError)
       throw new CircuitNotDeployedError(e.circuit, e.arm);
     if (e instanceof acc.VerifierKeyMismatchError) throw new VerifierKeyMismatchError(e.circuit);
-    // The runtime's text says nothing that the caller can act on.
-    if (e instanceof acc.AccountStateError) throw new AccountStateError();
     throw e;
   }
+}
+
+/** For a caller with no artifact. It does not compare verifier keys; `buildAccCall` does. */
+export async function requireDeployed(
+  stateBytes: Uint8Array,
+  circuits: readonly string[],
+  arm: acc.AccGroup,
+): Promise<void> {
+  const onChain = await deployedCircuits(stateBytes);
+  const missing = circuits.find((circuit) => !onChain.has(circuit));
+  if (missing !== undefined) throw new CircuitNotDeployedError(missing, arm);
 }
 
 /**

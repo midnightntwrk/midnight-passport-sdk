@@ -204,6 +204,8 @@ Only `owner` uses these adapters.
 7. `owner` and the foundation hold no platform code (`fs`, `window`, `fetch`).
    The platform adapters supply it.
 8. The SDK never compiles or owns the ACC. It consumes the published artifact.
+9. An adapter, `connect` and `mn-passport-agent` may take `mn-passport-dev` as a
+   devDependency, for their tests only. No package ships it.
 
 The workspace lint and the manifest test enforce these rules on each change.
 
@@ -537,8 +539,10 @@ secrets. It does not stop a compromised client from reaching a quorum.
 
 ## Library composition examples
 
-> **Indicative API.** The snippets show which library does what. Signatures are
-> not fixed; each package spec fixes them.
+> **Design sketches.** These examples include proposed packages and methods.
+> For working code, see the [current SDK examples](../README.md#try-the-sdk-from-source).
+> The current agent can use OWS to sign withdrawals under an existing grant.
+> It cannot use OWS to sign a new request.
 
 ### Example 1: onboarding in the Passport app
 
@@ -706,11 +710,12 @@ accounts. Unshielded value goes in through `deposit_unshielded`.
 
 ### Example 7: the protocol messages
 
-`mn-passport-protocol` has no runtime. Both sides of the grant ceremony compile
-against its types, so they cannot drift apart.
+The [protocol package](../packages/protocol/src/index.ts) exports wire types,
+encoders and validators. See the [compatibility matrix](./compatibility.md)
+for supported versions. The sketch below omits the runtime functions.
 
 ```ts
-// @midnight-ntwrk/mn-passport-protocol: types and constants only
+// Illustrative message shapes. Use the package codecs on the wire.
 export const PROTOCOL_VERSION = { major: 2, minor: 0 };
 
 export type Binding =

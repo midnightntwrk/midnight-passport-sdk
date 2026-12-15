@@ -22,7 +22,12 @@
 
 | SDK | `PROTOCOL_VERSION` | Status |
 |---|---|---|
-| dev (unreleased) | 2.0 | First wire version (major.minor). Only a higher major is refused; the full rule is E09.04. |
+| dev (unreleased) | 2.0 | First wire version (major.minor). |
+
+A reader accepts its own major through its supported minor. It refuses other
+majors and newer minors with a typed error before interpreting the payload.
+The grant request, the grant response, and the sign-in carry the version. The
+MIP's whole-number `v` is an older layout and is refused.
 
 ## Binding axis
 

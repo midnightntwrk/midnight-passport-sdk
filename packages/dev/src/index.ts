@@ -27,6 +27,7 @@ export { createStubBroadcast } from './stubs/broadcast.js';
 export { feesContract, type FeesHarness } from './contracts/fees.js';
 export { broadcastContract, type BroadcastHarness } from './contracts/broadcast.js';
 export { createStubIndexer, type StubIndexer } from './stubs/indexer.js';
+export { createStubGrantModule } from './stubs/grant-check.js';
 export {
   createStubPlatform,
   type HttpHandler,
@@ -35,6 +36,17 @@ export {
 } from './stubs/platform.js';
 export { indexerContract, type IndexerHarness } from './contracts/indexer.js';
 export { platformContract, type PlatformHarness } from './contracts/platform.js';
+export {
+  accountMetadataContract,
+  type AccountMetadataHarness,
+} from './contracts/account-metadata.js';
+export {
+  createStubWaas,
+  StubWaasError,
+  type StubWaas,
+  type StubWaasOptions,
+  type StubWaasRawSign,
+} from './stubs/waas.js';
 export {
   createSoftwareP256Provider,
   type SoftwareP256Options,

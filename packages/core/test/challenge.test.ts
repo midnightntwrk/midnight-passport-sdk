@@ -1,9 +1,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
+import { CompactTypeBytes, persistentHash } from '@midnight-ntwrk/compact-runtime';
 import {
   deviceChallenge,
   envelopeDigest,
+  grantOriginHash,
   grindJubjubChallenge,
   JUBJUB_ORDER,
 } from '@midnight-ntwrk/mn-passport-core';
@@ -139,5 +141,24 @@ describe('a value outside its contract type throws RangeError', () => {
     test(name, () => {
       assert.throws(run, RangeError);
     });
+  }
+});
+
+test('the grant origin hash is the contract hash of the padded tag and the origin bytes', () => {
+  const origin = 'https://passport.test';
+  const tag = new CompactTypeBytes(32);
+  const bytes = new CompactTypeBytes(origin.length);
+  const pair = {
+    alignment: () => [...tag.alignment(), ...bytes.alignment()],
+    toValue: ([a, b]: [Uint8Array, Uint8Array]) => [...tag.toValue(a), ...bytes.toValue(b)],
+    fromValue: () => assert.fail('not decoded'),
+  };
+  const padded = new Uint8Array(32);
+  padded.set(Buffer.from(['midnight', 'account', 'grant', 'origin', 'v1'].join(':')));
+  const want = persistentHash(pair, [padded, new Uint8Array(Buffer.from(origin))]);
+  assert.deepEqual(grantOriginHash(origin), want);
+  // A byte the contract's origin check refuses would make the grant unspendable.
+  for (const bad of ['', 'https://bank.example/ü', 'https://a b']) {
+    assert.throws(() => grantOriginHash(bad), RangeError);
   }
 });

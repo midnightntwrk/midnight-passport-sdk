@@ -111,6 +111,7 @@ export function parsePaymentAddress(
   networkId: string,
   want: 'shielded' | 'unshielded',
 ): ShieldedAddress | UnshieldedAddress {
+  if (typeof text !== 'string') throw new AddressError('malformed');
   if (/^(0x)?[0-9a-fA-F]{64}$/.test(text)) throw new AddressError('account');
   const decoded = decode(text);
   if (decoded === undefined) throw new AddressError('malformed');

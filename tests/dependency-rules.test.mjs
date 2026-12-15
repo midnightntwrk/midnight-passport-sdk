@@ -99,15 +99,19 @@ test('an unknown or misnamed package is rejected', () => {
   assert.ok(violations.some((v) => v.startsWith('"protocol" must be named')));
 });
 
-test('an adapter may take dev for its tests, but no package may ship it', () => {
+test('an adapter, connect or agent may take dev for its tests, but no package may ship it', () => {
   const root = workspace({
     dev: {},
     'adapter-indexer': { devDeps: ['dev'] },
     'adapter-broadcast': { deps: ['dev'] },
     connect: { devDeps: ['dev'], refs: [] },
+    agent: { deps: ['dev'], refs: [] },
+    owner: { devDeps: ['dev'], refs: [] },
   });
   const violations = checkWorkspace(root);
   assert.ok(!violations.some((v) => v.startsWith('"adapter-indexer"')));
+  assert.ok(!violations.some((v) => v.startsWith('"connect"')));
   assert.ok(violations.some((v) => v.startsWith('"adapter-broadcast" must not depend on "dev"')));
-  assert.ok(violations.some((v) => v.startsWith('"connect" must not depend on "dev"')));
+  assert.ok(violations.some((v) => v.startsWith('"agent" must not depend on "dev"')));
+  assert.ok(violations.some((v) => v.startsWith('"owner" must not depend on "dev"')));
 });

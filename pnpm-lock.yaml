@@ -51,6 +51,49 @@ importers:
         specifier: 8.3.7
         version: 8.3.7(@types/node@22.20.1)(esbuild@0.28.2)
 
+  examples/dapp-template:
+    dependencies:
+      '@midnight-ntwrk/compact-runtime':
+        specifier: 0.21.0
+        version: 0.21.0
+      '@midnight-ntwrk/mn-passport-adapter-broadcast':
+        specifier: workspace:*
+        version: link:../../packages/adapter-broadcast
+      '@midnight-ntwrk/mn-passport-adapter-browser':
+        specifier: workspace:*
+        version: link:../../packages/adapter-browser
+      '@midnight-ntwrk/mn-passport-adapter-indexer':
+        specifier: workspace:*
+        version: link:../../packages/adapter-indexer
+      '@midnight-ntwrk/mn-passport-adapter-names':
+        specifier: workspace:*
+        version: link:../../packages/adapter-names
+      '@midnight-ntwrk/mn-passport-adapter-prover-remote':
+        specifier: workspace:*
+        version: link:../../packages/adapter-prover-remote
+      '@midnight-ntwrk/mn-passport-connect':
+        specifier: workspace:*
+        version: link:../../packages/connect
+      '@midnight-ntwrk/mn-passport-contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@midnight-ntwrk/mn-passport-core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@midnightntwrk/ledger-v9':
+        specifier: 1.0.2
+        version: 1.0.2
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.1
+        version: 22.20.1
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vite:
+        specifier: 8.3.7
+        version: 8.3.7(@types/node@22.20.1)(esbuild@0.28.2)
+
   examples/passport-page:
     dependencies:
       '@midnight-ntwrk/mn-passport-contract':
@@ -149,6 +192,22 @@ importers:
         specifier: workspace:*
         version: link:../dev
 
+  packages/adapter-waas:
+    dependencies:
+      '@midnight-ntwrk/mn-passport-core':
+        specifier: workspace:*
+        version: link:../core
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
+    devDependencies:
+      '@midnight-ntwrk/mn-passport-dev':
+        specifier: workspace:*
+        version: link:../dev
+
   packages/agent:
     dependencies:
       '@midnight-ntwrk/mn-passport-contract':
@@ -160,6 +219,10 @@ importers:
       '@midnight-ntwrk/mn-passport-protocol':
         specifier: workspace:*
         version: link:../protocol
+    devDependencies:
+      '@midnight-ntwrk/mn-passport-dev':
+        specifier: workspace:*
+        version: link:../dev
 
   packages/connect:
     dependencies:
@@ -172,6 +235,10 @@ importers:
       '@midnight-ntwrk/mn-passport-protocol':
         specifier: workspace:*
         version: link:../protocol
+    devDependencies:
+      '@midnight-ntwrk/mn-passport-dev':
+        specifier: workspace:*
+        version: link:../dev
 
   packages/contract:
     dependencies:
@@ -211,6 +278,9 @@ importers:
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
 
   packages/owner:
     dependencies:
@@ -234,7 +304,14 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
 
-  packages/protocol: {}
+  packages/protocol:
+    dependencies:
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
 
 packages:
 
