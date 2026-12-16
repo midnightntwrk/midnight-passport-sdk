@@ -1,4 +1,4 @@
-import type { JubjubPoint, Secp256r1Point } from '@midnight-ntwrk/compact-runtime';
+import type { JubjubPoint, Secp256r1Point } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   sameBytes,
   type ContractAddress,

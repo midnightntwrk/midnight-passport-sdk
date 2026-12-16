@@ -48,7 +48,7 @@ const HERE = fileURLToPath(import.meta.url);
 const COMMONJS_SHIMS = ['buffer'];
 // Vite skips a link of the chain that it cannot resolve, and goes on from the folder before it.
 const PREBUNDLE = [
-  `${SELF} > @midnight-ntwrk/compact-runtime > object-inspect`,
+  `${SELF} > @midnightntwrk/midnight-js-protocol > @midnight-ntwrk/compact-runtime > object-inspect`,
   ...COMMONJS_SHIMS.map((name) => `${SELF} > ${name}`),
   // The SDK imports it late. Found after the scan, it makes Vite reload the page.
   `${SELF} > @midnight-ntwrk/mn-passport-core/chain`,

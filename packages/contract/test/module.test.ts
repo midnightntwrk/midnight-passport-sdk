@@ -10,7 +10,7 @@ import {
   createConstructorContext,
   ecMulGenerator,
   sampleContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   ACC_MODULE_FILE,
   AccountStateError,

@@ -8,7 +8,7 @@ import {
   generateKeyPairSync,
   hkdfSync,
 } from 'node:crypto';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   createCoinStore,
   deriveInboxKey,

@@ -35,7 +35,7 @@ export async function readDeployedCircuits(
   stateBytes: Uint8Array,
 ): Promise<ReadonlyMap<string, string>> {
   // Loaded here, so that opening the artifact loads no WASM.
-  const { ContractState } = await import('@midnight-ntwrk/compact-runtime');
+  const { ContractState } = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   let state: InstanceType<typeof ContractState>;
   try {
     state = ContractState.deserialize(stateBytes);

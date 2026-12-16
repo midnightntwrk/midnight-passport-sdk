@@ -22,7 +22,7 @@ export type ResolveEntry = (name: string, from: string) => Promise<string>;
 
 // Each chain ends at the package whose browser entry imports a WASM file.
 const RUNTIMES = [
-  ['@midnight-ntwrk/compact-runtime', '@midnightntwrk/onchain-runtime-v4'],
+  ['@midnightntwrk/midnight-js-protocol/v9/compact-runtime', '@midnightntwrk/onchain-runtime-v4'],
   ['@midnightntwrk/ledger-v9'],
 ];
 
@@ -30,6 +30,7 @@ const RUNTIME_PACKAGES = new Set(RUNTIMES.map((chain) => chain[chain.length - 1]
 
 /** This package and the runtimes: each one imports a WASM file or the WASM list. */
 export const WASM_PACKAGES: readonly string[] = [
+  '@midnight-ntwrk/compact-runtime',
   '@midnight-ntwrk/mn-passport-adapter-browser',
   ...new Set(RUNTIMES.flat()),
 ];

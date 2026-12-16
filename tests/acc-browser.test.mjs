@@ -22,7 +22,7 @@ window.result = (async () => {
   const artifact = await openAccArtifact(read);
   const acc = await loadAccModule(artifact, () => import(${JSON.stringify(module)}));
   const { Contract, pureCircuits } = await import(${JSON.stringify(module)});
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   const bytes = (fill, length = 32) => new Uint8Array(length).fill(fill);
   const policy = { rp_id_hash: bytes(2), origin: bytes(0x61, 21) };
   const pk = pureCircuits.compute_public_point_with_p256(7n);

@@ -123,13 +123,14 @@ export function buildManifest(dir, { commit, zkir }) {
 const pinSource = (hash) =>
   `// Written by scripts/acc-pin.mjs. The SHA-256 of packages/contract/generated/passport-manifest.json.\nexport const ACC_MANIFEST_SHA256 =\n  '${hash}';\n`;
 
-/** The pin table: docs/compatibility.md for the compiler, the root package.json for the runtime. */
+/** The pin table: docs/compatibility.md for the compiler, the ledger 9 protocol for the runtime. */
 export function pinnedToolchain() {
   const docs = readFileSync(join(ROOT, 'docs/compatibility.md'), 'utf8');
   const compiler = /^\| Compact toolchain \| (\S+) \|/m.exec(docs)?.[1];
-  /** @type {{ devDependencies: Record<string, string | undefined> }} */
-  const pkg = readJson(join(ROOT, 'package.json'));
-  const runtime = pkg.devDependencies['@midnight-ntwrk/compact-runtime'];
+  // The ledger 9 protocol pins the runtime imported by the generated ACC.
+  /** @type {{ dependencies: Record<string, string | undefined> }} */
+  const pkg = readJson(join(ROOT, 'node_modules/@midnightntwrk/midnight-js-protocol/package.json'));
+  const runtime = pkg.dependencies['@midnight-ntwrk/compact-runtime'];
   if (!compiler || !runtime) throw new Error('the pin table has no compiler or runtime row');
   return { compiler, runtime };
 }

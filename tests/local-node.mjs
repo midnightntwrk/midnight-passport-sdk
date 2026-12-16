@@ -136,7 +136,7 @@ export async function openLocal() {
   await writeFile(part, await artifact.read('contract/index.js'));
   await rename(part, copy);
   const acc = /** @type {AccModule} */ (await importFile(copy));
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
 
   const platform = nodePlatform({ storeDir: await mkdtemp(join(tmpdir(), 'mn-local-')) });
   const indexer = createIndexer({

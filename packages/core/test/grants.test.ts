@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ContractOperation, ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractOperation, ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
 import {
   AddressError,

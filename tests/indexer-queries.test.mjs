@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const OWNER = 'packages/adapter-indexer/';
 
 const CLIENTS =
-  /["'](@midnight-ntwrk\/midnight-js-indexer-public-data-provider|@apollo\/client|graphql|graphql-ws|graphql-request|urql)(\/[^"']*)?["']/;
+  /["'](@midnight-?ntwrk\/midnight-js-indexer-public-data-provider|@apollo\/client|graphql|graphql-ws|graphql-request|urql)(\/[^"']*)?["']/;
 // The indexer's root fields with a GraphQL argument value, and its own input types.
 const QUERY =
   /\b(contractActions?|contract|transactions|blocks?)\s*\(\s*(address|offset)\s*:\s*[$"{]|\b(HexEncoded|TransactionOffset|BlockOffset)!?\s*[),]/;
@@ -58,7 +58,7 @@ const outside = 'packages/core/src/x.ts';
 const forbidden = [
   [
     'the midnight-js indexer provider',
-    "import { x } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';",
+    "import { x } from '@midnightntwrk/midnight-js-indexer-public-data-provider';",
   ],
   ['a GraphQL client', "const ws = await import('graphql-ws');"],
   ['a contract query', 'const q = `query { contract(address: $a) { state } }`;'],

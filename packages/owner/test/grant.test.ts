@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { ContractOperation, ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractOperation, ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import { processLock, toHex, webauthnPolicy } from '@midnight-ntwrk/mn-passport-core';
 import { readGrant } from '@midnight-ntwrk/mn-passport-core/chain';
 import {

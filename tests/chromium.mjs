@@ -66,7 +66,7 @@ export const appBuild = {
       'packages/adapter-browser/dist/index.js',
     ),
   },
-  nodePaths: [join(root, 'packages/adapter-browser/node_modules')],
+  nodePaths: [join(root, 'packages/adapter-browser/node_modules'), join(root, 'node_modules')],
   loader: /** @type {Record<string, import('esbuild').Loader>} */ ({ '.wasm': 'file' }),
 };
 

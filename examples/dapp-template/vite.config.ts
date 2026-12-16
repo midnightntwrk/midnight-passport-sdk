@@ -87,7 +87,7 @@ export default defineConfig(() => {
     // The compiled contract lives outside the project, so it must use this project's runtimes.
     resolve: {
       alias: { 'passport-acc-contract': join(ACC_DIR, 'contract/index.js') },
-      dedupe: ['@midnight-ntwrk/compact-runtime', '@midnightntwrk/ledger-v9'],
+      dedupe: ['@midnightntwrk/midnight-js-protocol/v9/compact-runtime', '@midnightntwrk/ledger-v9'],
     },
     define: { __DAPP_CONFIG__: JSON.stringify(config) },
     plugins: [passportWasm(), accFiles()],

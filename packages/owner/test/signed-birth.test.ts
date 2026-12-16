@@ -464,7 +464,7 @@ test(
       'deposit_unshielded',
     ]);
     // The module reads state through compact-runtime, a different WASM instance from the ledger's.
-    const runtime = await import('@midnight-ntwrk/compact-runtime');
+    const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
     const state = compiled.ledger(
       runtime.ContractState.deserialize(deploy.initialState.serialize()).data,
     );

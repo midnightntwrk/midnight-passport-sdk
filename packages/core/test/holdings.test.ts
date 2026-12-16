@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { x25519 } from '@noble/curves/ed25519.js';
-import { ContractState as RuntimeState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState as RuntimeState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   IndexerUnreachableError,
   NIGHT_COLOR,

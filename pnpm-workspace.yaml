@@ -8,3 +8,7 @@ minimumReleaseAge: 10080
 blockExoticSubdeps: true
 # Updates may never weaken these settings.
 trustPolicy: no-downgrade
+
+# The pinned compiler emits a bare runtime import in the generated ACC and counter fixtures.
+publicHoistPattern:
+  - '@midnight-ntwrk/compact-runtime'

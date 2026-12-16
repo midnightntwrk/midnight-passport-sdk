@@ -1,4 +1,4 @@
-import type { JubjubPoint } from '@midnight-ntwrk/compact-runtime';
+import type { JubjubPoint } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   be32,
   type DeviceKey,

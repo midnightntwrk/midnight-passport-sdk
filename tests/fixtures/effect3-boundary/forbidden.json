@@ -8,15 +8,15 @@
   {
     "label": "compact-js",
     "path": "packages/core/src/x.ts",
-    "source": "import { CompiledContract } from '@midnight-ntwrk/compact-js';",
-    "found": ["\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
+    "source": "import { CompiledContract } from '@midnightntwrk/compact-js';",
+    "found": ["\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
   },
   {
     "label": "a compact-js subpath",
     "path": "packages/core/src/x.ts",
-    "source": "import * as E from '@midnight-ntwrk/compact-js/effect';",
+    "source": "import * as E from '@midnightntwrk/compact-js/effect';",
     "found": [
-      "\"@midnight-ntwrk/compact-js/effect\" is Effect 3; import it only in the adapter file"
+      "\"@midnightntwrk/compact-js/effect\" is Effect 3; import it only in the adapter file"
     ]
   },
   {
@@ -28,36 +28,36 @@
   {
     "label": "an inner midnight-js package",
     "path": "packages/core/src/x.ts",
-    "source": "import { deployContract } from '@midnight-ntwrk/midnight-js-contracts';",
+    "source": "import { deployContract } from '@midnightntwrk/midnight-js-contracts';",
     "found": [
-      "\"@midnight-ntwrk/midnight-js-contracts\" is Effect 3; import it only in the adapter file"
+      "\"@midnightntwrk/midnight-js-contracts\" is Effect 3; import it only in the adapter file"
     ]
   },
   {
     "label": "a named Effect 3 value",
     "path": "packages/core/src/x.ts",
-    "source": "import { asEffectOption } from '@midnight-ntwrk/midnight-js/types';",
-    "found": ["\"asEffectOption\" from \"@midnight-ntwrk/midnight-js/types\" has an Effect 3 type"]
+    "source": "import { asEffectOption } from '@midnightntwrk/midnight-js/types';",
+    "found": ["\"asEffectOption\" from \"@midnightntwrk/midnight-js/types\" has an Effect 3 type"]
   },
   {
     "label": "a whole module",
     "path": "packages/core/src/x.ts",
-    "source": "import * as types from '@midnight-ntwrk/midnight-js/types';",
+    "source": "import * as types from '@midnightntwrk/midnight-js/types';",
     "found": [
-      "import named values from \"@midnight-ntwrk/midnight-js/types\", not the whole module"
+      "import named values from \"@midnightntwrk/midnight-js/types\", not the whole module"
     ]
   },
   {
     "label": "a re-export",
     "path": "packages/core/src/x.ts",
-    "source": "export { types } from '@midnight-ntwrk/midnight-js';",
-    "found": ["\"types\" from \"@midnight-ntwrk/midnight-js\" has an Effect 3 type"]
+    "source": "export { types } from '@midnightntwrk/midnight-js';",
+    "found": ["\"types\" from \"@midnightntwrk/midnight-js\" has an Effect 3 type"]
   },
   {
     "label": "a dynamic import",
     "path": "packages/core/src/x.ts",
-    "source": "await import('@midnight-ntwrk/compact-js');",
-    "found": ["\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
+    "source": "await import('@midnightntwrk/compact-js');",
+    "found": ["\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
   },
   {
     "label": "effect outside core",
@@ -68,30 +68,30 @@
   {
     "label": "a default import",
     "path": "packages/core/src/x.ts",
-    "source": "import types from '@midnight-ntwrk/midnight-js/types';",
+    "source": "import types from '@midnightntwrk/midnight-js/types';",
     "found": [
-      "import named values from \"@midnight-ntwrk/midnight-js/types\", not the whole module"
+      "import named values from \"@midnightntwrk/midnight-js/types\", not the whole module"
     ]
   },
   {
     "label": "an export star",
     "path": "packages/core/src/x.ts",
-    "source": "export * from '@midnight-ntwrk/midnight-js/protocol/v9';",
+    "source": "export * from '@midnightntwrk/midnight-js/protocol/v9';",
     "found": [
-      "import named values from \"@midnight-ntwrk/midnight-js/protocol/v9\", not the whole module"
+      "import named values from \"@midnightntwrk/midnight-js/protocol/v9\", not the whole module"
     ]
   },
   {
     "label": "an import type",
     "path": "packages/core/src/x.ts",
-    "source": "type C = import('@midnight-ntwrk/compact-js').CompiledContract;",
-    "found": ["\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
+    "source": "type C = import('@midnightntwrk/compact-js').CompiledContract;",
+    "found": ["\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
   },
   {
     "label": "an import equals",
     "path": "packages/core/src/x.ts",
-    "source": "import cj = require('@midnight-ntwrk/compact-js');",
-    "found": ["\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
+    "source": "import cj = require('@midnightntwrk/compact-js');",
+    "found": ["\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
   },
   {
     "label": "node:module",
@@ -108,10 +108,10 @@
   {
     "label": "a namespace of module",
     "path": "packages/core/src/x.ts",
-    "source": "import * as m from 'module';\nm.createRequire(import.meta.url)('@midnight-ntwrk/compact-js');",
+    "source": "import * as m from 'module';\nm.createRequire(import.meta.url)('@midnightntwrk/compact-js');",
     "found": [
       "\"module\" can load any module; use it only in the adapter file",
-      "\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file"
+      "\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file"
     ]
   },
   {
@@ -126,16 +126,16 @@
   {
     "label": "a loader used before its declaration",
     "path": "packages/core/src/x.ts",
-    "source": "const cj = load('@midnight-ntwrk/compact-js');\nvar load = process.getBuiltinModule('module').createRequire(import.meta.url);",
+    "source": "const cj = load('@midnightntwrk/compact-js');\nvar load = process.getBuiltinModule('module').createRequire(import.meta.url);",
     "found": [
-      "\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file",
+      "\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file",
       "\"module\" can load any module; use it only in the adapter file"
     ]
   },
   {
     "label": "a tagged template",
     "path": "packages/core/src/x.ts",
-    "source": "r`@midnight-ntwrk/compact-js`;",
-    "found": ["\"@midnight-ntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
+    "source": "r`@midnightntwrk/compact-js`;",
+    "found": ["\"@midnightntwrk/compact-js\" is Effect 3; import it only in the adapter file"]
   }
 ]

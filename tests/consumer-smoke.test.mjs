@@ -19,7 +19,7 @@ import { parseJson } from '../scripts/json.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 // Without a pin, corepack fetches the newest pnpm, and that release can be under the cooldown.
 const { packageManager, devDependencies } =
-  /** @type {{ packageManager: string, devDependencies: { '@midnight-ntwrk/midnight-js': string } }} */ (
+  /** @type {{ packageManager: string, devDependencies: { '@midnightntwrk/midnight-js': string } }} */ (
     parseJson(readFileSync(join(root, 'package.json'), 'utf8'))
   );
 const PACKED = [
@@ -38,7 +38,7 @@ const rootSetting = (file, pattern) => {
 const AGE_MINUTES = Number(rootSetting('pnpm-workspace.yaml', /^minimumReleaseAge:\s*(\d+)\s*$/m));
 const NPM_AGE_DAYS = rootSetting('.npmrc', /^min-release-age\s*=\s*(\d+)\s*$/m);
 const MIDNIGHT_JS = {
-  '@midnight-ntwrk/midnight-js': devDependencies['@midnight-ntwrk/midnight-js'],
+  '@midnightntwrk/midnight-js': devDependencies['@midnightntwrk/midnight-js'],
 };
 const INSTALL = {
   npm: ['install', '--ignore-scripts', '--no-audit', '--no-fund'],

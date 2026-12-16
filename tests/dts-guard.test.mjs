@@ -12,7 +12,7 @@ const BANNED = [
   /^effect(\/|$)/,
   /^@effect\//,
   /^rxjs(\/|$)/,
-  /^@midnight-ntwrk\/(midnight-js|compact-js|platform-js)/,
+  /^@midnight-?ntwrk\/(midnight-js(?!-protocol\/v9\/compact-runtime$)|compact-js|platform-js)/,
   /^@midnightntwrk\/wallet-sdk-/,
   /node_modules/,
 ];
@@ -130,7 +130,7 @@ test('the guard fails on each banned package that a public type imports', () => 
       'effect',
       '@effect/platform',
       'rxjs',
-      '@midnight-ntwrk/midnight-js/types',
+      '@midnightntwrk/midnight-js/types',
       '@midnightntwrk/wallet-sdk-facade',
     ].map((name) => `tests/fixtures/dts-guard/leaky/inner.d.ts: a public type imports "${name}"`),
   );

@@ -16,11 +16,11 @@ const ADAPTER_FILES = new Set([
 
 const MODULE_LISTS = ['builtinModules', 'isBuiltin'];
 
-// The SDK pins only the midnight-js umbrella, so its inner packages are banned too.
+// The SDK pins the umbrella, its types and the ledger 9 runtime, so its inner packages are banned too.
 const BANNED_SPECIFIERS = [
   /^@effect\//,
-  /^@midnight-ntwrk\/(compact-js|platform-js)(\/|$)/,
-  /^@midnight-ntwrk\/midnight-js-/,
+  /^@midnight-?ntwrk\/(compact-js|platform-js)(\/|$)/,
+  /^@midnight-?ntwrk\/midnight-js-(?!protocol\/v9\/compact-runtime$|types$)/,
 ];
 
 /**
@@ -147,15 +147,15 @@ for (const { label, path, source, found } of forbidden) {
 test('the boundary test passes on allowed imports', () => {
   const text = [
     "import { Effect } from 'effect';",
-    "import { deployContract } from '@midnight-ntwrk/midnight-js/contracts';",
-    "import { MidnightJsError } from '@midnight-ntwrk/midnight-js';",
+    "import { deployContract } from '@midnightntwrk/midnight-js/contracts';",
+    "import { MidnightJsError } from '@midnightntwrk/midnight-js';",
     "import { builtinModules } from 'node:module';",
   ].join('\n');
   assert.deepEqual(checkSource(outside, text), []);
   assert.deepEqual(
     checkSource(
       'packages/core/src/midnight-js.ts',
-      "import * as E from '@midnight-ntwrk/compact-js';",
+      "import * as E from '@midnightntwrk/compact-js';",
     ),
     [],
   );

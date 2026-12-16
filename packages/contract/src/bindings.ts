@@ -62,7 +62,7 @@ export async function openAccBuild<M extends CompiledAcc>(
   const artifact = await openAccArtifact(read);
   const module = await load(artifact);
   checkedModule(artifact, module);
-  const { ContractState } = await import('@midnight-ntwrk/compact-runtime');
+  const { ContractState } = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   const readFor = (row: BindingRow) =>
     row.manifestHash === artifact.binding.manifestHash ? read : historical(row);
   verified.set(readFor, artifact);

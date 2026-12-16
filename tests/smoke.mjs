@@ -1,9 +1,9 @@
 // The caller imports the runtimes after `loadRuntimes()`, because a browser cannot import them before it.
 
 /**
- * @typedef {typeof import('@midnight-ntwrk/compact-runtime')} Runtime
+ * @typedef {typeof import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime')} Runtime
  * @typedef {typeof import('../packages/adapter-nodejs/node_modules/@midnightntwrk/ledger-v9/ledger-v9.js')} Ledger
- * @typedef {import('@midnight-ntwrk/compact-runtime').CircuitContext<object>} CircuitContext
+ * @typedef {import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime').CircuitContext<object>} CircuitContext
  * @typedef {{
  *   initialState(context: ReturnType<Runtime['createConstructorContext']>): Promise<{
  *     currentContractState: { serialize(): Uint8Array },

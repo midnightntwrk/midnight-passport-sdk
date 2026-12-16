@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { ContractState as RuntimeState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState as RuntimeState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   Event,
   ZswapChainState,
