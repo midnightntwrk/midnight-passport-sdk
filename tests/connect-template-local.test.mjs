@@ -11,6 +11,8 @@ import { checkBrowserGrantRequest, encodePaymentAddress } from '../packages/core
 import { addAuthenticator, bundle, findChromium, openPage } from './chromium.mjs';
 import {
   AUTHORIZER_PAGE,
+  passportHost,
+  passportTls,
   grantBuild,
   ownerCredential,
   serveOrigin,
@@ -25,7 +27,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const TEMPLATE = join(root, 'examples/dapp-template');
 const DAPP = 'http://localhost:5197';
 // The same length as the origin the other ceremony tests use: the build fixes the length.
-const PASSPORT = 'http://localhost:5198';
+const PASSPORT = `https://${passportHost}:5198`;
 const NAME = 'alice.passport.night';
 const bin = findChromium();
 const seconds = (/** @type {number} */ ms) => Math.round(ms / 100) / 10;
@@ -114,8 +116,10 @@ test(
     /** @type {string[]} */
     const log = [];
     const passportBundle = await bundle(AUTHORIZER_PAGE, [passportWasm()], grantBuild);
+    const { tls, flags } = passportTls();
     const passport = await serveOrigin({
       port: 5198,
+      tls,
       outdir: passportBundle.outdir,
       pages: ['/grant', '/signin'],
       log,
@@ -143,7 +147,7 @@ test(
       },
     });
     try {
-      page = await openPage(bin, `${DAPP}/`);
+      page = await openPage(bin, `${DAPP}/`, flags);
       const authenticatorId = await addAuthenticator(page, true);
       await until(page, `${text('account')} === 'none'`, 300_000);
 
@@ -164,7 +168,7 @@ test(
       // 2. Passport onboards the user in the same visit, then issues the grant.
       started = Date.now();
       account = await birth(local, undefined, {
-        at: { rpId: 'localhost', origin: PASSPORT },
+        at: { rpId: passportHost, origin: PASSPORT },
         secretKey: ownerKey,
       });
       registry.set(NAME, account.address);

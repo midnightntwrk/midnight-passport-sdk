@@ -24,7 +24,7 @@ window.result = (async () => {
   const { Contract, pureCircuits } = await import(${JSON.stringify(module)});
   const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   const bytes = (fill, length = 32) => new Uint8Array(length).fill(fill);
-  const policy = { rp_id_hash: bytes(2), origin: bytes(0x61, 21) };
+  const policy = { rp_id_hash: bytes(2), origin: bytes(0x61, artifact.binding.originLength) };
   const pk = pureCircuits.compute_public_point_with_p256(7n);
   const { currentContractState } = await new Contract({ held_coin: () => undefined }).initialState(
     runtime.createConstructorContext({}, '00'.repeat(32)),

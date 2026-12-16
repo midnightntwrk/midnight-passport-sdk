@@ -132,7 +132,7 @@ interface KeyProvider {
 
 | Key provider | Scheme | Usual registration | Lives in |
 |---|---|---|---|
-| Passkey on secp256r1 | p256, `wa-json134-or-chrome243` WebAuthn profile only | Device or grant | `owner`, `connect` |
+| Passkey on secp256r1 | p256, `wa-json149-or-chrome258` WebAuthn profile only | Device or grant | `owner`, `connect` |
 | Embedded wallet of a WaaS provider | k256, envelope 0 | Device: an optional backup owner key | `adapter-waas` |
 | Midnight connector wallet | k256, envelope 1 (`signData` with `ecdsa_secp256k1_sha256`) | Device, or a read-only grant | `owner`, `connect` |
 | dApp per-origin key | JubJub, k256 (envelope 0), or p256 | Grant | `connect` |
@@ -241,7 +241,7 @@ a different dApp.
 
 ### Passkey devices
 
-A passkey is a device on the p256 arm only, in the `wa-json134-or-chrome243`
+A passkey is a device on the p256 arm only, in the `wa-json149-or-chrome258`
 WebAuthn profile. Its key stays in the authenticator, and only a WebAuthn
 assertion reaches the page. The profile limits the `clientDataJSON` and the
 origin (requirements, "Keys").

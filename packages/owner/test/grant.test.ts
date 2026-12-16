@@ -318,7 +318,7 @@ test(
         },
       },
     };
-    const other = 'https://passport.tesu';
+    const other = 'https://staging.midnightpassport.com';
     await Promise.all([
       issueGrant(input, { origin: site.origin, grantee: p256(0), scope }),
       issueGrant(input, { origin: other, grantee: p256(1), scope }),

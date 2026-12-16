@@ -85,9 +85,10 @@ const replacer = (_key, value) =>
 /** @param {string} dir */
 async function generate(dir) {
   const manifestText = readFileSync(MANIFEST_PATH);
-  const { files } = /** @type {{ files: Record<string, { sha256: string }> }} */ (
-    parseJson(manifestText.toString('utf8'))
-  );
+  const { files, originLength } =
+    /** @type {{ originLength: number, files: Record<string, { sha256: string }> }} */ (
+      parseJson(manifestText.toString('utf8'))
+    );
   const modulePath = join(dir, 'contract/index.js');
   if (pinOf(readFileSync(modulePath)) !== files['contract/index.js']?.sha256) {
     throw new Error(`${modulePath}: not the pinned module`);
@@ -206,8 +207,10 @@ async function generate(dir) {
   // The circuit refuses an origin byte outside 33 to 126, a quote, or a backslash.
   const originChars = [...Array(94).keys()].map((i) => i + 33).filter((b) => b !== 34 && b !== 92);
   const origins = [
-    'https://passport.test',
-    String.fromCharCode(...randomBytes(21).map((b) => originChars[b % originChars.length] ?? 33)),
+    'https://preview.midnightpassport.com',
+    String.fromCharCode(
+      ...randomBytes(originLength).map((b) => originChars[b % originChars.length] ?? 33),
+    ),
   ];
   const webauthn = [...MODES, 'random', 'random'].flatMap((mode) => {
     const challenge = bytesOf(/** @type {Mode} */ (mode), 32);

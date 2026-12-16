@@ -34,7 +34,7 @@ MIP's whole-number `v` is an older layout and is refused.
 <!-- Generated from BINDINGS. After a build, run: node packages/contract/dist-test/binding-rows.js -->
 | SDK | ACC binding | Compact CLI | Compiler | Manifest hash | Origin length | Language | Runtime (`@midnight-ntwrk/compact-runtime`) | zkir | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| dev (unreleased) | passport `941b1b3` | — | 0.36.1 | `dbdc33aa…` | 21 | 0.28.0 | 0.21.0 | zkir-3.2.1 (7a51b3385bbf) | current |
+| dev (unreleased) | passport `ad49262` | — | 0.36.1 | `86f112a7…` | 36 | 0.28.0 | 0.21.0 | zkir-3.2.1 (7a51b3385bbf) | current |
 <!-- End of the generated rows. -->
 
 `BINDINGS` in `mn-passport-contract` owns these rows, and a test fails when
@@ -43,13 +43,14 @@ older builds, or `unsupported`. `identifyBinding` gives the status, and it
 rejects an account that matches no row or more than one row. Nothing checks
 the status before a call yet.
 
-The binding `941b1b3` is provisional. It is built with compactf-0.36.1, which
-alone reproduces `--check` (ADR 0004). It adds the signed bootstrap, and the
-SDK births in mode 1 only (ADR 0016).
+The binding `ad49262` uses the 36-byte WebAuthn origin profile for
+`https://preview.midnightpassport.com` and `https://staging.midnightpassport.com`.
+Build it with compactf-0.36.1 (ADR 0004). The SDK creates accounts in signed
+bootstrap mode 1 (ADR 0016).
 
-The earlier binding `6497e22` (spec version 3) is unsupported and has no row.
-Its accounts exist only on dev networks, and `identifyBinding` rejects them as
-unknown.
+The earlier development bindings `941b1b3` (21-byte origins) and `6497e22`
+have no row. Keep the matching SDK and contract artifacts for accounts on
+those builds. Changing the origin does not migrate an account.
 
 The `Compiler`, `Manifest hash`, and `Origin length` columns are the three
 fields of `BindingVersion` (`mn-passport-contract`). The manifest hash commits

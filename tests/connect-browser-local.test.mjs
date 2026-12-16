@@ -9,6 +9,8 @@ import { fromHex, toHex } from '../packages/core/dist/index.js';
 import { bundle, findChromium, openPage } from './chromium.mjs';
 import {
   AUTHORIZER_PAGE,
+  passportHost,
+  passportTls,
   grantBuild,
   dappPage,
   ownerCredential,
@@ -19,7 +21,7 @@ import {
 import { birth, localSkip, openLocal } from './local-node.mjs';
 
 const DAPP = 'http://localhost:5281';
-const AUTHORIZER = 'http://localhost:5282';
+const AUTHORIZER = `https://${passportHost}:5282`;
 const bin = findChromium();
 const seconds = (/** @type {number} */ from) => Math.round((Date.now() - from) / 100) / 10;
 
@@ -36,7 +38,7 @@ test(
     const ownerKey = new Uint8Array(randomBytes(32));
     let started = Date.now();
     const account = await birth(local, undefined, {
-      at: { rpId: 'localhost', origin: AUTHORIZER },
+      at: { rpId: passportHost, origin: AUTHORIZER },
       secretKey: ownerKey,
     });
     const { address } = account;
@@ -63,10 +65,12 @@ test(
       iss: AUTHORIZER,
       page: () => page,
     });
+    const { tls, flags } = passportTls();
     const servers = [
       await serveOrigin({ port: 5281, outdir: dappBundle.outdir, pages: ['/', '/cb'], log }),
       await serveOrigin({
         port: 5282,
+        tls,
         outdir: authorizerBundle.outdir,
         pages: ['/grant'],
         log,
@@ -79,7 +83,7 @@ test(
       }),
     ];
     try {
-      page = await openPage(bin, `${DAPP}/`);
+      page = await openPage(bin, `${DAPP}/`, flags);
       const { signCounts } = await ownerCredential(page, account, ownerKey);
       const now = () => Math.floor(Date.now() / 1000);
       const expiresAt = now() + 86_400;

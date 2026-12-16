@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { createECDH, createPrivateKey } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { createServer as httpsServer } from 'node:https';
+import { createECDH, createPrivateKey, createHash, createPublicKey } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -175,6 +177,44 @@ export const dappPage = (at) => `
   }
 `;
 
+// A four-digit port gives the ACC its 36-byte origin. Trust only this test's ephemeral key.
+export const passportHost = 'passport.localhost.test';
+export function passportTls() {
+  const pem = execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:prime256v1',
+      '-nodes',
+      '-keyout',
+      '-',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=' + passportHost,
+      '-addext',
+      'subjectAltName=DNS:' + passportHost,
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  const cert = pem.slice(pem.indexOf('-----BEGIN CERTIFICATE-----'));
+  const publicKey = createPublicKey(cert);
+  const pin = createHash('sha256')
+    .update(publicKey.export({ type: 'spki', format: 'der' }))
+    .digest('base64');
+  return {
+    tls: { key: pem, cert },
+    flags: [
+      '--host-resolver-rules=MAP ' + passportHost + ' localhost',
+      '--ignore-certificate-errors-spki-list=' + pin,
+    ],
+  };
+}
+
 /** @type {Record<string, string>} */
 const TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
@@ -182,13 +222,14 @@ const TYPES = { '.js': 'text/javascript', '.wasm': 'application/wasm' };
  * Serves one origin on `port`: HTML at `pages`, the bundle files, and `routes`. Each request's
  * path and Referer go to `log`.
  * @param {{ port: number, outdir: string, pages: string[], log: string[],
- *   headers?: Record<string, string>,
+ *   headers?: Record<string, string>, tls?: import('node:https').ServerOptions,
  *   routes?: Record<string, (body: string) => Promise<string>> }} options
  */
-export async function serveOrigin({ port, outdir, pages, log, headers = {}, routes = {} }) {
+export async function serveOrigin({ port, outdir, pages, log, tls, headers = {}, routes = {} }) {
   /** @type {unknown} */
   let failure;
-  const server = createServer((request, response) => {
+  const server = tls ? httpsServer(tls) : createServer();
+  server.on('request', (request, response) => {
     const path = (request.url ?? '/').split('?')[0] ?? '/';
     log.push(`${port} ${request.method} ${request.url} referer=${request.headers.referer ?? ''}`);
     const answer = async () => {
@@ -260,7 +301,7 @@ export async function ownerCredential(page, account, ownerKey, authenticatorId) 
     credential: {
       credentialId: owner,
       isResidentCredential: true,
-      rpId: 'localhost',
+      rpId: account.site.rpId,
       privateKey: pkcs8(ownerKey).toString('base64'),
       userHandle: Buffer.from(account.authenticator.lastUserId ?? new Uint8Array(1)).toString(
         'base64',

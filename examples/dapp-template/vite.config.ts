@@ -31,7 +31,7 @@ const SERVICES: Record<string, string> = {
 };
 
 const config = {
-  passportApp: env('DAPP_PASSPORT_APP', 'http://localhost:5193'),
+  passportApp: env('DAPP_PASSPORT_APP', 'https://preview.midnightpassport.com'),
   networkId: env('DAPP_NETWORK_ID', 'undeployed'),
   proverOperator: env('DAPP_PROVER_OPERATOR'),
   namesRoot: env('DAPP_NAMES_ROOT'),

@@ -12,6 +12,8 @@ import { encodePaymentAddress, fromHex } from '../packages/core/dist/index.js';
 import { bundle, findChromium, openPage } from './chromium.mjs';
 import {
   AUTHORIZER_PAGE,
+  passportHost,
+  passportTls,
   grantBuild,
   dappPage,
   ownerCredential,
@@ -32,7 +34,7 @@ import { parseJson } from '../scripts/json.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const DAPP = 'http://localhost:5283';
-const AUTHORIZER = 'http://localhost:5284';
+const AUTHORIZER = `https://${passportHost}:5284`;
 // The hosted prover sends no CORS headers, so the dApp reaches it through its own gateway.
 const GATEWAY = 'http://localhost:5285';
 const CIRCUIT = 'withdraw_unshielded_with_grant_jubjub';
@@ -178,7 +180,7 @@ test(
     const ownerKey = new Uint8Array(randomBytes(32));
     let started = Date.now();
     const account = await birth(local, undefined, {
-      at: { rpId: 'localhost', origin: AUTHORIZER },
+      at: { rpId: passportHost, origin: AUTHORIZER },
       secretKey: ownerKey,
     });
     const { address, authenticator } = account;
@@ -240,8 +242,10 @@ test(
       pages: ['/', '/cb'],
       log,
     });
+    const { tls, flags } = passportTls();
     const authorizerServer = await serveOrigin({
       port: 5284,
+      tls,
       outdir: authorizerBundle.outdir,
       pages: ['/grant'],
       log,
@@ -253,7 +257,7 @@ test(
       routes: { '/issue': owner.issue },
     });
     try {
-      page = await openPage(bin, `${DAPP}/`);
+      page = await openPage(bin, `${DAPP}/`, flags);
       const { signCounts } = await ownerCredential(page, account, ownerKey);
 
       const now = Math.floor(Date.now() / 1000);

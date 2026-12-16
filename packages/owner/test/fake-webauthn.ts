@@ -11,8 +11,8 @@ import {
 } from '@passport-internal/core';
 import type { PrfInputs, SessionPasskey } from '@passport-internal/owner';
 
-export const origin = 'https://passport.test';
-export const site = { rpId: 'passport.test', origin, originLength: origin.length };
+export const origin = 'https://preview.midnightpassport.com';
+export const site = { rpId: new URL(origin).hostname, origin, originLength: origin.length };
 
 // The SPKI header of an uncompressed P-256 key.
 const SPKI = Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200', 'hex');

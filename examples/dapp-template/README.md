@@ -10,7 +10,7 @@ First [install and build the SDK](../../README.md#try-the-sdk-from-source).
 From the SDK root, export the variables below in your shell and run
 `pnpm --filter passport-dapp-template dev`. The Vite config reads
 `process.env` directly. Use absolute paths to the build and manifest.
-The dev server uses `http://localhost:5180`. For local passkey testing, open Passport on `localhost` as well. Keep the two apps on separate ports.
+The dev server uses `http://localhost:5180`. The pinned ACC requires a 36-byte Passport origin, including the scheme and any non-default port. The default uses the hosted preview. For a local Passport, use a trusted HTTPS origin of the same length, for example `https://passport.localhost.test:5193`, and map its host to loopback.
 
 | Variable | Default | What it is |
 |---|---|---|
@@ -21,7 +21,7 @@ The dev server uses `http://localhost:5180`. For local passkey testing, open Pas
 | `DAPP_SPONSOR_URL` | required | The sponsor's pay endpoint, exact. |
 | `DAPP_PROVER_URL` | required | The proving service. |
 | `DAPP_PROVER_OPERATOR` | required | Who runs the proving service. It goes into the prover consent record. |
-| `DAPP_PASSPORT_APP` | `http://localhost:5193` | The Passport app origin, on the same network. |
+| `DAPP_PASSPORT_APP` | `https://preview.midnightpassport.com` | The Passport app origin, on the same network. |
 | `DAPP_NETWORK_ID` | `undeployed` | The network. The chain is `midnight:<id>`. |
 | `DAPP_NAMES_ROOT` | none | The name registry root, hex. |
 | `DAPP_PORT` | `5180` | |

@@ -35,7 +35,7 @@ interface Vectors {
   };
 }
 
-// A fixed copy of the passport file. A wrong shape fails the vector asserts below.
+// Independent SHA-256 vectors from the signed-bootstrap recipe. A wrong shape fails the vector asserts below.
 const vectors = JSON.parse(
   await readFile(new URL('../test/fixtures/signed-boot-vectors.json', import.meta.url), 'utf8'),
 ) as Vectors;
@@ -129,7 +129,6 @@ test(
     const expected = outputs.canonicalSignature;
     assert.deepEqual(approval.sigR, point(expected.R));
     assert.equal(approval.sigS, BigInt(expected.s));
-    // Nonces 0 to 6 give a challenge at or over the order.
     assert.equal(approval.grindNonce, BigInt(expected.grindNonce));
 
     await t.test(
@@ -149,7 +148,7 @@ test(
         const otherIntent = signedBootIntent(circuits, { ...target, network: other });
         assert.equal(hex(otherIntent), intentRecipe(other, rp, origin, 0n, 0n));
         assert.notEqual(hex(otherIntent), hex(signedBootIntent(circuits, target)));
-        const otherPolicy = { ...policy, origin: 'http://localhost:8974' };
+        const otherPolicy = { ...policy, origin: 'https://staging.midnightpassport.com' };
         assert.notEqual(
           hex(signedBootIntent(circuits, { ...target, policy: otherPolicy })),
           hex(signedBootIntent(circuits, target)),

@@ -307,7 +307,7 @@ async function activatedState(
   const call = (name: string, ...args: unknown[]): Uint8Array =>
     (pureCircuits[name] ?? assert.fail(name))(...args);
   const salt = bytes(1);
-  const policy = { rp_id_hash: bytes(2), origin: bytes(0x61, 21) };
+  const policy = { rp_id_hash: bytes(2), origin: bytes(0x61, 36) };
   const pk: unknown = (pureCircuits.compute_public_point_with_p256 ?? assert.fail())(7n);
   const contract = new Contract({ held_coin: () => undefined });
   const coin = '00'.repeat(32);
