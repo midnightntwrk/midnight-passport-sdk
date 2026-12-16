@@ -7,7 +7,7 @@ import {
   NamesUnreachableError,
   UpstreamError,
   type PassportError,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 // The name SDK's message can hold the indexer URL, so only its code passes.
 export const codeOf = (error: unknown): string | undefined => {

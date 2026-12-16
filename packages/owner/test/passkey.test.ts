@@ -2,17 +2,13 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { p256 } from '@noble/curves/nist.js';
-import {
-  AssertionProfileError,
-  p256AuthArgument,
-  webauthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
+import { AssertionProfileError, p256AuthArgument, webauthnPolicy } from '@passport-internal/core';
 import {
   PasskeyError,
   createPasskey,
   passkeyProvider,
   type PasskeyReason,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { fakeAuthenticator, fakePlatform, site, type FakeAuthenticator } from './fake-webauthn.js';
 
 const user = { name: 'alice', displayName: 'Alice' };

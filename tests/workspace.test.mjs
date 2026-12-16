@@ -43,7 +43,13 @@ test('the Node baseline agrees across manifest, .nvmrc, and the CI gate', async 
 
 test('every dependency in every workspace manifest is exact-pinned', async () => {
   /** @type {[string, Pins][]} */
-  const manifests = [['package.json', root]];
+  const manifests = [
+    ['package.json', root],
+    [
+      'passport/package.json',
+      /** @type {Pins} */ (parseJson(await read('../passport/package.json'))),
+    ],
+  ];
   const packages = await readdir(new URL('../packages', import.meta.url)).catch(() => []);
   for (const dir of packages) {
     const path = `../packages/${dir}/package.json`;
@@ -106,7 +112,7 @@ test('package shape', async () => {
       tests.some((file) => file.endsWith('.test.ts')),
       `${dir}: a test under test/`,
     );
-    assert.equal(manifest.private, dir === 'dev' ? true : undefined, `${dir}: private flag`);
+    assert.equal(manifest.private, true, `${dir}: private flag`);
   }
 });
 
@@ -120,4 +126,37 @@ test('the root build references every package and example', async () => {
     ...examples.map((dir) => `examples/${dir}/tsconfig.test.json`),
     ...packageDirs.map((dir) => `packages/${dir}/tsconfig.test.json`),
   ]);
+});
+
+test('the public package covers every runtime entry and exact dependency', async () => {
+  const sdk =
+    /** @type {Pins & {name:string,private?:boolean,exports:Record<string,unknown>,peerDependenciesMeta?:unknown}} */ (
+      parseJson(await read('../passport/package.json'))
+    );
+  assert.equal(sdk.name, '@midnightntwrk/passport');
+  assert.ok(!sdk.private);
+  const paths = [];
+  /** @type {Record<string,string>} */
+  const pins = {};
+  for (const dir of packageDirs) {
+    if (dir === 'dev') continue;
+    const base = './' + dir.replace(/^adapter-/, 'adapters/');
+    paths.push(base, ...(SUBPATHS[dir] ?? []).map((path) => base + '/' + path));
+    const pkg = /** @type {Pins} */ (parseJson(await read(`../packages/${dir}/package.json`)));
+    for (const [name, version] of Object.entries(pkg.dependencies ?? {})) {
+      if (version.startsWith('workspace:')) continue;
+      assert.equal(pins[name] ?? version, version, name);
+      pins[name] = version;
+    }
+  }
+  assert.deepEqual(Object.keys(sdk.exports).sort(), paths.sort());
+  const { '@midnames/sdk': names, ...required } = pins;
+  assert.ok(names);
+  assert.deepEqual(sdk.dependencies, required);
+  assert.deepEqual(sdk.peerDependencies, { '@midnames/sdk': names });
+  assert.deepEqual(sdk.peerDependenciesMeta, { '@midnames/sdk': { optional: true } });
+  const template = /** @type {Pins} */ (
+    parseJson(await read('../examples/dapp-template/package.json'))
+  );
+  assert.equal(template.dependencies?.['@midnames/sdk'], names);
 });

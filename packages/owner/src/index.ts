@@ -9,7 +9,7 @@ export {
   type ConsentRecord,
   type ProverConsentOptions,
   type ProverDisclosure,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 export { accountConsentRecord } from './consent.js';
 export {
   PasskeyError,

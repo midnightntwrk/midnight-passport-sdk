@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CancelledError, UpstreamError, type Platform } from '@midnight-ntwrk/mn-passport-core';
-import {
-  createStubPlatform,
-  platformContract,
-  type PlatformHarness,
-} from '@midnight-ntwrk/mn-passport-dev';
+import { CancelledError, UpstreamError, type Platform } from '@passport-internal/core';
+import { createStubPlatform, platformContract, type PlatformHarness } from '@passport-internal/dev';
 import { expectFailing, run } from './run.js';
 
 const okUrl = 'https://example.test/ok';

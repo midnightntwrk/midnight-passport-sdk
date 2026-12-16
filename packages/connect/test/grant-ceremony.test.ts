@@ -15,20 +15,20 @@ import {
   littleEndian,
   processLock,
   randomJubjubScalar,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { GrantRecord } from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core';
+import type { GrantRecord } from '@passport-internal/core/chain';
 import {
   createStubChain,
   createStubGrantModule,
   createStubIndexer,
   createStubPlatform,
-} from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/dev';
 import {
   grantResponseUrl,
   readGrantFragment,
   type BrowserGrantResponse,
   type GrantScope,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import {
   connect,
   resumeConnection,
@@ -39,7 +39,7 @@ import {
   requestGrant,
   type GrantAnswerRefusal,
   type GrantRequestInput,
-} from '@midnight-ntwrk/mn-passport-connect';
+} from '@passport-internal/connect';
 
 const ORIGIN = 'https://bank.example';
 const AUTHORIZER = 'https://passport.example';

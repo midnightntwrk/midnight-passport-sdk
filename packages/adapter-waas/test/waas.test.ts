@@ -8,19 +8,19 @@ import {
   MetadataTooLargeError,
   NetworkError,
   RateLimitedError,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   accountMetadataContract,
   createStubWaas,
   keyProviderContract,
   type ContractCase,
   type StubWaas,
-} from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/dev';
 import {
   WaasSignatureError,
   createWaasKeyProvider,
   createWaasMetadata,
-} from '@midnight-ntwrk/mn-passport-adapter-waas';
+} from '@passport-internal/adapter-waas';
 
 const secretKey = new Uint8Array(32).fill(0x5a);
 const challenge = Uint8Array.from({ length: 32 }, (_, i) => 200 - i);

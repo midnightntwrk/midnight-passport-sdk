@@ -46,11 +46,11 @@ const seconds = (/** @type {number} */ ms) => Math.round(ms / 100) / 10;
  * @param {{ module: string, indexerUrl: string, nodeUrl: string, sponsorUrl: string }} at
  */
 const spendPage = (at) => `
-  import { nodeBroadcast, sponsorFees } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
-  import { remoteProver } from '@midnight-ntwrk/mn-passport-adapter-prover-remote';
-  import { withdrawWithGrant } from '@midnight-ntwrk/mn-passport-connect';
-  import { openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
-  import { createSender, proverDisclosure, storeConsentRecord } from '@midnight-ntwrk/mn-passport-core';
+  import { nodeBroadcast, sponsorFees } from '@passport-internal/adapter-broadcast';
+  import { remoteProver } from '@passport-internal/adapter-prover-remote';
+  import { withdrawWithGrant } from '@passport-internal/connect';
+  import { openAccArtifact } from '@passport-internal/contract';
+  import { createSender, proverDisclosure, storeConsentRecord } from '@passport-internal/core';
   const calls = { prove: 0, pay: 0, proveMs: 0, paid: '' };
   const wire = async () => {
     const module = await import(${JSON.stringify(at.module)});

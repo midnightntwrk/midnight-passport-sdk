@@ -9,8 +9,8 @@ const dir = process.env.ACC_ARTIFACT_DIR;
 
 // The page bundles the module and fetches the artifact files under /acc/. No key file is served.
 const page = (/** @type {string} */ module) => `
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-import { loadAccModule, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { browserPlatform } from '@midnightntwrk/passport/adapters/browser';
+import { loadAccModule, openAccArtifact } from '@midnightntwrk/passport/contract';
 
 window.result = (async () => {
   await browserPlatform().loadRuntimes();
@@ -53,13 +53,7 @@ browserTest(
       join(root, 'packages/contract/generated/passport-manifest.json'),
     );
     const { value, errors, requests } = await runPage(bin, page(join(dir, 'contract/index.js')), {
-      build: {
-        ...appBuild,
-        alias: {
-          ...appBuild.alias,
-          '@midnight-ntwrk/mn-passport-contract': join(root, 'packages/contract/dist/index.js'),
-        },
-      },
+      build: appBuild,
       files: { '/acc/passport-manifest.json': new Uint8Array(manifest) },
     });
     assert.deepEqual(errors, []);

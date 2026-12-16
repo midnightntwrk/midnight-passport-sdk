@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromHex, toHex } from '@midnight-ntwrk/mn-passport-core';
+import { fromHex, toHex } from '@passport-internal/core';
 
 test('fromHex refuses what is not even-length hex, and round-trips with toHex', () => {
   for (const bad of ['0', 'zz', '0x00', '0 ', 'ab-c']) assert.equal(fromHex(bad), undefined, bad);

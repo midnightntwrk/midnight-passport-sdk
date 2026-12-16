@@ -6,13 +6,13 @@ import {
   loadCoinStore,
   PaymentPendingError,
   pendingPayments,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   DeviceKeysMissingError,
   RelayKeyLostError,
   createPayments,
   type PaymentEvent,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   ADDRESS,
   Crash,

@@ -22,12 +22,10 @@ const { packageManager, devDependencies } =
   /** @type {{ packageManager: string, devDependencies: { '@midnightntwrk/midnight-js': string } }} */ (
     parseJson(readFileSync(join(root, 'package.json'), 'utf8'))
   );
-const PACKED = [
-  'packages/protocol',
-  'packages/contract',
-  'packages/core',
-  'tests/fixtures/consumer-probe',
-];
+const sdk = /** @type {{exports:Record<string,unknown>}} */ (
+  parseJson(readFileSync(join(root, 'passport/package.json'), 'utf8'))
+);
+const PACKED = ['passport', 'tests/fixtures/consumer-probe'];
 /** @param {string} file @param {RegExp} pattern @returns {string} */
 const rootSetting = (file, pattern) => {
   const value = pattern.exec(readFileSync(join(root, file), 'utf8'))?.[1];
@@ -102,6 +100,10 @@ test(
       /** @type {Record<string, string>} */
       const tarballs = {};
       for (const dir of PACKED) {
+        if (dir === 'passport' && process.env.PASSPORT_ARCHIVE) {
+          tarballs['@midnightntwrk/passport'] = 'file:' + process.env.PASSPORT_ARCHIVE;
+          continue;
+        }
         const packed = /** @type {{ name: string, filename: string }} */ (
           parseJson(run('pnpm', ['pack', '--pack-destination', scratch, '--json'], join(root, dir)))
         );
@@ -115,20 +117,17 @@ test(
           () => {
             const app = join(scratch, manager);
             mkdirSync(app);
-            // Overrides make core's `0.0.0` dependencies resolve to the tarballs.
             const manifest = {
               name: 'app',
               private: true,
               type: 'module',
               packageManager,
               dependencies: { ...tarballs, ...MIDNIGHT_JS },
-              overrides: tarballs,
             };
             writeFileSync(join(app, 'package.json'), JSON.stringify(manifest, null, 2));
-            // Newer pnpm releases read overrides only from this file. JSON is valid YAML.
             writeFileSync(
               join(app, 'pnpm-workspace.yaml'),
-              JSON.stringify({ overrides: tarballs, minimumReleaseAge: AGE_MINUTES }),
+              JSON.stringify({ minimumReleaseAge: AGE_MINUTES }),
             );
             writeFileSync(join(app, '.npmrc'), `min-release-age=${NPM_AGE_DAYS}\n`);
             // Bun reads the age in seconds.
@@ -138,8 +137,14 @@ test(
             );
             run(manager, args, app);
 
+            // Resolve from Passport itself, including nested and isolated installs.
             const script =
-              "await import('@midnight-ntwrk/mn-passport-core');" +
+              "import {createRequire} from 'node:module'; import assert from 'node:assert/strict';" +
+              "const resolve = createRequire(import.meta.resolve('@midnightntwrk/passport/adapters/names')).resolve;" +
+              "assert.throws(() => resolve('@midnames/sdk'), {code:'MODULE_NOT_FOUND'});" +
+              Object.keys(sdk.exports)
+                .map((path) => `await import('@midnightntwrk/passport${path.slice(1)}');`)
+                .join('') +
               "const { probe } = await import('mn-passport-consumer-probe');" +
               'console.log(await probe());';
             assert.equal(run('node', ['--input-type=module', '-e', script], app).trim(), 'promise');

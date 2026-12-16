@@ -32,7 +32,7 @@ export const grantBuild = {
     ...appBuild.alias,
     ...Object.fromEntries(
       packages.map((name) => [
-        `@midnight-ntwrk/mn-passport-${name}`,
+        `@passport-internal/${name}`,
         fileURLToPath(new URL(`../../packages/${name}/dist/index.js`, import.meta.url)),
       ]),
     ),
@@ -43,12 +43,12 @@ export const grantBuild = {
 // and on approval asks its server to issue the grant. The server signs through `ownerGet`.
 // At `/signin` the owner passkey signs a sign-in for the account that `/account` names.
 export const AUTHORIZER_PAGE = `
-  import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-  import { checkBrowserGrantRequest, p256SignatureFromDer } from '@midnight-ntwrk/mn-passport-core';
+  import { browserPlatform } from '@passport-internal/adapter-browser';
+  import { checkBrowserGrantRequest, p256SignatureFromDer } from '@passport-internal/core';
   import {
     PROTOCOL_VERSION, describeGrantScope, formatSignInMessage, grantResponseUrl, readGrantFragment,
     signInDigest,
-  } from '@midnight-ntwrk/mn-passport-protocol';
+  } from '@passport-internal/protocol';
   const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   const bytes = (h) => Uint8Array.from(h.match(/../g) ?? [], (pair) => parseInt(pair, 16));
   const show = (text) => { document.body.textContent = text; window.shown = text; };
@@ -119,9 +119,9 @@ export const AUTHORIZER_PAGE = `
  * @param {{ authorizer: string, module: string, indexerUrl: string, nodeUrl: string }} at
  */
 export const dappPage = (at) => `
-  import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-  import { createIndexer } from '@midnight-ntwrk/mn-passport-adapter-indexer';
-  import { grantKey, receiveGrant, requestGrant } from '@midnight-ntwrk/mn-passport-connect';
+  import { browserPlatform } from '@passport-internal/adapter-browser';
+  import { createIndexer } from '@passport-internal/adapter-indexer';
+  import { grantKey, receiveGrant, requestGrant } from '@passport-internal/connect';
   const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   const platform = browserPlatform();
   const AUTHORIZER = ${JSON.stringify(at.authorizer)};

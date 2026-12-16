@@ -1,9 +1,4 @@
-import {
-  PassportError,
-  UpstreamError,
-  type Broadcast,
-  type Fees,
-} from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, UpstreamError, type Broadcast, type Fees } from '@passport-internal/core';
 import {
   broadcastContract,
   createStubBroadcast,
@@ -12,7 +7,7 @@ import {
   feesContract,
   type BroadcastHarness,
   type FeesHarness,
-} from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/dev';
 import { expectFailing, guardMs, run } from './run.js';
 
 const tx = { stage: 'proven', bytes: new Uint8Array([1, 2, 3]) } as const;

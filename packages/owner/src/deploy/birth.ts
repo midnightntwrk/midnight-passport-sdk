@@ -1,7 +1,10 @@
-import type { ConstructorContext, JubjubPoint } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
-import { VETO_WINDOW_SECONDS } from '@midnight-ntwrk/mn-passport-protocol';
+import type {
+  ConstructorContext,
+  JubjubPoint,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { VETO_WINDOW_SECONDS } from '@passport-internal/protocol';
 import { fromHex } from '../bytes.js';
-import { PassportError, toHex } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, toHex } from '@passport-internal/core';
 import {
   AuthorityKey,
   AuthorityKeyMismatchError,

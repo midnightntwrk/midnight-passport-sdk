@@ -7,8 +7,8 @@ import {
   littleEndian,
   randomJubjubScalar,
   toHex,
-} from '@midnight-ntwrk/mn-passport-core';
-import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core';
+import { DOMAIN_TAGS } from '@passport-internal/protocol';
 import type { SignedBootCircuits } from '../deploy/signed-boot.js';
 import { unwrap, wrap, zeroSource, type WrappedKey, type WrapSource } from './account-keys.js';
 import { randomBytes } from './web-crypto.js';

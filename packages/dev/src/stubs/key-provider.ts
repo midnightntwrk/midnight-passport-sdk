@@ -3,7 +3,7 @@ import {
   type Authorization,
   type CallOptions,
   type KeyProvider,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { createHold } from '../abort.js';
 
 export type StubKeyOptions =

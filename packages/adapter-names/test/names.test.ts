@@ -19,7 +19,7 @@ import {
   type PaidTransaction,
   type ProvenTransaction,
   type UnprovenTransaction,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { createNamesWith, type NamesWriteOptions } from '../dist/names.js';
 import {
   ACCOUNT,

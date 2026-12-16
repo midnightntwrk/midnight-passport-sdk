@@ -16,7 +16,8 @@ const stubRuntimes = (/** @type {string} */ url) => ({
   name: 'stub-runtimes',
   /** @param {import('esbuild').PluginBuild} build */
   setup(build) {
-    const names = /^(mn-passport:wasm|@midnightntwrk\/midnight-js-protocol\/v9\/compact-runtime|@midnightntwrk\/ledger-v9)$/;
+    const names =
+      /^(mn-passport:wasm|@midnightntwrk\/midnight-js-protocol\/v9\/compact-runtime|@midnightntwrk\/ledger-v9)$/;
     build.onResolve({ filter: names }, ({ path }) => ({ path, namespace: 'stub' }));
     // The contract runtime finishes late, so a parallel load records the ledger first.
     const late = (/** @type {string} */ path) =>
@@ -201,7 +202,10 @@ test(
       await assert.rejects(loadRuntimes());
       await loadRuntimes();
       assert.equal(requests(), 2);
-      assert.deepEqual(order, ['@midnightntwrk/midnight-js-protocol/v9/compact-runtime', '@midnightntwrk/ledger-v9']);
+      assert.deepEqual(order, [
+        '@midnightntwrk/midnight-js-protocol/v9/compact-runtime',
+        '@midnightntwrk/ledger-v9',
+      ]);
     });
   },
 );

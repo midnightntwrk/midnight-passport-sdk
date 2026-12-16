@@ -4,7 +4,7 @@ import {
   processLock,
   randomBytes,
   type Platform,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { fileStore } from './store.js';
 
 export interface NodePlatformOptions {

@@ -23,13 +23,13 @@ import {
   type Sender,
   type TransactionResult,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   DepositTargetError,
   type BuiltDeposit,
   type BuiltOwnerCall,
   type OwnerCall,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import * as L from '@midnightntwrk/ledger-v9';
 import { memoryStore } from './memory-store.js';
 

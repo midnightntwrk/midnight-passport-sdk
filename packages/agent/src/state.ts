@@ -1,15 +1,10 @@
-import {
-  fromHex,
-  grantScopeArguments,
-  toHex,
-  type PaymentAttempt,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { HeldGrant } from '@midnight-ntwrk/mn-passport-core/chain';
+import { fromHex, grantScopeArguments, toHex, type PaymentAttempt } from '@passport-internal/core';
+import type { HeldGrant } from '@passport-internal/core/chain';
 import {
   readRequestedGrants,
   requestedGrantsJson,
   type GrantScope,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 /** What the agent keeps between processes. Plain text, so any store holds it. */
 export interface AgentState {

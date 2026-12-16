@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { UpstreamError, type PassportError } from '@midnight-ntwrk/mn-passport-core';
-import { sponsorFees } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
-import { createStubPlatform } from '@midnight-ntwrk/mn-passport-dev';
+import { UpstreamError, type PassportError } from '@passport-internal/core';
+import { sponsorFees } from '@passport-internal/adapter-broadcast';
+import { createStubPlatform } from '@passport-internal/dev';
 import { REFUSALS } from './fixtures/sponsor-answers.js';
 import {
   bind,

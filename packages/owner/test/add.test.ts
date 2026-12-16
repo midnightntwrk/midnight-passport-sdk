@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { openAccArtifact, type AccManifest } from '@midnight-ntwrk/mn-passport-contract';
+import { openAccArtifact, type AccManifest } from '@passport-internal/contract';
 import {
   grantSpendCircuits,
   loadRecord,
@@ -14,7 +14,7 @@ import {
   saveRecord,
   type SignedBirthRecord,
   type WavePrice,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { prfInputs } from '../dist/kernel/index.js';
 import { AuthorityKey } from '../dist/kernel/account-keys.js';
 import { ACTIVATION, FakeChain, memoryStore, testRecord, verifierKey } from './fake-chain.js';

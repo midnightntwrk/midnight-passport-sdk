@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ProverRejectedError } from '../dist/errors.js';
 import { createLedgerProvider } from '../dist/ledger-provider.js';
-import { openCall } from '@midnight-ntwrk/mn-passport-core';
+import { openCall } from '@passport-internal/core';
 import type { Query, Transport } from '../dist/transport.js';
 import type { ProvingProvider } from '@midnightntwrk/ledger-v9';
 

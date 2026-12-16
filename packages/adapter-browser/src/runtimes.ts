@@ -1,4 +1,4 @@
-import { NetworkError } from '@midnight-ntwrk/mn-passport-core';
+import { NetworkError } from '@passport-internal/core';
 
 type Glue = Record<string, Record<string, (...args: unknown[]) => unknown>>;
 

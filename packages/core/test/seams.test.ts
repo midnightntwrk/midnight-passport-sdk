@@ -9,7 +9,7 @@ import {
   PassportError,
   RateLimitedError,
   TimeoutError,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 test('each seam error is a PassportError with a fixed tag, code, and fields', () => {
   const cases: [PassportError, string, string, Record<string, unknown>][] = [

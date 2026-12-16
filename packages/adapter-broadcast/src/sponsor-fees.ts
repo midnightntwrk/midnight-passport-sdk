@@ -22,7 +22,7 @@ import {
   type SponsorAnswer,
   fromHex,
   toHex,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { earliestTtl, loadLedger, type Ledger } from './ledger.js';
 import { field, json, send } from './request.js';
 

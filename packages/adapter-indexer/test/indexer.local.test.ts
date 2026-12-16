@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createIndexer } from '@midnight-ntwrk/mn-passport-adapter-indexer';
+import { createIndexer } from '@passport-internal/adapter-indexer';
 import { http } from './preview.js';
 
 // `MN_LOCAL_CONTRACT` is a deployed contract on the local network.

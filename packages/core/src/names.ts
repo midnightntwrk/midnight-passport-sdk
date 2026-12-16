@@ -1,4 +1,4 @@
-import * as acc from '@midnight-ntwrk/mn-passport-contract';
+import * as acc from '@passport-internal/contract';
 import type { CallOptions, ContractAddress } from './seams/common.js';
 import { IndexerUnreachableError, type Indexer } from './seams/indexer.js';
 import { NameRefusedError, NamesUnreachableError, type Names } from './seams/names.js';

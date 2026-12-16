@@ -1,7 +1,7 @@
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-import { nodeBroadcast, sponsorFees } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
-import { createIndexer } from '@midnight-ntwrk/mn-passport-adapter-indexer';
-import { remoteProver } from '@midnight-ntwrk/mn-passport-adapter-prover-remote';
+import { browserPlatform } from '@midnightntwrk/passport/adapters/browser';
+import { nodeBroadcast, sponsorFees } from '@midnightntwrk/passport/adapters/broadcast';
+import { createIndexer } from '@midnightntwrk/passport/adapters/indexer';
+import { remoteProver } from '@midnightntwrk/passport/adapters/prover-remote';
 import {
   connect,
   grantKey,
@@ -20,9 +20,9 @@ import {
   type GrantRequestInput,
   type SignInAnswer,
   type SignInVerification,
-} from '@midnight-ntwrk/mn-passport-connect';
-import { openAccBuild } from '@midnight-ntwrk/mn-passport-contract';
-import { createSender } from '@midnight-ntwrk/mn-passport-core';
+} from '@midnightntwrk/passport/connect';
+import { openAccBuild } from '@midnightntwrk/passport/contract';
+import { createSender } from '@midnightntwrk/passport/core';
 import { signInNames } from './names';
 import { keep, load } from './store';
 

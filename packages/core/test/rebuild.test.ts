@@ -10,13 +10,13 @@ import {
   saveCoinStore,
   type CoinDescription,
   type CoinStore,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   applyCoinScan,
   createPayments,
   scanCoins,
   type CoinScanCursor,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import { ADDRESS, CHANGE, Crash, fakeChain, type FakeChainOptions } from './fake-chain.js';
 
 const SHIELDED =

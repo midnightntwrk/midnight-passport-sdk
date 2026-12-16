@@ -59,12 +59,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 export const appBuild = {
   resolveDir: join(root, 'tests'),
   alias: {
-    '@midnight-ntwrk/mn-passport-owner': join(root, 'packages/owner/dist/index.js'),
-    '@midnight-ntwrk/mn-passport-core/chain': join(root, 'packages/core/dist/chain.js'),
-    '@midnight-ntwrk/mn-passport-adapter-browser': join(
-      root,
-      'packages/adapter-browser/dist/index.js',
-    ),
+    '@passport-internal/owner': join(root, 'packages/owner/dist/index.js'),
+    '@passport-internal/core/chain': join(root, 'packages/core/dist/chain.js'),
+    '@passport-internal/adapter-browser': join(root, 'packages/adapter-browser/dist/index.js'),
   },
   nodePaths: [join(root, 'packages/adapter-browser/node_modules'), join(root, 'node_modules')],
   loader: /** @type {Record<string, import('esbuild').Loader>} */ ({ '.wasm': 'file' }),

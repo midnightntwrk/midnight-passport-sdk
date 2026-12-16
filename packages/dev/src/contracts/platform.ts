@@ -4,7 +4,7 @@ import {
   type Platform,
   type WebAuthnCreateOptions,
   type WebAuthnGetOptions,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
 export interface PlatformHarness {

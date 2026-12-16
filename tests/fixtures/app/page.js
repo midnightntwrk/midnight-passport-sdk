@@ -1,4 +1,4 @@
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
+import { browserPlatform } from '@passport-internal/adapter-browser';
 import { owner, platform } from './app.js';
 import { smoke } from '../../smoke.mjs';
 

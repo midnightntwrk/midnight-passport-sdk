@@ -1,4 +1,4 @@
-export { toHex } from '@midnight-ntwrk/mn-passport-contract';
+export { toHex } from '@passport-internal/contract';
 
 const HEX = /^(?:[0-9a-fA-F]{2})*$/;
 

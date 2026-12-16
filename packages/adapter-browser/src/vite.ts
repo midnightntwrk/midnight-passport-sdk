@@ -42,7 +42,7 @@ export interface VitePluginLike {
 const FILE_LIST = '\0mn-passport-wasm:';
 const BINDING = '\0mn-passport-binding:';
 
-const SELF = '@midnight-ntwrk/mn-passport-adapter-browser';
+const SELF = '@passport-internal/adapter-browser';
 const HERE = fileURLToPath(import.meta.url);
 // The shims that are CommonJS packages. In serve, only the pre-bundler makes them modules.
 const COMMONJS_SHIMS = ['buffer'];
@@ -51,7 +51,7 @@ const PREBUNDLE = [
   `${SELF} > @midnightntwrk/midnight-js-protocol > @midnight-ntwrk/compact-runtime > object-inspect`,
   ...COMMONJS_SHIMS.map((name) => `${SELF} > ${name}`),
   // The SDK imports it late. Found after the scan, it makes Vite reload the page.
-  `${SELF} > @midnight-ntwrk/mn-passport-core/chain`,
+  `${SELF} > @passport-internal/core/chain`,
 ];
 
 // The dev server adds a query such as `?v=` to the resolved ids.

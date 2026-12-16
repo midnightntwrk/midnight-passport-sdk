@@ -1,12 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nativeToken } from '@midnightntwrk/ledger-v9';
-import {
-  NIGHT_COLOR,
-  NIGHT_DECIMALS,
-  formatAmount,
-  parseAmount,
-} from '@midnight-ntwrk/mn-passport-core';
+import { NIGHT_COLOR, NIGHT_DECIMALS, formatAmount, parseAmount } from '@passport-internal/core';
 
 test('an amount above 2^53 keeps every digit, and one unit is not rounded away', () => {
   assert.equal(formatAmount(2n ** 64n + 1n, NIGHT_DECIMALS), '18446744073709.551617');

@@ -10,7 +10,7 @@ import {
   type Clock,
   type HttpResponse,
   type Platform,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   ProverBusyError,
   ProverRejectedError,

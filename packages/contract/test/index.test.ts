@@ -7,7 +7,7 @@ import {
   ArtifactPinError,
   MANIFEST_FILE,
   openAccArtifact,
-} from '@midnight-ntwrk/mn-passport-contract';
+} from '@passport-internal/contract';
 
 const hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const ascii = (text: string): Uint8Array => new TextEncoder().encode(text);

@@ -13,7 +13,7 @@ import {
   type NodeRefusalReason,
   type RefusalAction,
   type SponsorAnswer,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 describe('each refusal class', () => {
   const samples: readonly (readonly [RefusalError | undefined, string, string])[] = [

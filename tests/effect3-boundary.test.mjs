@@ -20,7 +20,7 @@ const MODULE_LISTS = ['builtinModules', 'isBuiltin'];
 const BANNED_SPECIFIERS = [
   /^@effect\//,
   /^@midnight-?ntwrk\/(compact-js|platform-js)(\/|$)/,
-  /^@midnight-?ntwrk\/midnight-js-(?!protocol\/v9\/compact-runtime$|types$)/,
+  /^@midnight-?ntwrk\/midnight-js-(?!protocol\/v9\/compact-runtime$)/,
 ];
 
 /**
@@ -43,6 +43,11 @@ function checkSource(path, text) {
     if (/^effect(\/|$)/.test(specifier) && !path.startsWith('packages/core/')) {
       found.push(`${path}: only core may import "${specifier}"`);
     }
+    if (
+      specifier === '@midnightntwrk/midnight-js-types' &&
+      path.startsWith('packages/adapter-names/')
+    )
+      return;
     if (BANNED_SPECIFIERS.some((re) => re.test(specifier))) {
       found.push(`${path}: "${specifier}" is Effect 3; import it only in the adapter file`);
     }

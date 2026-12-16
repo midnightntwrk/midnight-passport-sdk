@@ -4,7 +4,7 @@ import {
   type AbortSignalLike,
   type WebAuthn,
   type WebAuthnPrfValues,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 /** `reason` is the DOM error name, such as `InvalidStateError`, or `No…` when the browser gives no usable credential. */
 export class WebAuthnError extends PassportError {

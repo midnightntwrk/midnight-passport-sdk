@@ -198,7 +198,8 @@ export async function loadAccModule(
     Contract,
     async decodeState(stateBytes: Uint8Array): Promise<AccountState> {
       // Loaded here, so that a browser can load the runtimes first.
-      const { ContractState } = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
+      const { ContractState } =
+        await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
       try {
         const view: unknown = Reflect.apply(ledger, undefined, [
           ContractState.deserialize(stateBytes).data,

@@ -10,7 +10,7 @@ import {
   readGrantResponse,
   isAgentClientId,
   parseAgentGrantLink,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 const request = {
   v: { major: 2, minor: 0 },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -95,18 +95,7 @@ function checkDeclarations(dir) {
 }
 
 test('no published package exposes an Effect, rxjs, midnight-js, or wallet SDK type', () => {
-  const packages = readdirSync(join(root, 'packages'))
-    .map((pkg) => join(root, 'packages', pkg))
-    .filter(
-      (dir) =>
-        !(
-          /** @type {{ private?: boolean }} */ (
-            parseJson(readFileSync(join(dir, 'package.json'), 'utf8'))
-          ).private
-        ),
-    );
-  assert.ok(packages.length > 0);
-  assert.deepEqual(packages.flatMap(checkDeclarations), []);
+  assert.deepEqual(checkDeclarations(join(root, 'passport')), []);
 });
 
 test('the guard fails on every other way to reach a banned type', () => {

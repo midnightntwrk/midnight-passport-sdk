@@ -31,7 +31,7 @@ const RUNTIME_PACKAGES = new Set(RUNTIMES.map((chain) => chain[chain.length - 1]
 /** This package and the runtimes: each one imports a WASM file or the WASM list. */
 export const WASM_PACKAGES: readonly string[] = [
   '@midnight-ntwrk/compact-runtime',
-  '@midnight-ntwrk/mn-passport-adapter-browser',
+  '@passport-internal/adapter-browser',
   ...new Set(RUNTIMES.flat()),
 ];
 

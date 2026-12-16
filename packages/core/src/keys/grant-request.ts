@@ -6,12 +6,12 @@ import {
   decodeGrantProof,
   decodeGrantRequest,
   verifyBrowserOriginProof,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import type {
   AgentGrantRequest,
   BrowserGrantRequest,
   GrantRequestError,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import { concat } from '../bytes.js';
 import { fromHex } from '../hex.js';
 import type { CallOptions } from '../seams/common.js';

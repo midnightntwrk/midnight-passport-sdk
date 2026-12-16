@@ -8,7 +8,7 @@ import {
   pendingPayments,
   replayJournal,
   type PaymentIntent,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { memoryStore } from './memory-store.js';
 
 const scope = { network: 'undeployed', address: 'ab'.repeat(32) };

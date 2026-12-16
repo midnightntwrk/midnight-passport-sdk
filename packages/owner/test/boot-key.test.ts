@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
 import { TemporaryBootKey } from '../dist/kernel/index.js';
 import {
   bootstrapNetwork,

@@ -1,4 +1,4 @@
-import { PassportError, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, type LocalStore } from '@passport-internal/core';
 import { ascii, fromAscii } from '../bytes.js';
 import type { BirthPlan } from './plan.js';
 

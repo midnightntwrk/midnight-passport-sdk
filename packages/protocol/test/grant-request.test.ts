@@ -7,8 +7,8 @@ import {
   decodeGrantRequest,
   encodeGrantRequest,
   grantRequestDigest,
-} from '@midnight-ntwrk/mn-passport-protocol';
-import type { BindingReader, GrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
+import type { BindingReader, GrantRequest } from '@passport-internal/protocol';
 
 const hex = (byte: string) => byte.repeat(32);
 const noBinding: BindingReader<object> = { members: [], read: () => ({}) };

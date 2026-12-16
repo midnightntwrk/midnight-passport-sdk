@@ -1,4 +1,4 @@
-import type { AccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import type { AccArtifact } from '@passport-internal/contract';
 import {
   checkP256Assertion,
   p256AuthArgument,
@@ -6,7 +6,7 @@ import {
   type CallInputs,
   type P256Assertion,
   type WebAuthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { fromHex } from '../bytes.js';
 import type { TemporaryBootKey } from '../kernel/index.js';
 import { passkeyProvider, type PasskeySite } from '../passkey.js';
@@ -36,7 +36,7 @@ async function buildActivation(
   args: readonly unknown[],
 ): Promise<Uint8Array> {
   // midnight-js loads only when a page activates, not with the entry of the app.
-  const { NO_HELD_COIN, buildAccCall } = await import('@midnight-ntwrk/mn-passport-core/chain');
+  const { NO_HELD_COIN, buildAccCall } = await import('@passport-internal/core/chain');
   const { bytes } = await buildAccCall({
     artifact: options.artifact,
     contract: options.contract,
@@ -196,7 +196,7 @@ export function signedActivationCall(
   return async (record, inputs, ttlSeconds, keep) => {
     const circuit = ACTIVATION_CIRCUIT;
     // A prompt or a proof is wasted on an account that lacks the pinned circuit.
-    const { checkAccCircuits } = await import('@midnight-ntwrk/mn-passport-core/chain');
+    const { checkAccCircuits } = await import('@passport-internal/core/chain');
     await checkAccCircuits(options.artifact, inputs.state.bytes, [circuit]);
     let approved = record;
     if (record.approval === undefined) {

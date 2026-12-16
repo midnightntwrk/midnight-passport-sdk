@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ContractOperation, ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import {
+  ContractOperation,
+  ContractState,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
 import {
   AddressError,
   encodePaymentAddress,
@@ -14,7 +17,7 @@ import {
   grantScopeArguments,
   grantSpentCommit,
   littleEndian,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   AccountMissingError,
   GrantSpendRefusedError,
@@ -26,7 +29,7 @@ import {
   readGrant,
   reconcileGrantWithdrawal,
   type GrantRecord,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 
 const block = { height: 1, hash: '00'.repeat(32) };
 const address = 'ab'.repeat(32);

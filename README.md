@@ -6,7 +6,7 @@ surface for a user's **Account Custody Contract (ACC)**: onboarding,
 authentication, scoped grants, recovery, storage, proving, and the dApp
 connector all resolve to authorised interactions with that on-chain account.
 
-> **Status** — The SDK is in development. Use matching workspace packages and the pinned account contract build.
+> **Status** — The SDK is in development. Use the SDK build from this checkout and the pinned account contract build.
 
 ## Try the SDK from source
 
@@ -17,7 +17,7 @@ login or private risk register.
 ```sh
 pnpm install --frozen-lockfile
 pnpm run build
-pnpm --filter @midnight-ntwrk/mn-passport-agent test
+pnpm --filter @passport-internal/agent test
 pnpm --filter passport-dapp-template build
 ```
 
@@ -44,17 +44,22 @@ Midnight Passport **planning workspace**
 ([midnightntwrk/passport → `docs/plans`](https://github.com/midnightntwrk/passport/tree/main/docs/plans)),
 where the component canvases and promises are maintained.
 
-## Packages
+## One SDK package
 
-The workspace uses the `@midnight-ntwrk/` scope.
+Run `npm install @midnightntwrk/passport@beta` and import the entry point for your role.
+Before publication, use the [packed checkout](./examples/dapp-template/README.md#copy-it-out-of-the-sdk-repo).
 
-- Entry libraries: `mn-passport-owner` (the Passport app), `mn-passport-connect`
-  (dApps), and `mn-passport-agent` (agents).
-- Foundation: `mn-passport-core`, `mn-passport-contract`, and
-  `mn-passport-protocol`.
-- `mn-passport-adapter-*`: the shared and Passport-app adapters.
+- Use `/connect` in a dApp, `/agent` for an agent and `/owner` in the Passport app.
+- Use `/core`, `/core/chain`, `/contract` and `/protocol` for lower-level operations.
+- Import adapters from `/adapters/<name>`. Browser build plugins have their own
+  `/adapters/browser/vite` and `/adapters/browser/esbuild` entry points.
 
-[`architecture.md`](./docs/architecture.md) has the full package map.
+If you use `@midnightntwrk/passport/adapters/names` for Midnames resolution
+or registration, install its optional peer with `npm install @midnames/sdk@4.0.0-preview.1`.
+Other entry points work without Midnames.
+
+The [export map](./passport/package.json) lists all supported paths.
+The private projects under `packages/` enforce the [dependency rules](./docs/architecture.md).
 
 ## Sign an agent request
 
@@ -68,7 +73,7 @@ node --input-type=module <<'JS'
 import { randomBytes } from 'node:crypto';
 import {
   be32, createSoftwareKeyProvider, randomJubjubScalar, requestAgentGrant,
-} from '@midnight-ntwrk/mn-passport-agent';
+} from '@midnightntwrk/passport/agent';
 
 const key = createSoftwareKeyProvider({
   scheme: 'jubjub', secretKey: be32(randomJubjubScalar(randomBytes)),
@@ -108,10 +113,10 @@ generated module as `passport-acc-contract`. Map the alias to the generated
 This example assumes a same-origin indexer proxy at `/svc/indexer`.
 
 ```ts
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-import { createIndexer } from '@midnight-ntwrk/mn-passport-adapter-indexer';
-import { openAccBuild } from '@midnight-ntwrk/mn-passport-contract';
-import { lookupAccount } from '@midnight-ntwrk/mn-passport-owner';
+import { browserPlatform } from '@midnightntwrk/passport/adapters/browser';
+import { createIndexer } from '@midnightntwrk/passport/adapters/indexer';
+import { openAccBuild } from '@midnightntwrk/passport/contract';
+import { lookupAccount } from '@midnightntwrk/passport/owner';
 
 const platform = browserPlatform();
 await platform.loadRuntimes();

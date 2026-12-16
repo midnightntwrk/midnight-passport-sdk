@@ -1,5 +1,5 @@
-import { fetchHttp, type HttpRequest, type Platform } from '@midnight-ntwrk/mn-passport-core';
-import { createStubPlatform } from '@midnight-ntwrk/mn-passport-dev';
+import { fetchHttp, type HttpRequest, type Platform } from '@passport-internal/core';
+import { createStubPlatform } from '@passport-internal/dev';
 
 export interface Recording {
   /** With no `authorization` header. */

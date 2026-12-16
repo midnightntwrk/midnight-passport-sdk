@@ -2,7 +2,7 @@ import {
   proverDisclosure,
   type AcceptedDisclosure,
   type ProverConsentOptions,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 /** Consent that accepts, over a fresh in-memory record. */
 export function consent(): Omit<ProverConsentOptions, 'prover'> {

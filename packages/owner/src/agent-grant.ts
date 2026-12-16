@@ -1,14 +1,9 @@
-import {
-  PassportError,
-  swapPointEndian,
-  toHex,
-  type CallOptions,
-} from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, swapPointEndian, toHex, type CallOptions } from '@passport-internal/core';
 import {
   agentGrantResponse,
   isAgentClientId,
   type AgentGrantRequest,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import { fromHex } from './bytes.js';
 import { issueGrant, type GrantIssue, type GrantsInput, type IssuedGrant } from './grant.js';
 

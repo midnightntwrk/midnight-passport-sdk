@@ -9,12 +9,12 @@ export {
   type ConsentRecord,
   type ProverConsentOptions,
   type ProverDisclosure,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 export {
   GrantAnswerError,
   type GrantAnswerRefusal,
   type GrantCheckModule,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 export {
   connect,
   type Connection,
@@ -52,4 +52,4 @@ export {
   type GrantReconciliation,
   type GrantWithdrawal,
   type GrantWithdrawInput,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';

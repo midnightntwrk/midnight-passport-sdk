@@ -6,9 +6,9 @@ import {
   swapPointEndian,
   toHex,
   JUBJUB_ORDER,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { GrantWithdrawalSigner } from '@midnight-ntwrk/mn-passport-core/chain';
-import { GRANT_AUTH_TAG_PREFIX } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core';
+import type { GrantWithdrawalSigner } from '@passport-internal/core/chain';
+import { GRANT_AUTH_TAG_PREFIX } from '@passport-internal/protocol';
 
 const SCHEME = GRANT_AUTH_TAG_PREFIX.slice(0, -1);
 

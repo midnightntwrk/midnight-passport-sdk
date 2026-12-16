@@ -8,7 +8,7 @@ import {
   type Indexer,
   type Lookup,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { globalWebSocket } from './globals.js';
 import { startPolling, type Timing } from './poll.js';
 import { createReads } from './reads.js';

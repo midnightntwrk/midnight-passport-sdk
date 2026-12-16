@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CostModel, Proof, Transaction } from '@midnightntwrk/ledger-v9';
-import {
-  remoteProver,
-  type RemoteProverOptions,
-} from '@midnight-ntwrk/mn-passport-adapter-prover-remote';
-import { UpstreamError } from '@midnight-ntwrk/mn-passport-core';
-import { createStubPlatform, type HttpHandler } from '@midnight-ntwrk/mn-passport-dev';
+import { remoteProver, type RemoteProverOptions } from '@passport-internal/adapter-prover-remote';
+import { UpstreamError } from '@passport-internal/core';
+import { createStubPlatform, type HttpHandler } from '@passport-internal/dev';
 import { consent } from './consent.js';
 import { fakeService, oneCall, verifierKey } from './one-call.js';
 

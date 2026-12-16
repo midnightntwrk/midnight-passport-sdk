@@ -81,3 +81,18 @@ test(
     assert.equal(await probe(), 'promise');
   },
 );
+
+test('the SDK archive includes the license and ships only public runtime projects', () => {
+  const files = packed('passport');
+  for (const required of ['LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'])
+    assert.ok(files.includes(required), required);
+  for (const file of files.filter((f) => f.startsWith('dist/'))) {
+    assert.doesNotMatch(file, /^dist\/dev\//);
+    assert.match(file, /\.(js|d\.ts)$/);
+    assert.doesNotMatch(
+      readFileSync(join(root, 'passport', file), 'utf8'),
+      /@passport-internal\//,
+      file,
+    );
+  }
+});

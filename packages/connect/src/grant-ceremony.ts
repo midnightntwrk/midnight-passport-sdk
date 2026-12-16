@@ -21,7 +21,7 @@ import {
   type LocalStore,
   type Platform,
   type PlatformLock,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   AccountMissingError,
   GrantAnswerError,
@@ -32,7 +32,7 @@ import {
   type CheckedGrant,
   type GrantAnswerRefusal,
   type GrantCheckModule,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   GRANT_REQUEST_MAX_LIFETIME_SECONDS,
   PROTOCOL_VERSION,
@@ -48,7 +48,7 @@ import {
   type BrowserGrantResponse,
   type GrantScope,
   type RequestedGrantJson,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 declare const crypto: {
   readonly subtle: {

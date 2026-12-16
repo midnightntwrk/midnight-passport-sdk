@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkServiceUrl } from '@midnight-ntwrk/mn-passport-core';
+import { checkServiceUrl } from '@passport-internal/core';
 
 test('a service URL is https:, or http: on a loopback host, with no user info, query, or fragment', () => {
   for (const url of [

@@ -1,4 +1,4 @@
-export { ascii } from '@midnight-ntwrk/mn-passport-core';
+export { ascii } from '@passport-internal/core';
 
 /** The caller checks that `text` is even-length hex. */
 export function fromHex(text: string): Uint8Array {

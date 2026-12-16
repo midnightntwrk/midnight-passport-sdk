@@ -1,5 +1,5 @@
-import { ascii, concat } from '@midnight-ntwrk/mn-passport-core';
-import type { GrantCheckModule, GrantRecord } from '@midnight-ntwrk/mn-passport-core/chain';
+import { ascii, concat } from '@passport-internal/core';
+import type { GrantCheckModule, GrantRecord } from '@passport-internal/core/chain';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 /**

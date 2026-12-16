@@ -10,13 +10,13 @@ import {
   deviceChallenge,
   envelopeDigest,
   webauthnClientData,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   abortedSignal,
   createSoftwareP256Provider,
   expectRejection,
   keyProviderContract,
-} from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/dev';
 import { run } from './run.js';
 
 const policy = { rpIdHash: new Uint8Array(32).fill(7), origin: 'https://passport.test' };

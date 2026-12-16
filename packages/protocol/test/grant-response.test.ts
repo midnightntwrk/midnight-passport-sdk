@@ -4,7 +4,7 @@ import {
   decodeGrantResponse,
   encodeGrantResponse,
   type GrantResponse,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 const hex = (byte: string) => byte.repeat(32);
 const scope = Buffer.from('{"read":false}').toString('base64url');

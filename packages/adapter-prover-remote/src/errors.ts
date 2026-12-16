@@ -1,4 +1,4 @@
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError } from '@passport-internal/core';
 
 // A response body can echo the preimage, so no error keeps response text.
 

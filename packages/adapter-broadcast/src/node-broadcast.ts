@@ -19,7 +19,7 @@ import {
   type Platform,
   type TransactionId,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { checkCallIndex, extrinsicHex, type CallIndex } from './extrinsic.js';
 import { hostWebSocket, isSocketUrl } from './host.js';
 import { earliestTtl, loadLedger } from './ledger.js';

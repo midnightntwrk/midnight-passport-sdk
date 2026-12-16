@@ -1,16 +1,11 @@
-import type { JubjubPoint, Secp256r1Point } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
-import {
-  sameBytes,
-  type ContractAddress,
-  type WebAuthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
-import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
+import type {
+  JubjubPoint,
+  Secp256r1Point,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { sameBytes, type ContractAddress, type WebAuthnPolicy } from '@passport-internal/core';
+import { midnightChainId } from '@passport-internal/protocol';
 import { ascii, fromHex } from '../bytes.js';
-import {
-  contractPoint,
-  contractPolicy,
-  type ContractPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
+import { contractPoint, contractPolicy, type ContractPolicy } from '@passport-internal/core';
 
 /** The signed-bootstrap pure circuits of the compiled ACC module. */
 export interface SignedBootCircuits {

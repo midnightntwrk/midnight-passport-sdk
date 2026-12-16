@@ -7,9 +7,9 @@ import {
   createSender,
   type LocalStore,
   type Platform,
-} from '@midnight-ntwrk/mn-passport-core';
-import { nodeBroadcast, sponsorFees } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
-import { createStubChain, createStubIndexer } from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/core';
+import { nodeBroadcast, sponsorFees } from '@passport-internal/adapter-broadcast';
+import { createStubChain, createStubIndexer } from '@passport-internal/dev';
 import { extrinsicHex } from '../dist/extrinsic.js';
 
 const NODE = process.env.MN_PREVIEW_NODE_URL;

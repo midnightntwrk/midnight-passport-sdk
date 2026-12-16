@@ -7,8 +7,8 @@ import {
   NameRefusedError,
   NamesUnreachableError,
   type ContractState as State,
-} from '@midnight-ntwrk/mn-passport-core';
-import { resolveAccount } from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core';
+import { resolveAccount } from '@passport-internal/core/chain';
 
 const ADDRESS = 'ac'.repeat(32);
 const block = { height: 1, hash: '00'.repeat(32) };

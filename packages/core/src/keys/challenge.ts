@@ -6,7 +6,7 @@ import {
   DOMAIN_TAGS,
   GRANT_AUTH_TAG_PREFIX,
   K256_CONNECTOR_PREFIX,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import type { ContractAddress } from '../seams/common.js';
 import type { JubjubChallenge } from '../seams/key-provider.js';
 

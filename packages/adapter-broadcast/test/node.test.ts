@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { NodeRefusedError, PaidTransaction } from '@midnight-ntwrk/mn-passport-core';
-import { createStubPlatform } from '@midnight-ntwrk/mn-passport-dev';
+import type { NodeRefusedError, PaidTransaction } from '@passport-internal/core';
+import { createStubPlatform } from '@passport-internal/dev';
 import { extrinsicHex } from '../dist/extrinsic.js';
 import { createNodeClient, submitOnce, type SubmitOutcome } from '../dist/node.js';
 import { ALREADY_IMPORTED, NODE_REFUSALS } from './fixtures/node-answers.js';

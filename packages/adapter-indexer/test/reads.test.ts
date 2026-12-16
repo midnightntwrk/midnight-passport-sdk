@@ -6,8 +6,8 @@ import type {
   HttpRequest,
   HttpResponse,
   IndexerUnreachableError,
-} from '@midnight-ntwrk/mn-passport-core';
-import { abortedSignal, expectRejection } from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/core';
+import { abortedSignal, expectRejection } from '@passport-internal/dev';
 import { createReads } from '../dist/reads.js';
 import { INDEXER_URL, encode, ok, rejectsUnreachable, response } from './fakes.js';
 

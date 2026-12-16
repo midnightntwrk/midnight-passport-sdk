@@ -7,12 +7,12 @@ import type {
   Lookup,
   PassportError,
   StateSource,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   createIndexer,
   type WebSocketConstructorLike,
   type WebSocketLike,
-} from '@midnight-ntwrk/mn-passport-adapter-indexer';
+} from '@passport-internal/adapter-indexer';
 import {
   INDEXER_URL,
   NODE_URL,

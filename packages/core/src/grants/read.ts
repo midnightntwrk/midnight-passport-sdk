@@ -1,4 +1,4 @@
-import type { GrantOperation } from '@midnight-ntwrk/mn-passport-protocol';
+import type { GrantOperation } from '@passport-internal/protocol';
 import { AccountStateError } from '../acc-call.js';
 import { sameBytes } from '../bytes.js';
 import { AccountMissingError } from '../coins/signed-call.js';

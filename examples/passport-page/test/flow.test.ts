@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact, openAccBuild } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact, openAccBuild } from '@midnightntwrk/passport/contract';
 import {
   proverDisclosure,
   type ConsentAnswer,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@midnightntwrk/passport/core';
 import {
   Kernel,
   planBirth,
   type AccSignedBirthModule,
   type DeployProgress,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@midnightntwrk/passport/owner';
 import {
   createFlow,
   stepTimer,

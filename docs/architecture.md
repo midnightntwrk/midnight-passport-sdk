@@ -67,7 +67,12 @@ approach 3 is an evolution, not a rewrite.
 
 ## Packages
 
-All packages publish under the `@midnight-ntwrk/` scope.
+Only `@midnightntwrk/passport` is published. The module names below describe
+private TypeScript projects. For example, `mn-passport-connect` maps to
+`@passport-internal/connect` in SDK source and `@midnightntwrk/passport/connect`
+in applications. Adapters use `@midnightntwrk/passport/adapters/<name>`.
+The [export map](../passport/package.json) lists the implemented paths. The
+private development harness has no public entry point.
 
 ### Entry libraries
 
@@ -547,12 +552,12 @@ secrets. It does not stop a compromised client from reaching a quorum.
 ### Example 1: onboarding in the Passport app
 
 ```ts
-import { PassportApp, passkeyKeyProvider } from '@midnight-ntwrk/mn-passport-owner';
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-import { remoteProver } from '@midnight-ntwrk/mn-passport-adapter-prover-remote';
-import { nodeBroadcast, sponsorFees } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
-import { createIndexer } from '@midnight-ntwrk/mn-passport-adapter-indexer';
-import { driveStorage } from '@midnight-ntwrk/mn-passport-adapter-wpp-drive';
+import { PassportApp, passkeyKeyProvider } from '@midnightntwrk/passport/owner';
+import { browserPlatform } from '@midnightntwrk/passport/adapters/browser';
+import { remoteProver } from '@midnightntwrk/passport/adapters/prover-remote';
+import { nodeBroadcast, sponsorFees } from '@midnightntwrk/passport/adapters/broadcast';
+import { createIndexer } from '@midnightntwrk/passport/adapters/indexer';
+import { driveStorage } from '@midnightntwrk/passport/adapters/wpp-drive';
 
 const platform = browserPlatform();
 const indexer = createIndexer({ indexerUrl, http: platform.http });
@@ -593,7 +598,7 @@ provider. Then `owner` restores three things:
 ### Example 2: a new user who arrives from a dApp
 
 ```ts
-import { PassportConnect } from '@midnight-ntwrk/mn-passport-connect';
+import { PassportConnect } from '@midnightntwrk/passport/connect';
 
 const passport = PassportConnect.create({ platform, prover, broadcast });
 
@@ -618,8 +623,8 @@ dApp holds only its grant key.
 ### Example 3: connect, a joined call, and independent operation
 
 ```ts
-import { PassportConnect } from '@midnight-ntwrk/mn-passport-connect';
-import { joinIntents } from '@midnight-ntwrk/mn-passport-core';
+import { PassportConnect } from '@midnightntwrk/passport/connect';
+import { joinIntents } from '@midnightntwrk/passport/core';
 
 const passport = PassportConnect.create({ platform, prover, broadcast });
 
@@ -655,9 +660,9 @@ local and the dApp tries again. [`sdk-requirements.md`](./sdk-requirements.md)
 ### Example 4: an agent call
 
 ```ts
-import { PassportAgent, owsKeyProvider } from '@midnight-ntwrk/mn-passport-agent';
-import { nodePlatform } from '@midnight-ntwrk/mn-passport-adapter-nodejs';
-import { registry } from '@midnight-ntwrk/mn-passport-adapter-registry'; // name open
+import { PassportAgent, owsKeyProvider } from '@midnightntwrk/passport/agent';
+import { nodePlatform } from '@midnightntwrk/passport/adapters/nodejs';
+import { registry } from '@midnightntwrk/passport/adapters/registry'; // name open
 
 const agent = PassportAgent.create({
   key: owsKeyProvider(owsWallet), platform: nodePlatform({ storeDir }), registry: registry(), prover, broadcast,
@@ -679,7 +684,7 @@ operates with the Passport app closed.
 ### Example 5: a payment to a shielded address
 
 ```ts
-import { pay, parseShieldedAddress } from '@midnight-ntwrk/mn-passport-core';
+import { pay, parseShieldedAddress } from '@midnightntwrk/passport/core';
 
 // The coin key and the encryption key come from one parse.
 await pay(account, { to: parseShieldedAddress(address), color: NIGHT, amount: 25n });
@@ -695,7 +700,7 @@ indexer. A payment to an unshielded `mn_addr` address calls
 ### Example 6: a payment to another Passport
 
 ```ts
-import { pay, resolvePassport } from '@midnight-ntwrk/mn-passport-core';
+import { pay, resolvePassport } from '@midnightntwrk/passport/core';
 
 const recipient = await resolvePassport('bob.passport.night'); // the ACC address
 await pay(account, { to: recipient, color: NIGHT, amount: 25n });
@@ -745,8 +750,8 @@ it on the authorizer page. Neither side imports the other. The wire axis
 ### Example 8: Passport in the wallet picker of a different chain (after V1)
 
 ```ts
-import { registerPassportWallet } from '@midnight-ntwrk/mn-passport-ecosystems/solana';
-import { announcePassportProvider } from '@midnight-ntwrk/mn-passport-ecosystems/evm';
+import { registerPassportWallet } from '@midnightntwrk/passport/ecosystems/solana';
+import { announcePassportProvider } from '@midnightntwrk/passport/ecosystems/evm';
 
 registerPassportWallet({ passportAppUrl }); // Solana Wallet Standard
 announcePassportProvider({ passportAppUrl }); // EIP-6963, with an EIP-1193 provider

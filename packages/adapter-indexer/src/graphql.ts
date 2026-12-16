@@ -1,4 +1,4 @@
-import { IndexerUnreachableError, type CallOptions } from '@midnight-ntwrk/mn-passport-core';
+import { IndexerUnreachableError, type CallOptions } from '@passport-internal/core';
 import { isRecord, postJson, type Data, type Endpoint } from './transport.js';
 
 /** A caller abort rejects with `CancelledError`, also after the request started. */

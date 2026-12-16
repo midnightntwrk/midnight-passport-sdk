@@ -26,7 +26,7 @@
 | Prefix | What it is |
 |---|---|
 | `mn-passport-skills:<name>` | A development skill. The skills build the SDK. |
-| `@midnight-ntwrk/mn-passport-*` | A runtime package. The packages are the SDK. |
+| `@midnightntwrk/passport` | The SDK package. Its entry points share one version. |
 
 One plugin, `mn-passport-skills`, holds the skills, the hooks, and the scripts.
 
@@ -332,12 +332,45 @@ A checker script, `mn-passport-skills/scripts/check-ste.py`, is planned. It
 will check sentence length, paragraph length, contractions, and unapproved
 words. It is not in the repository yet.
 
+## Release the SDK
+
+Run `pnpm exec changeset` for a change that affects consumers. Select
+`@midnightntwrk/passport`, choose the version bump and describe the change.
+Commit the generated Markdown file with the code. Use `pnpm exec changeset --empty`
+for work that needs no release. Only the public SDK has a release version.
+
+Pushes to `develop` never publish. During the beta period, keep
+`.changeset/pre.json` in prerelease mode on both branches.
+
+1. Promote `develop` to `main`. With pending SDK changes, [CD](../.github/workflows/cd.yml)
+   opens or updates a signed release PR and publishes a snapshot under
+   `canary` through `npm-publish-canary`. The registry needs an existing
+   default version, which can be the reserved placeholder.
+2. Check `npm install @midnightntwrk/passport@canary` before merging the
+   release PR. Review `passport/package.json` and `passport/CHANGELOG.md`.
+   The first release PR should propose `0.1.0-beta.0`.
+3. Merge the release PR and approve the `npm-publish-stable` job for the
+   reviewed beta. It publishes to `beta`, signs the tag and creates a GitHub
+   prerelease. Install with `npm install @midnightntwrk/passport@beta`.
+   Both prerelease channels leave `latest` unchanged. Sync the release
+   commit back to `develop` before promoting further changes.
+
+When ready for stable, run `pnpm exec changeset pre exit` in a separate
+PR. Include a patch changeset for the switch to stable so the release
+action sees a new note outside `.changeset/pre/`. Update install examples
+to drop `@beta`. Review the resulting release PR before merging it.
+Approving that stable version publishes to `latest`.
+
+Two runners pack the same revision. The consumer check installs the primary
+archive. The publish job compares the bytes and uses npm Trusted Publishing
+with provenance. It targets `npm-publish-stable` or `npm-publish-canary`.
+The npm publisher must match `cd.yml` and the corresponding environment.
+The environment's required reviewers and initial package registration are
+configured separately.
+
 ## Open questions
 
-1. **Release skill.** A future `release` skill will bump versions, write the
-   changelog, and publish the compatibility matrix. It starts after the loop
-   is proven.
-2. **STE checker in CI.** When `check-ste.py` lands, does CI run it on each
+1. **STE checker in CI.** When `check-ste.py` lands, does CI run it on each
    changed doc?
 
 ## Sources

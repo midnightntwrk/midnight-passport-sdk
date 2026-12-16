@@ -2,13 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ContractOperation, ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
-  MANIFEST_FILE,
-  openAccArtifact,
-  type AccArtifact,
-} from '@midnight-ntwrk/mn-passport-contract';
-import { PassportError, UpstreamError } from '@midnight-ntwrk/mn-passport-core';
+  ContractOperation,
+  ContractState,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { MANIFEST_FILE, openAccArtifact, type AccArtifact } from '@passport-internal/contract';
+import { PassportError, UpstreamError } from '@passport-internal/core';
 import {
   AccountStateError,
   CircuitNotDeployedError,
@@ -16,7 +15,7 @@ import {
   checkAccCircuits,
   requireDeployed,
   type AccCallInput,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 
 const MANIFEST = new URL('../../contract/generated/passport-manifest.json', import.meta.url);
 const dir = process.env.ACC_ARTIFACT_DIR;

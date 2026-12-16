@@ -10,7 +10,7 @@ This project comes from the SDK's `examples/dapp-template`. Its README has the v
 ## Make a project
 
 1. Copy the template folder to the new place, with this `.claude/` folder. Do not copy `node_modules/` or `dist*/`.
-2. For an unreleased SDK follow "Copy it out of the SDK repo" in the template README. For a published SDK, set the name and replace each `workspace:*` with a published version. Use the same version for every `@midnight-ntwrk/mn-passport-*` package.
+2. For an unreleased SDK follow "Copy it out of the SDK repo" in the template README. For a published SDK, set the name and replace `workspace:*` with the published version of `@midnightntwrk/passport`.
 3. Set `PASSPORT_ACC_DIR` to a keyed ACC build and `PASSPORT_MANIFEST` to the pinned `passport-manifest.json`. No package ships them yet.
 4. Set the service variables of the README, and `DAPP_PASSPORT_APP` to the Passport app of the same network. Run `pnpm install`, then `pnpm dev`.
 5. Choose **Connect with Passport**, approve the allowance and reload. Check that the account stays connected. For a separate signed name, use **More options** → **Sign in with Passport**.

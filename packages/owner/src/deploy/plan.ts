@@ -1,5 +1,5 @@
-import type { AccManifest } from '@midnight-ntwrk/mn-passport-contract';
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import type { AccManifest } from '@passport-internal/contract';
+import { PassportError } from '@passport-internal/core';
 
 export type WaveKind = 'deploy' | 'update';
 

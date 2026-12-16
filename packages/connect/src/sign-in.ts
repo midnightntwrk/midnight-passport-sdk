@@ -1,4 +1,4 @@
-import type { BindingSource } from '@midnight-ntwrk/mn-passport-contract';
+import type { BindingSource } from '@passport-internal/contract';
 import {
   AssertionProfileError,
   fromHex,
@@ -13,21 +13,21 @@ import {
   type Names,
   type P256Assertion,
   type P256EntryCircuits,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   readAccountLedger,
   readDeviceLedger,
   resolveAccount,
   type AccountLedgerOf,
   type ResolvedAccount,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   checkSignIn,
   type SignIn,
   type SignInExpectation,
   type SignInMessage,
   type SignInRefusal,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 // Every supported runtime has `URLSearchParams`. The lib is ES2022 only.
 const { URLSearchParams } = globalThis as typeof globalThis & {

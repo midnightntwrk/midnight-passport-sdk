@@ -4,7 +4,7 @@ import {
   type JubjubChallenge,
   type KeyProvider,
   type Prover,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   createStubKeyProvider,
   createStubProver,
@@ -13,7 +13,7 @@ import {
   type KeyProviderHarness,
   type ProverHarness,
   type StubKeyOptions,
-} from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/dev';
 import { expectFailing, guardMs, run } from './run.js';
 
 const keyHarness = (

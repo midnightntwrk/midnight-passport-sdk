@@ -7,13 +7,13 @@ import {
   type ContractAddress,
   type Indexer,
   type KeyProvider,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   GrantAnswerError,
   checkGrantAnswer,
   type CheckedGrant,
   type GrantCheckModule,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   GRANT_REQUEST_MAX_LIFETIME_SECONDS,
   PROTOCOL_VERSION,
@@ -27,7 +27,7 @@ import {
   readAgentGrantResponse,
   type AgentGrantRequest,
   type GrantScope,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 export interface AgentGrantRequestInput {
   /** The grant key. It signs the request and, once granted, each spend. */

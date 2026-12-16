@@ -4,8 +4,8 @@ import {
   type AccManifest,
   type ArmsReport,
   type ArmState,
-} from '@midnight-ntwrk/mn-passport-contract';
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/contract';
+import { PassportError } from '@passport-internal/core';
 import { grantSpendCircuits, packWaves, type WavePrice } from './plan.js';
 import type { Ledger } from './price.js';
 import type { SignedBirthRecord } from './record.js';

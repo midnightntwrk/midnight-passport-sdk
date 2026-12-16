@@ -1,10 +1,10 @@
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
+import { browserPlatform } from '@passport-internal/adapter-browser';
 
 const ZERO = '00'.repeat(32);
 
 window.result = (async () => {
   await browserPlatform().loadRuntimes();
-  const { buildAccCall } = await import('@midnight-ntwrk/mn-passport-core/chain');
+  const { buildAccCall } = await import('@passport-internal/core/chain');
   const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   const ledger = await import('@midnightntwrk/ledger-v9');
   const { toHex } = await import('@midnightntwrk/midnight-js/utils');

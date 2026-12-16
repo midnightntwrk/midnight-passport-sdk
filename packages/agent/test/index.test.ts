@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 test('agent exports the ceremony, the state codec, the spend, and the prover consent gate', async () => {
-  const entry = await import('@midnight-ntwrk/mn-passport-agent');
+  const entry = await import('@passport-internal/agent');
   assert.deepEqual(Object.keys(entry).sort(), [
     'GrantAnswerError',
     'GrantSpendRefusedError',

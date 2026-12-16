@@ -17,9 +17,9 @@ import {
   type WebAuthnAssertion,
   type WebAuthnCreated,
   type WebAuthnPrfValues,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { OwnerSigner } from '@midnight-ntwrk/mn-passport-core/chain';
-import { liveUseCounter } from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
+import type { OwnerSigner } from '@passport-internal/core/chain';
+import { liveUseCounter } from '@passport-internal/core';
 import { AccountMismatchError, type AccLookupModule } from './account.js';
 
 export type PasskeyReason =

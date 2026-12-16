@@ -3,8 +3,8 @@ import {
   readSignInAnswer,
   type ConnectedGrant,
   type GrantRequestInput,
-} from '@midnight-ntwrk/mn-passport-connect';
-import { NIGHT_DECIMALS, parseAmount, sameBytes } from '@midnight-ntwrk/mn-passport-core';
+} from '@midnightntwrk/passport/connect';
+import { NIGHT_DECIMALS, parseAmount, sameBytes } from '@midnightntwrk/passport/core';
 import {
   openConnection,
   askForSignIn,

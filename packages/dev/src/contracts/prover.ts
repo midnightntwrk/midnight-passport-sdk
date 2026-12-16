@@ -1,4 +1,4 @@
-import type { Prover, UnprovenTransaction } from '@midnight-ntwrk/mn-passport-core';
+import type { Prover, UnprovenTransaction } from '@passport-internal/core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
 export interface ProverHarness {

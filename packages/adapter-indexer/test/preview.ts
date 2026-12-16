@@ -1,4 +1,4 @@
-import type { HttpRequest, HttpResponse } from '@midnight-ntwrk/mn-passport-core';
+import type { HttpRequest, HttpResponse } from '@passport-internal/core';
 
 // `MN_PREVIEW_CONTRACT` is a deployed contract. `MN_PREVIEW_TX` is the identifier of a final transaction.
 export const preview = {
