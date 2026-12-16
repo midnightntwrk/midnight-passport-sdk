@@ -8,15 +8,15 @@ import {
   processLock,
   randomJubjubScalar,
   toHex,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   AgentRequestRefusedError,
   agentGrantIssue,
   issueAgentGrant,
   memoryNonces,
   type AgentGrantsInput,
-} from '@midnight-ntwrk/mn-passport-owner';
-import type { AgentGrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/owner';
+import type { AgentGrantRequest } from '@passport-internal/protocol';
 import { memoryStore } from './fake-chain.js';
 
 const secretKey = be32(randomJubjubScalar((n) => new Uint8Array(randomBytes(n))));

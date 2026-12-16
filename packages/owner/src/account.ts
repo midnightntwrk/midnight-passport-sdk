@@ -3,10 +3,10 @@ import {
   readDeployedCircuits,
   type BindingSource,
   type Identified,
-} from '@midnight-ntwrk/mn-passport-contract';
-import { PassportError, type Indexer, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/contract';
+import { PassportError, type Indexer, type LocalStore } from '@passport-internal/core';
 import { ascii, fromAscii, fromHex } from './bytes.js';
-import { liveUseCounter, type P256EntryCircuits } from '@midnight-ntwrk/mn-passport-core';
+import { liveUseCounter, type P256EntryCircuits } from '@passport-internal/core';
 import { LEGACY_ACTIVATION_CIRCUIT } from './deploy/plan.js';
 import {
   holdsBootSecret,

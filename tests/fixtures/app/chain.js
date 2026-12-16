@@ -1,13 +1,13 @@
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
+import { browserPlatform } from '@passport-internal/adapter-browser';
 
 const ZERO = '00'.repeat(32);
 
 window.result = (async () => {
   await browserPlatform().loadRuntimes();
-  const { buildAccCall } = await import('@midnight-ntwrk/mn-passport-core/chain');
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const { buildAccCall } = await import('@passport-internal/core/chain');
+  const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   const ledger = await import('@midnightntwrk/ledger-v9');
-  const { toHex } = await import('@midnight-ntwrk/midnight-js/utils');
+  const { toHex } = await import('@midnightntwrk/midnight-js/utils');
   const { Contract } = await import('../counter/compiled/contract/index.js');
   // The circuit check needs a real key on chain. This artifact pins it for the counter.
   const key = new Uint8Array(await (await fetch('/key')).arrayBuffer());

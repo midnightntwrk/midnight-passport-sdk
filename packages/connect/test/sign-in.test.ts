@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readSignInAnswer, signInUrl } from '@midnight-ntwrk/mn-passport-connect';
+import { readSignInAnswer, signInUrl } from '@passport-internal/connect';
 
 const ask = {
   domain: 'dapp.example',

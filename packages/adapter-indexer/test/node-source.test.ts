@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ContractState, HttpRequest, HttpResponse } from '@midnight-ntwrk/mn-passport-core';
-import { expectRejection } from '@midnight-ntwrk/mn-passport-dev';
+import type { ContractState, HttpRequest, HttpResponse } from '@passport-internal/core';
+import { expectRejection } from '@passport-internal/dev';
 import { mergeState } from '../dist/merge.js';
 import type { NodeStateRead } from '../dist/node.js';
 import { createReads, type IndexerStateRead } from '../dist/reads.js';

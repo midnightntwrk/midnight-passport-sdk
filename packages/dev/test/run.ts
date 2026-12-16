@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ContractCase } from '@midnight-ntwrk/mn-passport-dev';
+import type { ContractCase } from '@passport-internal/dev';
 
 // Above the default contract guard, so that a hang shows as the guard error.
 const timeout = 15_000;

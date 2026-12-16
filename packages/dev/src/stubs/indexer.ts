@@ -7,7 +7,7 @@ import {
   type ContractAddress,
   type Indexer,
   type Lookup,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { createHold } from '../abort.js';
 import type { StubChain } from './chain.js';
 

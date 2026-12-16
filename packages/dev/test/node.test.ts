@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStubNode, type StubNode } from '@midnight-ntwrk/mn-passport-dev';
+import { createStubNode, type StubNode } from '@passport-internal/dev';
 
 const call = async (node: StubNode, method: string, params: unknown[] = []): Promise<unknown> => {
   const body = JSON.stringify({ jsonrpc: '2.0', id: 3, method, params });

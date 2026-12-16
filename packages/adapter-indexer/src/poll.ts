@@ -4,7 +4,7 @@ import {
   IndexerUnreachableError,
   PassportError,
   type CallOptions,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { ownSignal, type OwnSignal } from './transport.js';
 
 export interface Timing {

@@ -7,8 +7,8 @@ import {
   type DeviceKeys,
   type LocalStore,
   type WebAuthnAssertion,
-} from '@midnight-ntwrk/mn-passport-core';
-import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core';
+import { midnightChainId } from '@passport-internal/protocol';
 import { saveRecord } from '../account.js';
 import { fromHex } from '../bytes.js';
 import {

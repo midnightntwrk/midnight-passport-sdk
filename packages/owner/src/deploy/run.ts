@@ -9,7 +9,7 @@ import {
   type Prover,
   type Sender,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { saveRecord } from '../account.js';
 import { AuthorityKeyMismatchError, type AuthorityKey } from '../kernel/index.js';
 import { deployTransaction, updateTransaction } from './birth.js';

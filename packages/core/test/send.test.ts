@@ -21,7 +21,7 @@ import {
   type TransactionResult,
   type TranscriptRejectionCause,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 // Each refusal comes from a recorded answer, through the mapping that the adapters use.
 const node = (code: number) => {

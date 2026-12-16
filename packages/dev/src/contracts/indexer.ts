@@ -5,7 +5,7 @@ import type {
   StateSource,
   TransactionId,
   TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   abortedSignal,
   check,

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   GrantAnswerError,
   be32,
@@ -12,20 +12,16 @@ import {
   receiveAgentGrant,
   requestAgentGrant,
   type GrantScope,
-} from '@midnight-ntwrk/mn-passport-agent';
+} from '@passport-internal/agent';
 import {
   checkAgentGrantRequest,
   fromHex,
   grantOriginHash,
   grantScopeArguments,
   toHex,
-} from '@midnight-ntwrk/mn-passport-core';
-import {
-  createStubChain,
-  createStubGrantModule,
-  createStubIndexer,
-} from '@midnight-ntwrk/mn-passport-dev';
-import { agentGrantResponse, parseAgentGrantLink } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core';
+import { createStubChain, createStubGrantModule, createStubIndexer } from '@passport-internal/dev';
+import { agentGrantResponse, parseAgentGrantLink } from '@passport-internal/protocol';
 
 const ACCOUNT = 'ac'.repeat(32);
 const NOW = 1_790_000_000;

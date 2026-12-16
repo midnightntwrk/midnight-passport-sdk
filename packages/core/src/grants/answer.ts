@@ -1,4 +1,4 @@
-import type { GrantScope, RequestedGrant } from '@midnight-ntwrk/mn-passport-protocol';
+import type { GrantScope, RequestedGrant } from '@passport-internal/protocol';
 import { sameBytes } from '../bytes.js';
 import { fromHex, toHex } from '../hex.js';
 import type { AccountLedgerOf } from '../inbox/ledger.js';

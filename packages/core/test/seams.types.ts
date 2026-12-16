@@ -1,4 +1,4 @@
-import type { KeyProvider, ProveOptions, Prover } from '@midnight-ntwrk/mn-passport-core';
+import type { KeyProvider, ProveOptions, Prover } from '@passport-internal/core';
 
 // The build checks this file, and no test runs it: the build fails if a seam shape drifts.
 

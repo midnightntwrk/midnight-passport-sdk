@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountConsentRecord } from '@midnight-ntwrk/mn-passport-owner';
+import { accountConsentRecord } from '@passport-internal/owner';
 import { memoryStore } from './fake-chain.js';
 
 const accepted = { version: '1-draft', operator: 'Example Prover' };

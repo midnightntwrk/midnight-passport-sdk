@@ -1,4 +1,4 @@
-import type { LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import type { LocalStore } from '@midnightntwrk/passport/core';
 
 // A held grant has bytes and bigints, which JSON cannot hold, so each one is tagged.
 const encode = (data: unknown): Uint8Array =>

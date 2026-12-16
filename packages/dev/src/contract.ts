@@ -1,4 +1,4 @@
-import type { AbortSignalLike, PassportError } from '@midnight-ntwrk/mn-passport-core';
+import type { AbortSignalLike, PassportError } from '@passport-internal/core';
 
 /** `run` throws when the implementation breaks the seam contract. It needs no test runner. */
 export interface ContractCase {

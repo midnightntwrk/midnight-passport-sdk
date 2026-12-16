@@ -55,7 +55,7 @@ import { ascii } from '../bytes.js';
 
 export const subtle: typeof crypto.subtle = crypto.subtle;
 
-export { randomBytes } from '@midnight-ntwrk/mn-passport-core';
+export { randomBytes } from '@passport-internal/core';
 
 export async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await subtle.digest('SHA-256', bytes));

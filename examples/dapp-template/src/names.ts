@@ -1,5 +1,5 @@
-import { createNames } from '@midnight-ntwrk/mn-passport-adapter-names';
-import type { SignInVerifier } from '@midnight-ntwrk/mn-passport-connect';
+import { createNames } from '@midnightntwrk/passport/adapters/names';
+import type { SignInVerifier } from '@midnightntwrk/passport/connect';
 
 /**
  * The name registry that a sign-in is checked against. With no registry, no name resolves, so

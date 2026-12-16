@@ -7,7 +7,7 @@ import {
   type PaidTransaction,
   type Prover,
   type TransactionId,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import type { NameserviceProviders } from '@midnames/sdk';
 import type { Provider } from './sdk.js';
 

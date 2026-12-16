@@ -11,4 +11,4 @@ export function concat(...parts: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-export { ascii } from '@midnight-ntwrk/mn-passport-protocol';
+export { ascii } from '@passport-internal/protocol';

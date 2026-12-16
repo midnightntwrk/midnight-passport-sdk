@@ -10,7 +10,7 @@ import {
   createConstructorContext,
   ecMulGenerator,
   sampleContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   ACC_MODULE_FILE,
   AccountStateError,
@@ -21,7 +21,7 @@ import {
   type AccArtifact,
   type AccModule,
   type AccountState,
-} from '@midnight-ntwrk/mn-passport-contract';
+} from '@passport-internal/contract';
 
 const sha = (bytes: Uint8Array | string): string =>
   createHash('sha256').update(bytes).digest('hex');

@@ -2,7 +2,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { passportWasm } from '@midnight-ntwrk/mn-passport-adapter-browser/vite';
+import { passportWasm } from '@midnightntwrk/passport/adapters/browser/vite';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const env = (name: string, fallback = ''): string => process.env[name] ?? fallback;
@@ -41,6 +41,18 @@ const config = {
 function accFiles(): Plugin {
   return {
     name: 'dapp-acc-files',
+    // Only redirect the compiler's bare import. The protocol module itself
+    // re-exports that runtime and must resolve its own pinned dependency.
+    resolveId(id, importer) {
+      if (
+        id === '@midnight-ntwrk/compact-runtime' &&
+        importer === join(ACC_DIR, 'contract/index.js')
+      ) {
+        return fileURLToPath(
+          import.meta.resolve('@midnightntwrk/midnight-js-protocol/v9/compact-runtime'),
+        );
+      }
+    },
     configureServer(server) {
       server.middlewares.use('/acc', (request, response, next) => {
         const path = (request.url ?? '/').split('?')[0]?.replace(/^\/+/, '') ?? '';
@@ -86,8 +98,10 @@ export default defineConfig(() => {
     },
     // The compiled contract lives outside the project, so it must use this project's runtimes.
     resolve: {
-      alias: { 'passport-acc-contract': join(ACC_DIR, 'contract/index.js') },
-      dedupe: ['@midnight-ntwrk/compact-runtime', '@midnightntwrk/ledger-v9'],
+      alias: {
+        'passport-acc-contract': join(ACC_DIR, 'contract/index.js'),
+      },
+      dedupe: ['@midnightntwrk/ledger-v9'],
     },
     define: { __DAPP_CONFIG__: JSON.stringify(config) },
     plugins: [passportWasm(), accFiles()],

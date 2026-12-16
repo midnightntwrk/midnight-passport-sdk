@@ -1,4 +1,4 @@
-import type { Authorization, CallOptions, KeyProvider } from '@midnight-ntwrk/mn-passport-core';
+import type { Authorization, CallOptions, KeyProvider } from '@passport-internal/core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
 export interface KeyProviderHarness {

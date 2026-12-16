@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { UpstreamError, type Indexer } from '@midnight-ntwrk/mn-passport-core';
+import { UpstreamError, type Indexer } from '@passport-internal/core';
 import {
   createStubChain,
   createStubFees,
   createStubIndexer,
   indexerContract,
   type IndexerHarness,
-} from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/dev';
 import { expectFailing, run } from './run.js';
 
 const contract = 'aa'.repeat(32);

@@ -3,7 +3,7 @@ import {
   readDeployedCircuits,
   type BindingSource,
   type Identified,
-} from '@midnight-ntwrk/mn-passport-contract';
+} from '@passport-internal/contract';
 import {
   CancelledError,
   checkP256Assertion,
@@ -12,7 +12,7 @@ import {
   webauthnPolicy,
   type Indexer,
   type WebAuthnAssertion,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { ledgerUseCounter, type AccLookupModule } from './account.js';
 import {
   PasskeyError,

@@ -20,7 +20,7 @@ import {
   webauthnPolicy,
   type AssertionProfileReason,
   type P256Assertion,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { hex, loadVectors } from './vectors.js';
 
 const ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;

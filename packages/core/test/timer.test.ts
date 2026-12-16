@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CancelledError, openCall, untilEnded, type Clock } from '@midnight-ntwrk/mn-passport-core';
+import { CancelledError, openCall, untilEnded, type Clock } from '@passport-internal/core';
 
 const heldClock = (): Clock & { pending(): number } => {
   const timers = new Set<number>();

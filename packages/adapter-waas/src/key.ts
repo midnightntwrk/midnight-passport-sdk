@@ -7,7 +7,7 @@ import {
   envelopeDigest,
   type CallOptions,
   type KeyProvider,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { withCall, type Step, type WaasClient } from './client.js';
 
 /** The provider's signature does not come from the wallet's key over the envelope 0 digest. */

@@ -3,7 +3,7 @@ import {
   checkStoreKey,
   type DeviceKeys,
   type LocalStore,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 const ENTRIES = 'entries';
 const BLOCKED_MS = 5_000;

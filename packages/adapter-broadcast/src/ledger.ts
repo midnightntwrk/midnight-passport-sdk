@@ -5,7 +5,7 @@ import {
   untilEnded,
   type AbortSignalLike,
   type Platform,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 export type Ledger = typeof import('@midnightntwrk/ledger-v9');
 

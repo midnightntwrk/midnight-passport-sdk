@@ -9,7 +9,7 @@ import {
   type Clock,
   type HttpRequest,
   type HttpResponse,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { createTransport, serviceUrl } from '../dist/transport.js';
 
 // Virtual time: when the process is idle, the earliest timer fires and the clock jumps to it.

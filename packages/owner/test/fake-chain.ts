@@ -16,13 +16,13 @@ import {
   type Prover,
   type Sender,
   type TransactionResult,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import type {
   AccK256Module,
   AccLookupModule,
   AccSignedBirthModule,
   SignedBirthRecord,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { VERIFIER_KEY_HEX } from './fixtures/verifier-key.js';
 
 export const verifierKey = async (): Promise<Uint8Array> => Buffer.from(VERIFIER_KEY_HEX, 'hex');

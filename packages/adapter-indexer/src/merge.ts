@@ -1,8 +1,4 @@
-import {
-  sameBytes,
-  type ContractAddress,
-  type ContractState,
-} from '@midnight-ntwrk/mn-passport-core';
+import { sameBytes, type ContractAddress, type ContractState } from '@passport-internal/core';
 import type { NodeStateRead } from './node.js';
 import type { IndexerStateRead } from './reads.js';
 

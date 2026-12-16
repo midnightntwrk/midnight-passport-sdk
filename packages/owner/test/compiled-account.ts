@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ChargedState } from '@midnight-ntwrk/compact-runtime';
+import type { ChargedState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
-import { webauthnPolicy } from '@midnight-ntwrk/mn-passport-core';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
+import { webauthnPolicy } from '@passport-internal/core';
 import {
   ownerCallArguments,
   ownerChallenge,
   type OwnerCall,
   type OwnerSigner,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   Kernel,
   passkeySigner,
@@ -22,9 +22,9 @@ import {
   type AccK256Module,
   type AccSignedBirthModule,
   type SignedActivationOptions,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { signedActivationArguments } from '../dist/deploy/activate.js';
-import { contractPolicy } from '@midnight-ntwrk/mn-passport-core';
+import { contractPolicy } from '@passport-internal/core';
 import { memoryDeviceKeys, memoryStore } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 
@@ -101,7 +101,7 @@ export async function bornAccount(copyName: string) {
   const copy = new URL(copyName, import.meta.url);
   await writeFile(copy, await artifact.read('contract/index.js'));
   const compiled = (await import(copy.href)) as Compiled;
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
 
   const noCoin = { held_coin: () => assert.fail('no coin read') };
   const { authenticator, webauthn } = fakeAuthenticator();

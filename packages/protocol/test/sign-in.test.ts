@@ -5,7 +5,7 @@ import {
   formatSignInMessage,
   signInDigest,
   type SignInMessage,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 const ACCOUNT = '0f1e2d3c4b5a69788796a5b4c3d2e1f000112233445566778899aabbccddeeff';
 

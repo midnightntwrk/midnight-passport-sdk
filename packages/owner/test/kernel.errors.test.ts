@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError } from '@passport-internal/core';
 import { Kernel, SecretHandle, UnknownHandleError } from '../dist/kernel/index.js';
 
 // Distinctive bytes, so a leak is unmistakable.

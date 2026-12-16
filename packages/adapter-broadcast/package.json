@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/mn-passport-adapter-broadcast",
+  "name": "@passport-internal/adapter-broadcast",
   "version": "0.0.0",
   "description": "The broadcast and fees adapter of Midnight Passport.",
   "license": "Apache-2.0",
@@ -20,10 +20,11 @@
     "test": "node --test --test-timeout=10000 \"dist-test/**/*.test.js\""
   },
   "dependencies": {
-    "@midnight-ntwrk/mn-passport-core": "workspace:*",
+    "@passport-internal/core": "workspace:*",
     "@midnightntwrk/ledger-v9": "1.0.2"
   },
   "devDependencies": {
-    "@midnight-ntwrk/mn-passport-dev": "workspace:*"
-  }
+    "@passport-internal/dev": "workspace:*"
+  },
+  "private": true
 }

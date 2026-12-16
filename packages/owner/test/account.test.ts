@@ -11,12 +11,8 @@ import {
   UnknownBindingError,
   type AccManifest,
   type Identified,
-} from '@midnight-ntwrk/mn-passport-contract';
-import {
-  IndexerUnreachableError,
-  type Indexer,
-  type LocalStore,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/contract';
+import { IndexerUnreachableError, type Indexer, type LocalStore } from '@passport-internal/core';
 import {
   assertNoAccount,
   lookupAccount,
@@ -25,10 +21,10 @@ import {
   type AccLookupModule,
   type AccountLedger,
   type SignedBirthRecord,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { lookupWith } from '../dist/account.js';
 import { findAccountWith } from '../dist/find-account.js';
-import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
+import { contractPoint } from '@passport-internal/core';
 import { AuthorityKey } from '../dist/kernel/index.js';
 import {
   ACTIVATION,

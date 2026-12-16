@@ -9,7 +9,7 @@ import { UpstreamError } from '../dist/upstream-error.js';
 
 // The root `effect` is Effect 4. compact-js resolves its own Effect 3 copy.
 const fromCompactJs = createRequire(
-  createRequire(import.meta.url).resolve('@midnight-ntwrk/compact-js/package.json'),
+  createRequire(import.meta.url).resolve('@midnightntwrk/midnight-js-protocol/package.json'),
 );
 
 test('Effect 3 comes from compact-js and Effect 4 from the root', () => {

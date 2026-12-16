@@ -1,4 +1,4 @@
-import { PassportError } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError } from '@passport-internal/core';
 
 /** Carries no handle and no secret, so it is safe to log. */
 export class UnknownHandleError extends PassportError {

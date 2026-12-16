@@ -9,13 +9,13 @@ import {
   PaymentPendingError,
   pendingPayments,
   type PlatformLock,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   NoCoinLargeEnoughError,
   PaymentNotSpentError,
   createPayments,
   type PaymentEvent,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   ADDRESS,
   CHANGE,

@@ -1,14 +1,17 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { CompactTypeBytes, persistentHash } from '@midnight-ntwrk/compact-runtime';
+import {
+  CompactTypeBytes,
+  persistentHash,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   deviceChallenge,
   envelopeDigest,
   grantOriginHash,
   grindJubjubChallenge,
   JUBJUB_ORDER,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { hex, isRecord, loadVectors } from './vectors.js';
 
 test('every vector file comes from the pinned artifact', () => {

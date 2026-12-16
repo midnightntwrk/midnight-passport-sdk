@@ -1,5 +1,5 @@
-import * as owner from '@midnight-ntwrk/mn-passport-owner';
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
+import * as owner from '@passport-internal/owner';
+import { browserPlatform } from '@passport-internal/adapter-browser';
 
 export { owner };
 export const platform = browserPlatform();

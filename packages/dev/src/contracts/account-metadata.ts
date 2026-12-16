@@ -1,4 +1,4 @@
-import type { AccountMetadata } from '@midnight-ntwrk/mn-passport-core';
+import type { AccountMetadata } from '@passport-internal/core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
 export interface AccountMetadataHarness {

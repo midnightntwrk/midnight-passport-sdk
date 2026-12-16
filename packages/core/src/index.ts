@@ -23,7 +23,7 @@ export {
 } from './timer.js';
 export { checkTimerMs } from './timer-ms.js';
 export { ascii, concat, sameBytes } from './bytes.js';
-export { sha256 as sha256Hex } from '@midnight-ntwrk/mn-passport-contract';
+export { sha256 as sha256Hex } from '@passport-internal/contract';
 export * from './refusals.js';
 export * from './prover-consent.js';
 export { proverDisclosure } from './prover-disclosure.js';

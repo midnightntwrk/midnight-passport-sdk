@@ -7,7 +7,7 @@ import {
   type BlockRef,
   type CallOptions,
   type ContractAddress,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { decodeHex } from './hex.js';
 import { ownSignal, postJson, type Endpoint } from './transport.js';
 

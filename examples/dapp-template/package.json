@@ -10,16 +10,10 @@
     "build": "tsc -b tsconfig.test.json"
   },
   "dependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
-    "@midnight-ntwrk/mn-passport-adapter-broadcast": "workspace:*",
-    "@midnight-ntwrk/mn-passport-adapter-browser": "workspace:*",
-    "@midnight-ntwrk/mn-passport-adapter-indexer": "workspace:*",
-    "@midnight-ntwrk/mn-passport-adapter-names": "workspace:*",
-    "@midnight-ntwrk/mn-passport-adapter-prover-remote": "workspace:*",
-    "@midnight-ntwrk/mn-passport-connect": "workspace:*",
-    "@midnight-ntwrk/mn-passport-contract": "workspace:*",
-    "@midnight-ntwrk/mn-passport-core": "workspace:*",
-    "@midnightntwrk/ledger-v9": "1.0.2"
+    "@midnames/sdk": "4.0.0-preview.1",
+    "@midnightntwrk/passport": "workspace:*",
+    "@midnightntwrk/ledger-v9": "1.0.2",
+    "@midnightntwrk/midnight-js-protocol": "5.0.3"
   },
   "devDependencies": {
     "@types/node": "22.20.1",

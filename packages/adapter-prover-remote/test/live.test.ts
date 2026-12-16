@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { remoteProver } from '@midnight-ntwrk/mn-passport-adapter-prover-remote';
+import { remoteProver } from '@passport-internal/adapter-prover-remote';
 import { consent } from './consent.js';
 import { nodePlatform } from './node-platform.js';
 import { startProxy } from './proxy.js';

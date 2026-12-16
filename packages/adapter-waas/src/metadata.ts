@@ -6,7 +6,7 @@ import {
   type AccountMetadata,
   type CallOptions,
   type MetadataEntry,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { withCall, type WaasClient } from './client.js';
 
 const ROOT = 'passport';

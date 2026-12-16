@@ -11,11 +11,11 @@ import { pathToFileURL } from 'node:url';
 export const GROUPS = [
   // The same ledger is published under two scopes.
   { label: 'ledger-v9', names: ['@midnightntwrk/ledger-v9', '@midnight-ntwrk/ledger-v9'] },
-  { label: 'compact-js', names: ['@midnight-ntwrk/compact-js'] },
+  { label: 'compact-js', names: ['@midnightntwrk/compact-js', '@midnight-ntwrk/compact-js'] },
   // midnight-js 5.0 installs compact-runtime 0.16.0 under this alias for ledger 8 contracts.
   {
     label: 'compact-runtime',
-    names: ['@midnight-ntwrk/compact-runtime'],
+    names: ['@midnightntwrk/compact-runtime', '@midnight-ntwrk/compact-runtime'],
     alias: 'compact-runtime-ledger8',
     aliasVersion: '0.16.0',
   },

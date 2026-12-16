@@ -4,7 +4,7 @@ import type {
   PaidTransaction,
   TransactionId,
   TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 /** An in-memory chain. A received transaction is in a block after a microtask, and final after a timer. */
 export interface StubChain {

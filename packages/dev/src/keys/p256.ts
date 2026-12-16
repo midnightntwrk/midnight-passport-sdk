@@ -7,7 +7,7 @@ import {
   type KeyProvider,
   type P256Assertion,
   type WebAuthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { createHold } from '../abort.js';
 
 export interface SoftwareP256Options {

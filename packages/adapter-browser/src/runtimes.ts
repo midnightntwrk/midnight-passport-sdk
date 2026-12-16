@@ -1,4 +1,4 @@
-import { NetworkError } from '@midnight-ntwrk/mn-passport-core';
+import { NetworkError } from '@passport-internal/core';
 
 type Glue = Record<string, Record<string, (...args: unknown[]) => unknown>>;
 
@@ -60,6 +60,6 @@ export async function loadRuntimes(): Promise<void> {
     await load;
   }
   // One after the other: in parallel, a compiled contract can run before its runtime is ready.
-  await import('@midnight-ntwrk/compact-runtime');
+  await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   await import('@midnightntwrk/ledger-v9');
 }

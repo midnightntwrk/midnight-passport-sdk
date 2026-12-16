@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ContractOperation, ContractState } from '@midnight-ntwrk/compact-runtime';
+import {
+  ContractOperation,
+  ContractState,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   CircuitNotDeployedError,
   MANIFEST_FILE,
@@ -13,7 +16,7 @@ import {
   readDeployedCircuits,
   requireCircuits,
   type AccManifest,
-} from '@midnight-ntwrk/mn-passport-contract';
+} from '@passport-internal/contract';
 
 const sha = (bytes: Uint8Array | string): string =>
   createHash('sha256').update(bytes).digest('hex');

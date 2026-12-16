@@ -8,7 +8,7 @@ import {
   type HttpResponse,
   type Platform,
   type WebAuthn,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { inFlight } from '../abort.js';
 
 export type HttpHandler = (request: HttpRequest) => Promise<HttpResponse>;

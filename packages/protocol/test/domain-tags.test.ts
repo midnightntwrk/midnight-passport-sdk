@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
+import { DOMAIN_TAGS } from '@passport-internal/protocol';
 
 // Wire bytes: a changed tag breaks every signature made with it. A new tag needs a registry row.
 test('the domain tags are the registry strings', () => {

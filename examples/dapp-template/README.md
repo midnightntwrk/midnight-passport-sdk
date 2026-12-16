@@ -2,6 +2,8 @@
 
 A dApp to copy. It signs in with Passport, asks for an allowance (a grant), and pays under it with no Passport prompt.
 
+The template installs `@midnames/sdk` explicitly because it uses the names adapter to verify sign-in.
+
 ## Run it
 
 First [install and build the SDK](../../README.md#try-the-sdk-from-source).
@@ -58,29 +60,15 @@ and `dist-test/`. Copy `node_modules/.pack/` from the SDK root to `packs/`
 in the new project. Also copy `packages/contract/generated/passport-manifest.json`
 to the new project root.
 
-In the fresh copy, use pnpm 10.34.4 and the following commands. The overrides
-make transitive Passport dependencies use the same archives as the app.
+In the fresh copy, use pnpm 10.34.4 and the following commands.
 
 ```sh
-node --input-type=module <<'JS'
-import { readFileSync, writeFileSync } from 'node:fs';
-const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
-const overrides = {};
-for (const [name, version] of Object.entries(pkg.dependencies)) {
-  if (version === 'workspace:*') {
-    pkg.dependencies[name] = overrides[name] = `file:packs/${name.slice(1).replace('/', '-')}-0.0.0.tgz`;
-  }
-}
-overrides['@midnight-ntwrk/mn-passport-protocol'] =
-  'file:packs/midnight-ntwrk-mn-passport-protocol-0.0.0.tgz';
-pkg.pnpm = { overrides };
-writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-JS
+npm pkg set 'dependencies.@midnightntwrk/passport=file:packs/midnightntwrk-passport-0.0.0.tgz'
 pnpm install
 pnpm run build
 export PASSPORT_MANIFEST="$PWD/passport-manifest.json"
 ```
 
 Export the other variables from the table and run `pnpm dev`. For a published
-release, replace each `workspace:*` in a fresh copy with the matching version.
-Keep the pinned manifest and skip the local archives and overrides.
+release, replace `workspace:*` in a fresh copy with the matching version.
+Keep the pinned manifest and skip the local archive.

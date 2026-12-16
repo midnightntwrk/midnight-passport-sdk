@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeGrantScope } from '@midnight-ntwrk/mn-passport-protocol';
-import type { GrantBounds, GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+import { describeGrantScope } from '@passport-internal/protocol';
+import type { GrantBounds, GrantScope } from '@passport-internal/protocol';
 
 const hex = (byte: string) => byte.repeat(32);
 const bounds: GrantBounds = {

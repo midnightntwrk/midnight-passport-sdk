@@ -1,13 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCoinStore, deviceChallenge } from '@midnight-ntwrk/mn-passport-core';
-import type { OwnerSigner } from '@midnight-ntwrk/mn-passport-core/chain';
-import {
-  AccountMismatchError,
-  createPasskey,
-  passkeySigner,
-} from '@midnight-ntwrk/mn-passport-owner';
-import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
+import { createCoinStore, deviceChallenge } from '@passport-internal/core';
+import type { OwnerSigner } from '@passport-internal/core/chain';
+import { AccountMismatchError, createPasskey, passkeySigner } from '@passport-internal/owner';
+import { contractPoint } from '@passport-internal/core';
 import { fakeEntry, fakePureCircuits } from './fake-chain.js';
 import { fakeAuthenticator, fakePlatform, site } from './fake-webauthn.js';
 import { bornAccount, dir } from './compiled-account.js';
@@ -77,7 +73,7 @@ test(
       coinPublicKey: new Uint8Array(32).fill(8),
       encryptionPublicKey: new Uint8Array(32).fill(6),
     };
-    const { heldCoinWitness } = await import('@midnight-ntwrk/mn-passport-core');
+    const { heldCoinWitness } = await import('@passport-internal/core');
     const spent = await signed(
       { circuit: 'withdraw_shielded', color, amount: 20n, recipient, coin, store },
       heldCoinWitness(store, coin),

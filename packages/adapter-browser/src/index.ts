@@ -1,4 +1,4 @@
-import { fetchHttp, loadOnce, randomBytes, type Platform } from '@midnight-ntwrk/mn-passport-core';
+import { fetchHttp, loadOnce, randomBytes, type Platform } from '@passport-internal/core';
 import { loadRuntimes } from './runtimes.js';
 import { indexedDatabase, indexedDbDeviceKeys, indexedDbStore } from './store.js';
 import { browserWebAuthn } from './webauthn.js';

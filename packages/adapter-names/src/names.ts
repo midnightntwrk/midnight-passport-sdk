@@ -19,7 +19,7 @@ import {
   type NameRegistered,
   type Names,
   type RegisterNameOptions,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import type { Result } from '@midnames/sdk';
 import { codeOf, readError, writeError } from './errors.js';
 import { writeProviders, type WriteSeams } from './providers.js';

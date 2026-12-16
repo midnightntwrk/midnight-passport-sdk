@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { BINDINGS, type BindingRow } from '@midnight-ntwrk/mn-passport-contract';
+import { BINDINGS, type BindingRow } from '@passport-internal/contract';
 
 interface Manifest {
   source: { commit: string };

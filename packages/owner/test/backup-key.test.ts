@@ -1,9 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ContractOperation, ContractState } from '@midnight-ntwrk/compact-runtime';
+import {
+  ContractOperation,
+  ContractState,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
 import {
   MetadataConflictError,
   UpstreamError,
@@ -11,12 +14,12 @@ import {
   deviceChallenge,
   type Authorization,
   type CallInputs,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   buildDeviceCall,
   type OwnerSigner,
   type SignedCallInput,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import {
   BackupKeyRefusedError,
   BackupMetadataMismatchError,
@@ -25,8 +28,8 @@ import {
   readBackupKey,
   type EnrollOptions,
   type K256KeyProvider,
-} from '@midnight-ntwrk/mn-passport-owner';
-import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/owner';
+import { contractPoint } from '@passport-internal/core';
 import { bornAccount, dir } from './compiled-account.js';
 import { fakeEntry, fakeK256Circuits, memoryMetadata } from './fake-chain.js';
 

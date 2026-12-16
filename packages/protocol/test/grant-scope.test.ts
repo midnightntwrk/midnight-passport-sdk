@@ -4,13 +4,13 @@ import {
   checkGrantScope,
   readRequestedGrants,
   requestedGrantsJson,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import type {
   GrantBounds,
   GrantScope,
   GrantScopeRule,
   RequestedGrant,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 
 const hex = (byte: string) => byte.repeat(32);
 const bounds: GrantBounds = {

@@ -1,6 +1,6 @@
 // An empty workspace passes, and each package added later is checked:
 // - its directory is in the graph, and its name is the scoped package name;
-// - each @midnight-ntwrk/mn-passport-* dependency is a permitted edge;
+// - each @passport-internal/* dependency is a permitted edge;
 // - an adapter, `connect` or `agent` may list `dev` in devDependencies only, for its tests;
 // - its tsconfig project references mirror those dependencies;
 // - `connect`, `agent`, `ecosystems`, and `dev` reach no forbidden package,

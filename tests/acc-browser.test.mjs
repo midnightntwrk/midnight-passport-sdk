@@ -9,8 +9,8 @@ const dir = process.env.ACC_ARTIFACT_DIR;
 
 // The page bundles the module and fetches the artifact files under /acc/. No key file is served.
 const page = (/** @type {string} */ module) => `
-import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-import { loadAccModule, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { browserPlatform } from '@midnightntwrk/passport/adapters/browser';
+import { loadAccModule, openAccArtifact } from '@midnightntwrk/passport/contract';
 
 window.result = (async () => {
   await browserPlatform().loadRuntimes();
@@ -22,7 +22,7 @@ window.result = (async () => {
   const artifact = await openAccArtifact(read);
   const acc = await loadAccModule(artifact, () => import(${JSON.stringify(module)}));
   const { Contract, pureCircuits } = await import(${JSON.stringify(module)});
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   const bytes = (fill, length = 32) => new Uint8Array(length).fill(fill);
   const policy = { rp_id_hash: bytes(2), origin: bytes(0x61, 21) };
   const pk = pureCircuits.compute_public_point_with_p256(7n);
@@ -53,13 +53,7 @@ browserTest(
       join(root, 'packages/contract/generated/passport-manifest.json'),
     );
     const { value, errors, requests } = await runPage(bin, page(join(dir, 'contract/index.js')), {
-      build: {
-        ...appBuild,
-        alias: {
-          ...appBuild.alias,
-          '@midnight-ntwrk/mn-passport-contract': join(root, 'packages/contract/dist/index.js'),
-        },
-      },
+      build: appBuild,
       files: { '/acc/passport-manifest.json': new Uint8Array(manifest) },
     });
     assert.deepEqual(errors, []);

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { addAuthenticator, appBuild, browserTest, runPage } from './chromium.mjs';
 
 const SITE = `
-  import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
+  import { browserPlatform } from '@passport-internal/adapter-browser';
   const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   const bytes = (h) => Uint8Array.from(h.match(/../g), (pair) => parseInt(pair, 16));
   const platform = browserPlatform();
@@ -17,7 +17,7 @@ const SITE = `
 `;
 
 const FIRST = `${SITE}
-  import { createPasskey } from '@midnight-ntwrk/mn-passport-owner';
+  import { createPasskey } from '@passport-internal/owner';
   window.run = async (address) => {
     const user = { name: 'u', displayName: 'U' };
     const { passkey } = await createPasskey({ ...site, rpName: 'Test', user, userId: bytes(address) });

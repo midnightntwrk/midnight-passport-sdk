@@ -14,7 +14,7 @@ declare module 'passport-acc-contract' {
     GrantCheckModule,
     GrantWithdrawInput,
     SignInVerifier,
-  } from '@midnight-ntwrk/mn-passport-connect';
+  } from '@midnightntwrk/passport/connect';
 
   export const expectedVk: Readonly<Record<string, string>>;
   export const Contract: GrantWithdrawInput['contract'];

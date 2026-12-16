@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadRecord } from '@midnight-ntwrk/mn-passport-owner';
+import { loadRecord } from '@passport-internal/owner';
 import { memoryStore } from './fake-chain.js';
 
 test('a stored record that is changed or holds another address is refused', async () => {

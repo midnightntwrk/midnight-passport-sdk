@@ -1,4 +1,4 @@
-import { deriveInboxKey, type InboxKey } from '@midnight-ntwrk/mn-passport-core';
+import { deriveInboxKey, type InboxKey } from '@passport-internal/core';
 import { UnknownHandleError } from './errors.js';
 import { SecretHandle } from './handle.js';
 import { zeroize } from './zeroize.js';

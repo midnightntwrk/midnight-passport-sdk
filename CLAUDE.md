@@ -1,14 +1,9 @@
 # CLAUDE.md — Midnight Passport SDK
 
-This repository is the **Midnight Passport SDK**: the runtime packages
-(`@midnight-ntwrk/mn-passport-*`) that are the programmatic surface for a user's
-Account Custody Contract (ACC). It is built **spec-driven and harness-assisted**
-— the `mn-passport-skills` plugin drives development from a spec to merged PRs.
-
-**Naming:** development-time skills are `mn-passport-skills:*` (the plugin); the
-shipped runtime packages are `@midnight-ntwrk/mn-passport-*`. The `-skills`
-infix and the `@midnight-ntwrk/` scope tell them apart: `mn-passport-skills`
-*build* the SDK; `@midnight-ntwrk/mn-passport-*` *are* the SDK.
+The Midnight Passport SDK exposes Account Custody Contract (ACC) operations
+through one npm package, `@midnightntwrk/passport`. The private TypeScript
+projects use `@passport-internal/*`. The `mn-passport-skills` plugin drives
+development from a spec to merged PRs.
 
 ## Source of truth (`docs/`)
 
@@ -62,7 +57,7 @@ compatibility matrix) and `mn-passport-skills:devenv`.
 - **7-day dependency cooldown.** Never adopt a package version younger than 7
   days (except a *recorded* urgent security patch). Exact pins + committed
   lockfile; verify versions with `npm view`, never from memory; no custom
-  registry config (`@midnight-ntwrk/*` are on public npm).
+  registry config (`@midnightntwrk/*` are on public npm).
 - **Registers gitignored** (`.mn-passport-skills/`); **`STATE.md` committed**.
 - **Tranche budget** ≤ 400 net changed lines soft, 600 hard — enforced in
   the loop (plan estimates and `pr-open` split). CI warns at 400 and fails
@@ -102,7 +97,7 @@ the ones most often in play:
   commit ever reports unsigned, stop and fix the config rather than
   committing unsigned — the org repository expects verified commits. Check
   with `git log --show-signature -1`.
-- Packages `@midnight-ntwrk/mn-passport-*`; dev skills `mn-passport-skills:*`.
+- SDK `@midnightntwrk/passport`, dev skills `mn-passport-skills:*`.
 - Midnight-branded product (not IOG-branded) for any UI.
 - **Committed docs stay vendor-neutral:** "the provider" and "the proving &
   settlement service", not vendor names.

@@ -1,7 +1,10 @@
-import type { ConstructorContext, JubjubPoint } from '@midnight-ntwrk/compact-runtime';
-import { VETO_WINDOW_SECONDS } from '@midnight-ntwrk/mn-passport-protocol';
+import type {
+  ConstructorContext,
+  JubjubPoint,
+} from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { VETO_WINDOW_SECONDS } from '@passport-internal/protocol';
 import { fromHex } from '../bytes.js';
-import { PassportError, toHex } from '@midnight-ntwrk/mn-passport-core';
+import { PassportError, toHex } from '@passport-internal/core';
 import {
   AuthorityKey,
   AuthorityKeyMismatchError,
@@ -122,7 +125,7 @@ export async function construct(
   encryptionKey: Uint8Array,
   network: Uint8Array,
 ): Promise<{ readonly currentContractState: { serialize(): Uint8Array } }> {
-  const runtime = await import('@midnight-ntwrk/compact-runtime');
+  const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   return contract.initialState(
     runtime.createConstructorContext({}, toHex(randomBytes(32))),
     boot,

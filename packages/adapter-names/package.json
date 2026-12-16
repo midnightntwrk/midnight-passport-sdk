@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/mn-passport-adapter-names",
+  "name": "@passport-internal/adapter-names",
   "version": "0.0.0",
   "description": "The name adapter of Midnight Passport: register and resolve account names.",
   "license": "Apache-2.0",
@@ -21,10 +21,11 @@
   },
   "dependencies": {
     "@midnames/sdk": "4.0.0-preview.1",
-    "@midnight-ntwrk/mn-passport-core": "workspace:*",
+    "@passport-internal/core": "workspace:*",
     "@midnightntwrk/midnight-js-types": "5.0.3"
   },
   "devDependencies": {
     "@midnightntwrk/ledger-v9": "1.0.2"
-  }
+  },
+  "private": true
 }

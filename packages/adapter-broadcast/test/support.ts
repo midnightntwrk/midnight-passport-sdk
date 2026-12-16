@@ -1,13 +1,5 @@
-import {
-  NetworkError,
-  type HttpResponse,
-  type ProvenTransaction,
-} from '@midnight-ntwrk/mn-passport-core';
-import {
-  createStubNode,
-  createStubPlatform,
-  type HttpHandler,
-} from '@midnight-ntwrk/mn-passport-dev';
+import { NetworkError, type HttpResponse, type ProvenTransaction } from '@passport-internal/core';
+import { createStubNode, createStubPlatform, type HttpHandler } from '@passport-internal/dev';
 import {
   ContractDeploy,
   ContractState,

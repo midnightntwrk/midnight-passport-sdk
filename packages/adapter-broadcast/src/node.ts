@@ -7,7 +7,7 @@ import {
   type AbortSignalLike,
   type PaidTransaction,
   type Platform,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { extrinsicHex, type CallIndex } from './extrinsic.js';
 import { field, json, send } from './request.js';
 

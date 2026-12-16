@@ -6,7 +6,7 @@ import {
   openCall,
   untilEnded,
   type AbortSignalLike,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 /**
  * The provider calls that the adapter uses, with the provider SDK's own names. `refreshUser`,

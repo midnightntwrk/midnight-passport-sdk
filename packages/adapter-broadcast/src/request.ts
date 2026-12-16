@@ -7,7 +7,7 @@ import {
   type HttpResponse,
   type Platform,
   decodeUtf8,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 export type Answer =
   { readonly ok: true; readonly response: HttpResponse } | { readonly ok: false };

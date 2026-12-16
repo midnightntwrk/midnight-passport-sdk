@@ -6,8 +6,8 @@ import {
   heldCoinWitness,
   loadCoinStore,
   saveCoinStore,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { AccCallInput } from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core';
+import type { AccCallInput } from '@passport-internal/core/chain';
 import { memoryStore } from './memory-store.js';
 
 const color = new Uint8Array(32).fill(9);

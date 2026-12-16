@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BUNDLED, bundle } from '../scripts/bundle-packages.mjs';
@@ -38,6 +38,7 @@ for (const dir of BUNDLED) {
     const entries = Object.values(manifest.exports).map((e) => e.default.slice('./'.length));
     const files = packed(dir);
     assert.deepEqual(files.filter((f) => !/^dist\/.*\.d\.ts$/.test(f)).sort(), [
+      ...(existsSync(join(root, dir, 'CHANGELOG.md')) ? ['CHANGELOG.md'] : []),
       ...entries.sort().flatMap((e) => [e, `${e}.map`]),
       'package.json',
     ]);
@@ -59,7 +60,7 @@ for (const dir of BUNDLED) {
 
 test('the main core entry loads neither midnight-js nor compact-js', () => {
   const entry = readFileSync(join(root, 'packages/core/dist/index.js'), 'utf8');
-  assert.doesNotMatch(entry, /["']@midnight-ntwrk\/(midnight-js|compact-js)[/"']/);
+  assert.doesNotMatch(entry, /["']@midnight-?ntwrk\/(midnight-js|compact-js)[/"']/);
 });
 
 // No core export uses Effect yet, so the probe is what shows Effect 4 inlined.
@@ -80,3 +81,18 @@ test(
     assert.equal(await probe(), 'promise');
   },
 );
+
+test('the SDK archive includes the license and ships only public runtime projects', () => {
+  const files = packed('passport');
+  for (const required of ['LICENSE', 'README.md', 'CHANGELOG.md', 'package.json'])
+    assert.ok(files.includes(required), required);
+  for (const file of files.filter((f) => f.startsWith('dist/'))) {
+    assert.doesNotMatch(file, /^dist\/dev\//);
+    assert.match(file, /\.(js|d\.ts)$/);
+    assert.doesNotMatch(
+      readFileSync(join(root, 'passport', file), 'utf8'),
+      /@passport-internal\//,
+      file,
+    );
+  }
+});

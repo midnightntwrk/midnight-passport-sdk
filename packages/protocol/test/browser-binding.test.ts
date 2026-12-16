@@ -15,8 +15,8 @@ import {
   requestedGrantsJson,
   verifyBrowserOriginProof,
   webauthnGrantProof,
-} from '@midnight-ntwrk/mn-passport-protocol';
-import type { BindingReader, GrantRequest } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
+import type { BindingReader, GrantRequest } from '@passport-internal/protocol';
 
 interface Vectors {
   readonly dapp: {

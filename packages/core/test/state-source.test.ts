@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStateSource, UpstreamError } from '@midnight-ntwrk/mn-passport-core';
+import { createStateSource, UpstreamError } from '@passport-internal/core';
 
 const upstream = () => {
   const state: {

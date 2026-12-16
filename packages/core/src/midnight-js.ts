@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
-import type { Contract } from '@midnight-ntwrk/compact-js';
-import type { VerifierKey } from '@midnight-ntwrk/midnight-js/types';
+import type { Contract } from '@midnightntwrk/midnight-js-protocol/v9/compact-js';
+import type { VerifierKey } from '@midnightntwrk/midnight-js/types';
 import type { AccCallInput, UnprovenAccCall } from './acc-call.js';
 import type { AbortSignalLike } from './seams/common.js';
 import { UpstreamError } from './upstream-error.js';
@@ -58,12 +58,12 @@ export const unprovenAccCall = (
   fromPromise(async () => {
     const [{ CompiledContract }, { createUnprovenCallTxFromInitialStates }, types] =
       await Promise.all([
-        import('@midnight-ntwrk/compact-js'),
-        import('@midnight-ntwrk/midnight-js/contracts'),
-        import('@midnight-ntwrk/midnight-js/types'),
+        import('@midnightntwrk/midnight-js-protocol/v9/compact-js'),
+        import('@midnightntwrk/midnight-js/contracts'),
+        import('@midnightntwrk/midnight-js/types'),
       ]);
     class ArtifactKeys extends types.ZKConfigProvider<string> {
-      // midnight-js 5.0.1 reads no key here. A later version gets only keys that match the pin.
+      // midnight-js 5.0.3 reads no key here. A later version gets only keys that match the pin.
       override async getVerifierKey(circuit: string): Promise<VerifierKey> {
         return types.createVerifierKey(await input.artifact.read(`keys/${circuit}.verifier`));
       }

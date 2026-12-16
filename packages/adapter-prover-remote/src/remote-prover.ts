@@ -9,7 +9,7 @@ import {
   type Platform,
   type Prover,
   type ProverConsentOptions,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { ProverRejectedError } from './errors.js';
 import type { KeyLocation } from './key-location.js';
 import { createLedgerProvider } from './ledger-provider.js';

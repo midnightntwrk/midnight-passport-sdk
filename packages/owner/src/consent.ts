@@ -3,7 +3,7 @@ import {
   type ConsentRecord,
   type ContractAddress,
   type LocalStore,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 const ADDRESS = /^[0-9a-f]{64}$/;
 

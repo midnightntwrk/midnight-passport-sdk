@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   deviceChallenge,
   grantCommitments,
   grantScopeArguments,
   toHex,
-} from '@midnight-ntwrk/mn-passport-core';
-import { listGrants, opensGrant } from '@midnight-ntwrk/mn-passport-core/chain';
-import type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core';
+import { listGrants, opensGrant } from '@passport-internal/core/chain';
+import type { GrantScope } from '@passport-internal/protocol';
 import { bornAccount, dir } from './compiled-account.js';
 
 const block = { height: 1, hash: '00'.repeat(32) };

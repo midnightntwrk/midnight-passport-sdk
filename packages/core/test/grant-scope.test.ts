@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readRequestedGrants, type GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+import { readRequestedGrants, type GrantScope } from '@passport-internal/protocol';
 import {
   grantCallerCommit,
   grantCommitments,
@@ -8,7 +8,7 @@ import {
   grantScopeArguments,
   grantSpentCommit,
   type GrantScopeArguments,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { hex, loadVectors } from './vectors.js';
 
 const bytesOf = (value: unknown): Uint8Array => {

@@ -1,5 +1,5 @@
 // A package that is not scaffolded yet is skipped, so the graph can list the full target.
-export const SCOPE = '@midnight-ntwrk/mn-passport-';
+export const SCOPE = '@passport-internal/';
 
 const FOUNDATION = ['core', 'contract', 'protocol'];
 

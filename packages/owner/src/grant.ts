@@ -14,7 +14,7 @@ import {
   type Prover,
   type Sender,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   AccountMissingError,
   AccountStateError,
@@ -26,10 +26,10 @@ import {
   type BuiltOwnerCall,
   type GrantRecord,
   type OwnerCall,
-} from '@midnight-ntwrk/mn-passport-core/chain';
-import type { GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core/chain';
+import type { GrantScope } from '@passport-internal/protocol';
 import { ascii, fromAscii, fromHex } from './bytes.js';
-import { contractPoint } from '@midnight-ntwrk/mn-passport-core';
+import { contractPoint } from '@passport-internal/core';
 
 /** 64 bytes, `x` then `y`, big-endian. A p256 grantee's RP and origin are its passkey's. */
 export type GranteeKey =

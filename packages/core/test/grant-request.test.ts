@@ -9,12 +9,12 @@ import {
   jubjubDigestSign,
   jubjubWireKey,
   JUBJUB_ORDER,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import {
   encodeGrantProof,
   grantRequestDigest,
   parseAgentGrantLink,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import { JUBJUB_GENERATOR } from '../dist/keys/challenge.js';
 import { jubjubDigestSignatureValid } from '../dist/keys/grant-request.js';
 

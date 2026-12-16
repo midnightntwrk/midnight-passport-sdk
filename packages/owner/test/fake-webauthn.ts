@@ -8,8 +8,8 @@ import {
   type WebAuthn,
   type WebAuthnGetOptions,
   type WebAuthnPrfValues,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { PrfInputs, SessionPasskey } from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/core';
+import type { PrfInputs, SessionPasskey } from '@passport-internal/owner';
 
 export const origin = 'https://passport.test';
 export const site = { rpId: 'passport.test', origin, originLength: origin.length };

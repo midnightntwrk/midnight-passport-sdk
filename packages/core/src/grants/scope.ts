@@ -4,7 +4,7 @@ import {
   type GrantOperation,
   type GrantRecipient,
   type GrantScope,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import { ascii } from '../bytes.js';
 import { fromHex } from '../hex.js';
 import { bytes, hash, uint } from '../keys/challenge.js';

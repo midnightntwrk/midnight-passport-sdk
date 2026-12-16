@@ -9,13 +9,13 @@ export {
   type ConsentRecord,
   type ProverConsentOptions,
   type ProverDisclosure,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 export {
   be32,
   createSoftwareKeyProvider,
   randomJubjubScalar,
   type SoftwareJubjubProvider,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 export {
   GrantAnswerError,
   GrantSpendRefusedError,
@@ -35,8 +35,8 @@ export {
   type HeldGrantCheckInput,
   type HeldGrantPaymentCheckInput,
   type UnshieldedGrantSpend,
-} from '@midnight-ntwrk/mn-passport-core/chain';
-export { describeGrantScope, type GrantScope } from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/core/chain';
+export { describeGrantScope, type GrantScope } from '@passport-internal/protocol';
 export {
   receiveAgentGrant,
   requestAgentGrant,

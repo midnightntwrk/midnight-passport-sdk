@@ -8,14 +8,14 @@ import {
   type KeyProvider,
   type Prover,
   type Sender,
-} from '@midnight-ntwrk/mn-passport-core';
-import { contractPoint, liveCounter } from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
+import { contractPoint, liveCounter } from '@passport-internal/core';
 import type {
   K256OwnerSigner,
   OwnerSigner,
   SignedCallInput,
   SignedState,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 import { ascii, fromAscii, fromHex } from './bytes.js';
 
 /**
@@ -179,7 +179,7 @@ export interface BackupKeyInput extends SignedCallInput {
 }
 
 // The chain code is a lazy chunk, as in the activation.
-const chainCode = () => import('@midnight-ntwrk/mn-passport-core/chain');
+const chainCode = () => import('@passport-internal/core/chain');
 
 async function accountState(input: SignedCallInput) {
   const { AccountMissingError, readAccountLedger, readDeviceLedger } = await chainCode();

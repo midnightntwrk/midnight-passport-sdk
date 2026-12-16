@@ -2,6 +2,7 @@
 node_modules/
 
 # Build output
+release-out/
 dist/
 dist-test/
 build/
@@ -39,3 +40,4 @@ Thumbs.db
 # Local, not shared
 .midnight-expert/
 .planning/
+/passport/LICENSE

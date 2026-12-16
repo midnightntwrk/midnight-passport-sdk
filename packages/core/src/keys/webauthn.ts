@@ -1,6 +1,6 @@
 import { p256 } from '@noble/curves/nist.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { toBase64url } from '@midnight-ntwrk/mn-passport-protocol';
+import { toBase64url } from '@passport-internal/protocol';
 import { RefusalError } from '../refusals.js';
 import type { Authorization } from '../seams/key-provider.js';
 import { ascii, sameBytes } from '../bytes.js';

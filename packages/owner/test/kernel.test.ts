@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { InboxKeyError, openInboxEntry, sealInboxEntry } from '@midnight-ntwrk/mn-passport-core';
+import { InboxKeyError, openInboxEntry, sealInboxEntry } from '@passport-internal/core';
 
 import { Kernel, SecretHandle } from '../dist/kernel/index.js';
 import { zeroize } from '../dist/kernel/zeroize.js';

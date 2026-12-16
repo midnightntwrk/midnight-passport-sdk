@@ -1,4 +1,4 @@
-import type { AccArtifact, BindingSource } from '@midnight-ntwrk/mn-passport-contract';
+import type { AccArtifact, BindingSource } from '@midnightntwrk/passport/contract';
 import {
   ProverConsentDeclinedError,
   fromHex,
@@ -11,7 +11,7 @@ import {
   type ProverDisclosure,
   type Sender,
   type WebAuthn,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@midnightntwrk/passport/core';
 import {
   accountConsentRecord,
   assertNoAccount,
@@ -39,7 +39,7 @@ import {
   type SignedActivationOptions,
   type SignedBirth,
   type SignedBirthRecord,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@midnightntwrk/passport/owner';
 
 export type Step = 'deploy' | 'passkey' | 'activate' | 'updates';
 

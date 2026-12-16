@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import * as acc from '@midnight-ntwrk/mn-passport-contract';
+import * as acc from '@passport-internal/contract';
 import { unprovenAccCall } from './midnight-js.js';
 import { PassportError } from './passport-error.js';
 import type { ContractState } from './seams/index.js';

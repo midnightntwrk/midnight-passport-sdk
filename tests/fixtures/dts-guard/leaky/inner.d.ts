@@ -1,7 +1,7 @@
 import type { Effect } from 'effect';
 import type { HttpClient } from '@effect/platform';
 import type { Observable } from 'rxjs';
-import type { MidnightProviders } from '@midnight-ntwrk/midnight-js/types';
+import type { MidnightProviders } from '@midnightntwrk/midnight-js/types';
 import type { WalletFacade } from '@midnightntwrk/wallet-sdk-facade';
 
 export declare const run: Effect.Effect<number>;
