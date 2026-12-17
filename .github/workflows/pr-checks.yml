@@ -1,6 +1,3 @@
-# Enforcement layer — deterministic guarantees per docs/development-workflow.md §4.
-# Skills judge; this gate guarantees. Actions are pinned by commit SHA (the
-# exact-pin dependency discipline, applied to the workflow itself).
 name: PR checks
 
 on:
@@ -22,6 +19,7 @@ jobs:
       - name: Check net changed lines against the budget
         env:
           BASE_REF: ${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: bash mn-passport-skills/scripts/check-diff-size.sh "origin/$BASE_REF" --ci
 
   dep-cooldown:
@@ -65,11 +63,17 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
-      - name: Install, then lint, format, build, and test
+      # Ubuntu 24.04 blocks unprivileged user namespaces, and the Chromium sandbox needs them.
+      - name: Allow user namespaces for the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install, then format, build, lint, and test
         run: |
           corepack enable
           pnpm install --frozen-lockfile
-          pnpm run lint
           pnpm run format:check
           pnpm run build
-          pnpm test
+          # Type-aware lint reads the built declarations of the workspace packages.
+          pnpm run lint
+          pnpm run test:built
+      - name: Check the packed packages with publint and attw
+        run: pnpm run check:packed

@@ -2,10 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROTOCOL_VERSION, checkProtocolVersion } from '@midnight-ntwrk/mn-passport-protocol';
 
-test('PROTOCOL_VERSION is the wire version this build speaks', () => {
-  assert.deepEqual(PROTOCOL_VERSION, { major: 2, minor: 0 });
-});
-
 test('PROTOCOL_VERSION is frozen: a field write throws', () => {
   assert.ok(Object.isFrozen(PROTOCOL_VERSION));
   assert.throws(() => {

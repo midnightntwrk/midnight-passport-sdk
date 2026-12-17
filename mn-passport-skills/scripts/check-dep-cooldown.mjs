@@ -1,18 +1,9 @@
 #!/usr/bin/env node
-// 7-day dependency cooldown (docs/development-workflow.md §2 deps / §4).
-// Fails when the lockfile introduces a package version published less than
-// 7 days ago — the window in which a supply-chain compromise is most often
-// caught and yanked. Override: a "Cooldown-override: <reason>" line in the
-// PR description (passed via the PR_BODY env var), for urgent security
-// patches only — a conscious, recorded decision.
-//
-// Usage: node check-dep-cooldown.mjs [base-ref]   (default origin/main)
-// Supports pnpm lockfiles (pnpm-lock.yaml v9) and npm lockfiles
-// (package-lock.json v2/v3).
 import { execFileSync } from 'node:child_process';
 
 const COOLDOWN_DAYS = 7;
 const LOCKFILES = ['pnpm-lock.yaml', 'package-lock.json'];
+const UNREAD_LOCKFILES = ['yarn.lock', 'bun.lock', 'bun.lockb'];
 const base = process.argv[2] ?? 'origin/main';
 
 // Use [ \t], not \s: \s matches a line end, and an empty reason then takes the next line.
@@ -64,20 +55,16 @@ function versionPairs(file, lockText) {
   return file === 'pnpm-lock.yaml' ? pnpmVersionPairs(lockText) : npmVersionPairs(lockText);
 }
 
-// Discover EVERY tracked lockfile (root and nested — e.g. the standalone
-// experiments/ mini-workspaces), so a nested lockfile cannot bypass the
-// cooldown (CLAUDE.md non-negotiable).
-const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
-  .split('\n')
-  .filter((f) => LOCKFILES.includes(f.split('/').pop()));
+// Nested lockfiles count too, so a mini-workspace cannot skip the cooldown.
+const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
+const tracked = files.filter((f) => LOCKFILES.includes(f.split('/').pop()));
 if (tracked.length === 0) {
   console.log('No lockfile at HEAD — nothing to check.');
   process.exit(0);
 }
-for (const other of ['yarn.lock', 'bun.lock', 'bun.lockb']) {
-  if (gitShow('HEAD', other) !== null) {
-    console.log(`::warning::${other} present — the cooldown check reads ${LOCKFILES.join(' / ')} only.`);
-  }
+// The check cannot parse yarn or bun lockfiles, so it only names them.
+for (const other of files.filter((f) => UNREAD_LOCKFILES.includes(f.split('/').pop()))) {
+  console.log(`::warning::${other} is present. The cooldown check reads ${LOCKFILES.join(' / ')} only.`);
 }
 
 const added = [];

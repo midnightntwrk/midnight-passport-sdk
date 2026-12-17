@@ -1,3 +1,5 @@
+import { deriveInboxKey, type InboxKey } from '@midnight-ntwrk/mn-passport-core';
+import { UnknownHandleError } from './errors.js';
 import { SecretHandle } from './handle.js';
 import { zeroize } from './zeroize.js';
 
@@ -15,22 +17,31 @@ export class Kernel {
    */
   holdSecret(bytes: Uint8Array): SecretHandle {
     const handle = new SecretHandle();
-    // `slice` copies; `subarray` would share the buffer we zero next.
-    this.#retained.set(handle, bytes.slice());
+    // `slice` on a Node.js `Buffer` shares memory; this constructor always copies.
+    this.#retained.set(handle, new Uint8Array(bytes));
     zeroize(bytes);
     return handle;
   }
 
   /** Zeros the copy for `handle`. A later call with the same handle throws. */
   releaseSecret(handle: SecretHandle): void {
-    const copy = this.#retained.get(handle);
-    if (copy === undefined) {
-      throw new Error(
-        'releaseSecret: the handle was already released or was not issued by this kernel.',
-      );
-    }
-    zeroize(copy);
+    zeroize(this.#copyOf(handle));
     this.#retained.delete(handle);
+  }
+
+  /**
+   * Opens inbox entries with the X25519 viewing secret that `handle` holds. The secret stays in the
+   * kernel. After `releaseSecret` or `dispose`, each call of the key rejects.
+   */
+  inboxKey(handle: SecretHandle): InboxKey {
+    this.#copyOf(handle);
+    return async (ephemeralPublicKey) => deriveInboxKey(this.#copyOf(handle), ephemeralPublicKey);
+  }
+
+  #copyOf(handle: SecretHandle): Uint8Array {
+    const copy = this.#retained.get(handle);
+    if (copy === undefined) throw new UnknownHandleError();
+    return copy;
   }
 
   /** Zeros every copy the kernel holds. */
