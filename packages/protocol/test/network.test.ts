@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { midnightChainId } from '@midnight-ntwrk/mn-passport-protocol';
+import { midnightChainId } from '@passport-internal/protocol';
 
 test('a registered network gives its MIP-0008 genesis hash', () => {
   assert.deepEqual(

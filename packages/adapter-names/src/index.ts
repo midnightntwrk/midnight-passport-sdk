@@ -1,4 +1,4 @@
-import type { Names } from '@midnight-ntwrk/mn-passport-core';
+import type { Names } from '@passport-internal/core';
 import { createNamesWith, type NamesOptions } from './names.js';
 
 /** Loads the name SDK at the first call that needs it. */

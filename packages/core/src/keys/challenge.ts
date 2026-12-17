@@ -1,9 +1,12 @@
+import { jubjub } from '@noble/curves/misc.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { ascii, concat } from '../bytes.js';
 import {
   DEVICE_AUTH_TAG_PREFIXES,
+  DOMAIN_TAGS,
+  GRANT_AUTH_TAG_PREFIX,
   K256_CONNECTOR_PREFIX,
-} from '@midnight-ntwrk/mn-passport-protocol';
+} from '@passport-internal/protocol';
 import type { ContractAddress } from '../seams/common.js';
 import type { JubjubChallenge } from '../seams/key-provider.js';
 
@@ -73,6 +76,13 @@ export interface DeviceChallenge {
   readonly authNonce: bigint;
 }
 
+// `compute_public_point_with_jubjub(1)` of the contract. It is not noble's base point.
+export const JUBJUB_GENERATOR: ReturnType<typeof jubjub.Point.fromAffine> = jubjub.Point.fromAffine(
+  {
+    x: 0x3ea5c4673a121ca35ed37ee3b172f5ee04315c657fbe375f512dfea318d56fe5n,
+    y: 0x57137b83ea6edb4f78f7d30d3f616cb3b9aa6e8e40808413c10cea38d50c55cbn,
+  },
+);
 export const JUBJUB_ORDER = 0xe7db4ea6533afa906673b0101343b00a6682093ccc81082d0970e5ed6f72cb7n;
 // About 1 try in 18 passes, so 2^16 tries all fail with a chance below 2^-5000.
 const GRIND_LIMIT = 1n << 16n;
@@ -84,7 +94,7 @@ export function bytes(value: Uint8Array, length: number, name: string): Uint8Arr
   return value;
 }
 
-function uint(value: bigint, bits: number, name: string): Uint8Array {
+export function uint(value: bigint, bits: number, name: string): Uint8Array {
   if (value < 0n || value >= 1n << BigInt(bits)) {
     throw new RangeError(`${name} must fit in Uint<${bits}>.`);
   }
@@ -102,14 +112,23 @@ function field(value: bigint, name: string): Uint8Array {
   return uint(value, 256, name);
 }
 
+/**
+ * Reverses each 32-byte coordinate of a 64-byte point. The seam form (big-endian) becomes the wire
+ * form (little-endian), and the wire form becomes the seam form.
+ */
+export function swapPointEndian(point: Uint8Array): Uint8Array {
+  bytes(point, 64, 'point');
+  // On a Node Buffer, `slice` is a view, so reverse a copy.
+  return Uint8Array.from([
+    ...Uint8Array.from(point.subarray(0, 32)).reverse(),
+    ...Uint8Array.from(point.subarray(32)).reverse(),
+  ]);
+}
+
 // The seam gives big-endian coordinates; the contract hashes them little-endian.
 function point(value: Uint8Array, name: string): Uint8Array[] {
-  bytes(value, 64, name);
-  // On a Node Buffer, `slice` is a view, so reverse a copy.
-  return [
-    Uint8Array.from(value.subarray(0, 32)).reverse(),
-    Uint8Array.from(value.subarray(32)).reverse(),
-  ];
+  const swapped = swapPointEndian(bytes(value, 64, name));
+  return [swapped.subarray(0, 32), swapped.subarray(32)];
 }
 
 function address(value: ContractAddress, name: string): Uint8Array {
@@ -170,6 +189,18 @@ const ENCODERS: {
 
 export function hash(parts: readonly Uint8Array[]): Uint8Array {
   return sha256(concat(...parts));
+}
+
+/**
+ * The `origin_hash` of a grant id. `clientId` is already normalized: GrantRequest checks its
+ * grammar. Throws `RangeError` on a byte that is not printable ASCII.
+ */
+export function grantOriginHash(clientId: string): Uint8Array {
+  if (!/^[\x21-\x7e]+$/.test(clientId))
+    throw new RangeError('The client id is not printable ASCII.');
+  const tag = new Uint8Array(32);
+  tag.set(ascii(DOMAIN_TAGS.grantOrigin));
+  return hash([tag, ascii(clientId)]);
 }
 
 function tagHash(tag: string): Uint8Array {
@@ -249,6 +280,42 @@ export function deviceChallenge<K extends DeviceOperation>(
       const r = point(commitment, 'commitment');
       return grindJubjubChallenge((grindNonce) =>
         hash([...head, ...r, ...publicKey, ...tail, uint(grindNonce, 64, 'grind')]),
+      );
+    },
+  };
+}
+
+/** The grant record fields that a grantee's challenge binds in place of `auth_nonce`. */
+export interface GrantChallengeContext {
+  readonly address: ContractAddress;
+  /** The grantee key: 64 bytes, `x` then `y`, big-endian. */
+  readonly publicKey: Uint8Array;
+  readonly grantId: Uint8Array;
+  readonly issuedAt: bigint;
+  /** The record's own `nonce`. `authNonce` of the result carries it. */
+  readonly nonce: bigint;
+}
+
+/** The challenge of `withdraw_unshielded_with_grant_jubjub` for the pinned account contract. */
+export function grantChallenge(
+  operation: 'withdraw_unshielded',
+  args: DeviceOperationArgs['withdraw_unshielded'],
+  context: GrantChallengeContext,
+): JubjubChallenge {
+  const head = [tagHash(GRANT_AUTH_TAG_PREFIX + operation), address(context.address, 'address')];
+  const tail = [
+    ...point(context.publicKey, 'publicKey'),
+    bytes(context.grantId, 32, 'grantId'),
+    uint(context.issuedAt, 64, 'issuedAt'),
+    ...ENCODERS[operation](args),
+    uint(context.nonce, 64, 'nonce'),
+  ];
+  return {
+    authNonce: context.nonce,
+    bind(commitment) {
+      const r = point(commitment, 'commitment');
+      return grindJubjubChallenge((grindNonce) =>
+        hash([...head, ...r, ...tail, uint(grindNonce, 64, 'grind')]),
       );
     },
   };

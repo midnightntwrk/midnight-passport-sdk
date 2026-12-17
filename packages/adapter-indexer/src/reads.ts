@@ -14,7 +14,7 @@ import {
   type TransactionResult,
   type TransactionStatus,
   type UnshieldedOutput,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { query } from './graphql.js';
 import { decodeHex } from './hex.js';
 import { mergeState } from './merge.js';

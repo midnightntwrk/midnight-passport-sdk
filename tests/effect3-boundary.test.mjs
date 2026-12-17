@@ -16,11 +16,11 @@ const ADAPTER_FILES = new Set([
 
 const MODULE_LISTS = ['builtinModules', 'isBuiltin'];
 
-// The SDK pins only the midnight-js umbrella, so its inner packages are banned too.
+// The SDK pins the umbrella, its types and the ledger 9 runtime, so its inner packages are banned too.
 const BANNED_SPECIFIERS = [
   /^@effect\//,
-  /^@midnight-ntwrk\/(compact-js|platform-js)(\/|$)/,
-  /^@midnight-ntwrk\/midnight-js-/,
+  /^@midnight-?ntwrk\/(compact-js|platform-js)(\/|$)/,
+  /^@midnight-?ntwrk\/midnight-js-(?!protocol\/v9\/compact-runtime$)/,
 ];
 
 /**
@@ -43,6 +43,11 @@ function checkSource(path, text) {
     if (/^effect(\/|$)/.test(specifier) && !path.startsWith('packages/core/')) {
       found.push(`${path}: only core may import "${specifier}"`);
     }
+    if (
+      specifier === '@midnightntwrk/midnight-js-types' &&
+      path.startsWith('packages/adapter-names/')
+    )
+      return;
     if (BANNED_SPECIFIERS.some((re) => re.test(specifier))) {
       found.push(`${path}: "${specifier}" is Effect 3; import it only in the adapter file`);
     }
@@ -147,15 +152,15 @@ for (const { label, path, source, found } of forbidden) {
 test('the boundary test passes on allowed imports', () => {
   const text = [
     "import { Effect } from 'effect';",
-    "import { deployContract } from '@midnight-ntwrk/midnight-js/contracts';",
-    "import { MidnightJsError } from '@midnight-ntwrk/midnight-js';",
+    "import { deployContract } from '@midnightntwrk/midnight-js/contracts';",
+    "import { MidnightJsError } from '@midnightntwrk/midnight-js';",
     "import { builtinModules } from 'node:module';",
   ].join('\n');
   assert.deepEqual(checkSource(outside, text), []);
   assert.deepEqual(
     checkSource(
       'packages/core/src/midnight-js.ts',
-      "import * as E from '@midnight-ntwrk/compact-js';",
+      "import * as E from '@midnightntwrk/compact-js';",
     ),
     [],
   );

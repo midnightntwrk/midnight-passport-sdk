@@ -22,14 +22,19 @@
 
 | SDK | `PROTOCOL_VERSION` | Status |
 |---|---|---|
-| dev (unreleased) | 2.0 | First wire version (major.minor). Only a higher major is refused; the full rule is E09.04. |
+| dev (unreleased) | 2.0 | First wire version (major.minor). |
+
+A reader accepts its own major through its supported minor. It refuses other
+majors and newer minors with a typed error before interpreting the payload.
+The grant request, the grant response, and the sign-in carry the version. The
+MIP's whole-number `v` is an older layout and is refused.
 
 ## Binding axis
 
 <!-- Generated from BINDINGS. After a build, run: node packages/contract/dist-test/binding-rows.js -->
 | SDK | ACC binding | Compact CLI | Compiler | Manifest hash | Origin length | Language | Runtime (`@midnight-ntwrk/compact-runtime`) | zkir | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| dev (unreleased) | passport `941b1b3` | — | 0.36.1 | `dbdc33aa…` | 21 | 0.28.0 | 0.21.0 | zkir-3.2.1 (7a51b3385bbf) | current |
+| dev (unreleased) | passport `ad49262` | — | 0.36.1 | `86f112a7…` | 36 | 0.28.0 | 0.21.0 | zkir-3.2.1 (7a51b3385bbf) | current |
 <!-- End of the generated rows. -->
 
 `BINDINGS` in `mn-passport-contract` owns these rows, and a test fails when
@@ -38,13 +43,14 @@ older builds, or `unsupported`. `identifyBinding` gives the status, and it
 rejects an account that matches no row or more than one row. Nothing checks
 the status before a call yet.
 
-The binding `941b1b3` is provisional. It is built with compactf-0.36.1, which
-alone reproduces `--check` (ADR 0004). It adds the signed bootstrap, and the
-SDK births in mode 1 only (ADR 0016).
+The binding `ad49262` uses the 36-byte WebAuthn origin profile for
+`https://preview.midnightpassport.com` and `https://staging.midnightpassport.com`.
+Build it with compactf-0.36.1 (ADR 0004). The SDK creates accounts in signed
+bootstrap mode 1 (ADR 0016).
 
-The earlier binding `6497e22` (spec version 3) is unsupported and has no row.
-Its accounts exist only on dev networks, and `identifyBinding` rejects them as
-unknown.
+The earlier development bindings `941b1b3` (21-byte origins) and `6497e22`
+have no row. Keep the matching SDK and contract artifacts for accounts on
+those builds. Changing the origin does not migrate an account.
 
 The `Compiler`, `Manifest hash`, and `Origin length` columns are the three
 fields of `BindingVersion` (`mn-passport-contract`). The manifest hash commits
@@ -62,20 +68,22 @@ keys"). Thus, the matrix records the revisions, not only the versions.
 | Component | Pin | Why |
 |---|---|---|
 | Compact toolchain | 0.36.1 | 0.36.1 fixes a key-generation crash for `JubjubScalar` and `JubjubPoint` |
-| `@midnight-ntwrk/compact-runtime` | 0.21.0 | The runtime of Compact 0.36. midnight-js 5.0.1 requires exactly 0.21.0 |
-| midnight-js (`@midnight-ntwrk/midnight-js`) | 5.0.1 | One version for the whole build, with the behavior it uses |
-| `@midnight-ntwrk/compact-js` | 3.0.2 | midnight-js 5.0.1 requires exactly 3.0.2 |
-| `@midnight-ntwrk/platform-js` | 3.0.0 | midnight-js 5.0.1 requires exactly 3.0.0 |
-| `@midnightntwrk/ledger-v9` | 1.0.2 | midnight-js 5.0.1 requires exactly 1.0.2. ledger-v9 1.0.0 prices some calls lower than the node does (error 138) |
+| `@midnight-ntwrk/compact-runtime` | 0.21.0 | The runtime of Compact 0.36. midnight-js 5.0.3 requires exactly 0.21.0 |
+| midnight-js (`@midnightntwrk/midnight-js`) | 5.0.3 | One version for the whole build, with the behavior it uses |
+| `@midnight-ntwrk/compact-js` | 3.0.2 | midnight-js 5.0.3 requires exactly 3.0.2 |
+| `@midnight-ntwrk/platform-js` | 3.0.0 | midnight-js 5.0.3 requires exactly 3.0.0 |
+| `@midnightntwrk/ledger-v9` | 1.0.2 | midnight-js 5.0.3 requires exactly 1.0.2. ledger-v9 1.0.0 prices some calls lower than the node does (error 138) |
 | Proof server | 9.0.2 | The prover must match the ledger version of the build (ledger 9.1.0.2) |
 | `effect` (Effect 4) | 4.1.3 | The SDK will bundle Effect 4. midnight-js keeps its own Effect 3 |
 | zkir crate | zkir-3.2.1 (7a51b3385bbf) | The prover must use the same revision to make the same keys |
 | midnight-zk crate | None yet | Same as zkir |
 
 Compact and the proof server are not npm packages. Their rows are not in the
-lockfile. The other npm rows are exact pins in the root `package.json`, except
-ledger-v9. midnight-js brings it, and `adapter-prover-remote` pins it as a
-runtime dependency. The lockfile must agree.
+lockfile. The SDK imports the runtime and Compact JS through
+`@midnightntwrk/midnight-js-protocol` 5.0.3. It brings the three old-scope
+packages above transitively. Compact 0.36.1 generates an exact 0.21.0 runtime
+check. Midnight.js 6 expects 0.22 for ledger 9. Upgrade the pinned ACC and
+the names provider together before changing that boundary.
 
 `pnpm run lint` runs `scripts/check-single-copy.mjs`. It fails when the
 lockfile has two versions of ledger-v9, `compact-js`, `compact-runtime`, or

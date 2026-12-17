@@ -59,14 +59,11 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 export const appBuild = {
   resolveDir: join(root, 'tests'),
   alias: {
-    '@midnight-ntwrk/mn-passport-owner': join(root, 'packages/owner/dist/index.js'),
-    '@midnight-ntwrk/mn-passport-core/chain': join(root, 'packages/core/dist/chain.js'),
-    '@midnight-ntwrk/mn-passport-adapter-browser': join(
-      root,
-      'packages/adapter-browser/dist/index.js',
-    ),
+    '@passport-internal/owner': join(root, 'packages/owner/dist/index.js'),
+    '@passport-internal/core/chain': join(root, 'packages/core/dist/chain.js'),
+    '@passport-internal/adapter-browser': join(root, 'packages/adapter-browser/dist/index.js'),
   },
-  nodePaths: [join(root, 'packages/adapter-browser/node_modules')],
+  nodePaths: [join(root, 'packages/adapter-browser/node_modules'), join(root, 'node_modules')],
   loader: /** @type {Record<string, import('esbuild').Loader>} */ ({ '.wasm': 'file' }),
 };
 
@@ -310,7 +307,7 @@ export async function addAuthenticator(page, verifies) {
 const NAMES = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome'];
 
 /** @returns {string | undefined} */
-function findChromium() {
+export function findChromium() {
   if (process.env.MN_PASSPORT_CHROMIUM) return process.env.MN_PASSPORT_CHROMIUM;
   const dirs = (process.env.PATH ?? '').split(delimiter);
   return NAMES.flatMap((name) => dirs.map((dir) => join(dir, name))).find((path) =>
@@ -346,7 +343,7 @@ export function browserTest(name, run) {
  * @param {string} url
  * @param {string[]} [extraFlags]
  */
-async function openPage(bin, url, extraFlags = []) {
+export async function openPage(bin, url, extraFlags = []) {
   const profile = await mkdtemp(join(tmpdir(), 'mn-passport-chromium-'));
   const flags = [
     '--no-first-run',
@@ -440,6 +437,12 @@ async function openPage(bin, url, extraFlags = []) {
       },
       /** @param {string} method @param {object} [params] */
       send: (method, params) => send(method, params, sessionId),
+      /** Opens `target` in the same tab and waits for its load event. */
+      async navigate(/** @type {string} */ target) {
+        const next = new Promise((resolve) => (loaded = () => resolve(undefined)));
+        await send('Page.navigate', { url: target }, sessionId);
+        await next;
+      },
       close: stop,
     };
   } catch (error) {

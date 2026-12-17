@@ -1,4 +1,4 @@
-import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
+import { DOMAIN_TAGS } from '@passport-internal/protocol';
 import { PassportError } from '../passport-error.js';
 import { ascii } from '../bytes.js';
 

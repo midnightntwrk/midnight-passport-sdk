@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ACC_MANIFEST_SHA256 } from '@midnight-ntwrk/mn-passport-contract';
+import { ACC_MANIFEST_SHA256 } from '@passport-internal/contract';
 
 const revive = (_key: string, value: unknown): unknown => {
   if (typeof value !== 'string') return value;

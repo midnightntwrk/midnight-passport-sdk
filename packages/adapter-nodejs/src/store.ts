@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { checkStoreKey, type LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import { checkStoreKey, type LocalStore } from '@passport-internal/core';
 
 const ENTRY = 'mnp-';
 const TEMP = '.tmp-';

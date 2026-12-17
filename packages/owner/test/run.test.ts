@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { CallFailedError, createSender, processLock } from '@midnight-ntwrk/mn-passport-core';
+import { CallFailedError, createSender, processLock } from '@passport-internal/core';
 import {
   loadRecord,
   runBirth,
@@ -10,7 +10,7 @@ import {
   type DeployProgress,
   type RunOptions,
   type SignedBirthRecord,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { updateTransaction } from '../dist/deploy/birth.js';
 import { AuthorityKey } from '../dist/kernel/account-keys.js';
 import {

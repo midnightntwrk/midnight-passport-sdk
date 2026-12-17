@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { addAuthenticator, appBuild, browserTest, runPage } from './chromium.mjs';
 
 const PAGE = `
-  import { browserPlatform } from '@midnight-ntwrk/mn-passport-adapter-browser';
-  import { createPasskey, passkeyProvider } from '@midnight-ntwrk/mn-passport-owner';
+  import { browserPlatform } from '@passport-internal/adapter-browser';
+  import { createPasskey, passkeyProvider } from '@passport-internal/owner';
   window.run = async (n) => {
     const platform = browserPlatform();
     let prompts = 0;

@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/mn-passport-owner",
+  "name": "@passport-internal/owner",
   "version": "0.0.0",
   "description": "The Passport app library: onboarding, devices, grants, and recovery.",
   "license": "Apache-2.0",
@@ -20,13 +20,14 @@
     "test": "node --test \"dist-test/**/*.test.js\""
   },
   "dependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0",
-    "@midnight-ntwrk/mn-passport-contract": "workspace:*",
-    "@midnight-ntwrk/mn-passport-core": "workspace:*",
-    "@midnight-ntwrk/mn-passport-protocol": "workspace:*",
-    "@midnightntwrk/ledger-v9": "1.0.2"
+    "@passport-internal/contract": "workspace:*",
+    "@passport-internal/core": "workspace:*",
+    "@passport-internal/protocol": "workspace:*",
+    "@midnightntwrk/ledger-v9": "1.0.2",
+    "@midnightntwrk/midnight-js-protocol": "5.0.3"
   },
   "devDependencies": {
     "@noble/curves": "2.4.0"
-  }
+  },
+  "private": true
 }

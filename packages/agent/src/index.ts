@@ -9,4 +9,41 @@ export {
   type ConsentRecord,
   type ProverConsentOptions,
   type ProverDisclosure,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
+export {
+  be32,
+  createSoftwareKeyProvider,
+  randomJubjubScalar,
+  type SoftwareJubjubProvider,
+} from '@passport-internal/core';
+export {
+  GrantAnswerError,
+  GrantSpendRefusedError,
+  checkHeldGrant,
+  reconcileGrantWithdrawal,
+  withdrawWithGrant,
+  type CheckedGrant,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
+  type GrantSpend,
+  type GrantSpendRefusal,
+  type GrantReconciliation,
+  type GrantWithdrawal,
+  type GrantWithdrawInput,
+  type HeldGrant,
+  type HeldGrantCheck,
+  type HeldGrantCheckInput,
+  type HeldGrantPaymentCheckInput,
+  type UnshieldedGrantSpend,
+} from '@passport-internal/core/chain';
+export { describeGrantScope, type GrantScope } from '@passport-internal/protocol';
+export {
+  receiveAgentGrant,
+  requestAgentGrant,
+  type AgentGrantAnswer,
+  type AgentGrantAsk,
+  type AgentGrantReceiveInput,
+  type AgentGrantRequestInput,
+} from './ceremony.js';
+export { decodeAgentState, encodeAgentState, type AgentState } from './state.js';
+export { owsGrantSigner, type OwsGrantWallet } from './ows.js';

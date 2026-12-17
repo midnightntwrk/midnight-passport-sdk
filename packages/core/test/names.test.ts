@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   IndexerUnreachableError,
   NameRefusedError,
   NamesUnreachableError,
   type ContractState as State,
-} from '@midnight-ntwrk/mn-passport-core';
-import { resolveAccount } from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core';
+import { resolveAccount } from '@passport-internal/core/chain';
 
 const ADDRESS = 'ac'.repeat(32);
 const block = { height: 1, hash: '00'.repeat(32) };

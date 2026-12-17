@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 test('the entry exports createIndexer only, and an indexer has only the seam methods', async () => {
-  const entry = await import('@midnight-ntwrk/mn-passport-adapter-indexer');
+  const entry = await import('@passport-internal/adapter-indexer');
   assert.deepEqual(Object.keys(entry), ['createIndexer']);
   const indexer = entry.createIndexer({
     indexerUrl: 'https://indexer.test/graphql',
@@ -23,7 +23,7 @@ test('the entry exports createIndexer only, and an indexer has only the seam met
 });
 
 test('createIndexer checks each URL option with the core rule', async () => {
-  const { createIndexer } = await import('@midnight-ntwrk/mn-passport-adapter-indexer');
+  const { createIndexer } = await import('@passport-internal/adapter-indexer');
   const http = () => Promise.reject(new Error('no request expected'));
   const base = { indexerUrl: 'https://indexer.test/graphql', http };
   for (const options of [

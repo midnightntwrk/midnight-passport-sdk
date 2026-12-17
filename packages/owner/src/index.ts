@@ -9,7 +9,7 @@ export {
   type ConsentRecord,
   type ProverConsentOptions,
   type ProverDisclosure,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 export { accountConsentRecord } from './consent.js';
 export {
   PasskeyError,
@@ -61,7 +61,6 @@ export {
   AccountExistsError,
   AccountMismatchError,
   assertNoAccount,
-  liveUseCounter,
   lookupAccount,
   saveRecord,
 } from './account.js';
@@ -70,3 +69,41 @@ export { findAccountByPasskey } from './find-account.js';
 export type { FindOptions, PasskeyAccount } from './find-account.js';
 export { AuthorityRetiredError, planAddition, readCircuitSets } from './deploy/add.js';
 export type { AdditionOptions, CircuitSets } from './deploy/add.js';
+export {
+  AgentRequestRefusedError,
+  agentGrantIssue,
+  issueAgentGrant,
+  memoryNonces,
+} from './agent-grant.js';
+export type {
+  AgentGrantApproval,
+  AgentGrantsInput,
+  AgentRequestRefusal,
+  IssuedAgentGrant,
+  UsedNonces,
+} from './agent-grant.js';
+export { grantsToReplace, issueGrant } from './grant.js';
+export type {
+  AccGrantModule,
+  GranteeKey,
+  GrantIssue,
+  GrantReplaceInput,
+  GrantsInput,
+  IssuedGrant,
+} from './grant.js';
+export {
+  BackupKeyRefusedError,
+  BackupMetadataMismatchError,
+  enrollBackupKey,
+  k256Signer,
+  readBackupKey,
+} from './backup-key.js';
+export type {
+  AccK256Module,
+  BackupKeyInput,
+  BackupKeyReason,
+  BackupKeyState,
+  EnrollOptions,
+  K256KeyProvider,
+  KeyIsolation,
+} from './backup-key.js';

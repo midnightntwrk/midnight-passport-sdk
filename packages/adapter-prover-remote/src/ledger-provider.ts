@@ -5,7 +5,7 @@ import {
   sha256Hex,
   untilEnded,
   type Call,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { ProverRejectedError } from './errors.js';
 import { parseKeyLocation, type KeyLocation, type ParsedKeyLocation } from './key-location.js';
 import type { Transport } from './transport.js';

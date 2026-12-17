@@ -30,7 +30,7 @@ after(async () => {
 
 const modules = {
   runtime: /** @type {import('./smoke.mjs').Runtime} */ (
-    await importFromAdapter('@midnight-ntwrk/compact-runtime')
+    await importFromAdapter('@midnightntwrk/midnight-js-protocol/v9/compact-runtime')
   ),
   ledger: /** @type {import('./smoke.mjs').Ledger} */ (
     await importFromAdapter('@midnightntwrk/ledger-v9')

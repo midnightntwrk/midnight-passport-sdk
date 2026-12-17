@@ -11,7 +11,7 @@ import {
   type Prover,
   type ProverDisclosure,
   type UnprovenTransaction,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 const T = { timeout: 2000 };
 const tx: UnprovenTransaction = { stage: 'unproven', bytes: new Uint8Array([1, 2, 3]) };

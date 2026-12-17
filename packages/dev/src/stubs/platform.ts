@@ -2,11 +2,13 @@ import {
   CancelledError,
   NetworkError,
   type AbortSignalLike,
+  type DeviceKey,
+  type DeviceKeys,
   type HttpRequest,
   type HttpResponse,
   type Platform,
   type WebAuthn,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { inFlight } from '../abort.js';
 
 export type HttpHandler = (request: HttpRequest) => Promise<HttpResponse>;
@@ -16,6 +18,8 @@ export interface StubPlatformOptions {
   readonly http?: HttpHandler;
   /** Gives a WebAuthn of filler bytes. By default `webauthn` is `undefined`, as in Node.js. */
   readonly webauthn?: boolean;
+  /** Gives non-extractable AES-GCM device keys, held in memory. By default `deviceKeys` is `undefined`. */
+  readonly deviceKeys?: boolean;
 }
 
 export type StubPlatform = Platform & {
@@ -35,6 +39,24 @@ const checkKey = (key: string): string => {
   if (new TextEncoder().encode(key).length > 120) throw new TypeError('The key is over 120 bytes.');
   return key;
 };
+
+function memoryDeviceKeys(): DeviceKeys {
+  // Taken once, so a test that swaps the global `crypto` to watch its callers still gets real keys.
+  const subtle = crypto.subtle;
+  const keys = new Map<string, DeviceKey>();
+  return {
+    async create(name) {
+      const key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'encrypt',
+        'decrypt',
+      ]);
+      keys.set(name, key);
+      return key;
+    },
+    get: async (name) => keys.get(name),
+    delete: async (name) => void keys.delete(name),
+  };
+}
 
 const noRequest: HttpHandler = () =>
   Promise.reject(new Error('The stub platform got a request that the test does not expect.'));
@@ -98,6 +120,7 @@ export function createStubPlatform(options: StubPlatformOptions = {}): StubPlatf
       wipe: async () => entries.clear(),
     },
     webauthn: options.webauthn ? webauthn : undefined,
+    ...(options.deviceKeys ? { deviceKeys: memoryDeviceKeys() } : {}),
     answer(next) {
       handler = next;
     },

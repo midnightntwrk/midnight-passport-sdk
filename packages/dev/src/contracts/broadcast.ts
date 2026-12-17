@@ -1,4 +1,4 @@
-import type { AbortSignalLike, Broadcast, PaidTransaction } from '@midnight-ntwrk/mn-passport-core';
+import type { AbortSignalLike, Broadcast, PaidTransaction } from '@passport-internal/core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
 export interface BroadcastHarness {

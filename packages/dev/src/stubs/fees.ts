@@ -1,4 +1,4 @@
-import type { Fees, PassportError } from '@midnight-ntwrk/mn-passport-core';
+import type { Fees, PassportError } from '@passport-internal/core';
 import { createHold } from '../abort.js';
 
 export type StubFees = Fees & {

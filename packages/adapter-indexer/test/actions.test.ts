@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { HttpRequest } from '@midnight-ntwrk/mn-passport-core';
+import type { HttpRequest } from '@passport-internal/core';
 import { createReads } from '../dist/reads.js';
 import { INDEXER_URL, ok, rejectsUnreachable } from './fakes.js';
 

@@ -1,4 +1,4 @@
-import type { Fees, ProvenTransaction } from '@midnight-ntwrk/mn-passport-core';
+import type { Fees, ProvenTransaction } from '@passport-internal/core';
 import { check, expectCancel, expectRejection, guarded, type ContractCase } from '../contract.js';
 
 export interface FeesHarness {

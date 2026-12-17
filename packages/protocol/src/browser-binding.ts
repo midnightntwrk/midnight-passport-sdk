@@ -1,0 +1,212 @@
+import { p256 } from '@noble/curves/nist.js';
+import { equalBytes } from '@noble/curves/utils.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { concatBytes, hexToBytes } from '@noble/hashes/utils.js';
+import { fromBase64url, toBase64url } from './base64url.js';
+import { decodeGrantProof, decodeGrantRequest } from './grant-request.js';
+import type {
+  BindingReader,
+  GrantProof,
+  GrantRequest,
+  GrantRequestError,
+} from './grant-request.js';
+import {
+  decodeGrantResponse,
+  encodeOneGrant,
+  readOneGrant,
+  type OneGrant,
+  type GrantDenial,
+} from './grant-response.js';
+import { originHost, readJsonParam } from './members.js';
+
+export interface BrowserBinding {
+  /** On the `client_id` origin, with no fragment. The return leg compares it by exact string. */
+  readonly redirect_uri: string;
+  /** Base64url, 128 bits of entropy or more. Echoed verbatim. */
+  readonly state: string;
+}
+
+export type BrowserGrantRequest = GrantRequest<BrowserBinding>;
+
+export interface WebAuthnAssertion {
+  readonly clientDataJSON: Uint8Array;
+  readonly authenticatorData: Uint8Array;
+  /** ASN.1 DER, as the authenticator returns it. */
+  readonly signature: Uint8Array;
+}
+
+const STATE = /^[A-Za-z0-9_-]{22,512}$/;
+const PRINTABLE = /^[!-~]+$/;
+// UP and UV set, BS only with BE, and no attested data, extension data or reserved bit.
+const FLAGS: ReadonlySet<number | undefined> = new Set([0x05, 0x0d, 0x1d]);
+
+const browserBinding: BindingReader<BrowserBinding> = {
+  members: ['redirect_uri', 'state'],
+  read: ({ client_id, redirect_uri, state }) => {
+    if (
+      typeof client_id !== 'string' ||
+      originHost(client_id) === undefined ||
+      typeof redirect_uri !== 'string' ||
+      !redirect_uri.startsWith(`${client_id}/`) ||
+      !PRINTABLE.test(redirect_uri) ||
+      redirect_uri.includes('#') ||
+      typeof state !== 'string' ||
+      !STATE.test(state)
+    ) {
+      return 'invalid_request';
+    }
+    return { redirect_uri, state };
+  },
+};
+
+/** The authorizer page with both parameters in the fragment, never in the query. */
+export function grantRequestUrl(authorizer: string, request: string, proof: string): string {
+  return `${authorizer}/grant#request=${request}&proof=${proof}`;
+}
+
+/** Each name of `names` that the fragment holds once. A repeated name is `undefined`. */
+function fragmentParams(
+  fragment: string,
+  names: readonly string[],
+): Map<string, string> | undefined {
+  const found = new Map<string, string>();
+  for (const part of fragment.replace(/^#/, '').split('&')) {
+    const at = part.indexOf('=');
+    const name = at < 0 ? part : part.slice(0, at);
+    if (!names.includes(name)) continue;
+    if (found.has(name)) return undefined;
+    found.set(name, part.slice(at + 1));
+  }
+  return found;
+}
+
+/** `undefined` unless the fragment holds `request` and `proof` once each. Other parameters are ignored. */
+export function readGrantFragment(
+  fragment: string,
+): { readonly request: string; readonly proof: string } | undefined {
+  const found = fragmentParams(fragment, ['request', 'proof']);
+  const request = found?.get('request');
+  const proof = found?.get('proof');
+  return request === undefined || proof === undefined ? undefined : { request, proof };
+}
+
+/** The browser return leg for one grant. Only the chain record gives it authority. */
+export type BrowserGrantResponse = {
+  /** Echoed verbatim. */
+  readonly state: string;
+  /** The authorizer origin. */
+  readonly iss: string;
+} & (OneGrant | GrantDenial);
+
+/** The `redirect_uri` with the answer in the fragment, in the `encodeGrantResponse` form. */
+export function grantResponseUrl(redirectUri: string, response: BrowserGrantResponse): string {
+  const { state, iss } = response;
+  return `${redirectUri}#${encodeOneGrant(response, { state, iss })}`;
+}
+
+/**
+ * `undefined` unless `decodeGrantResponse` reads the fragment, with `state` and `iss`, and a grant
+ * has one record whose scope reads. It checks the form only.
+ */
+export function readGrantResponse(fragment: string): BrowserGrantResponse | undefined {
+  const decoded = decodeGrantResponse(fragment);
+  if (!decoded.ok) return undefined;
+  const { response } = decoded;
+  const { state, iss } = response;
+  if (state === undefined || iss === undefined || 'client_id' in response) return undefined;
+  const answer = readOneGrant(response);
+  return answer && { state, iss, ...answer };
+}
+
+/** The proof from an assertion made with `grantRequestDigest(request)` as the challenge. */
+export function webauthnGrantProof(
+  assertion: WebAuthnAssertion,
+): Extract<GrantProof, { readonly type: 'webauthn' }> {
+  return {
+    type: 'webauthn',
+    client_data_json: toBase64url(assertion.clientDataJSON),
+    authenticator_data: toBase64url(assertion.authenticatorData),
+    signature: toBase64url(assertion.signature),
+  };
+}
+
+/** SEC 1 uncompressed from the wire form, or `undefined` when the key is not a valid P-256 point. */
+function p256Key(pk: string): Uint8Array | undefined {
+  const wire = hexToBytes(pk);
+  const key = concatBytes(Uint8Array.of(4), wire.slice(0, 32).reverse(), wire.slice(32).reverse());
+  return p256.utils.isValidPublicKey(key, false) ? key : undefined;
+}
+
+/** A JubJub grantee's signature over `digest` is not checked here: core checks it. */
+export type BrowserOriginCheck =
+  | {
+      readonly ok: true;
+      readonly request: BrowserGrantRequest;
+      readonly digest: Uint8Array;
+      /** The `rp_id_hash` that the grant commits: zero for a JubJub grantee. */
+      readonly rpIdHash: Uint8Array;
+      /** 96 bytes. Present for a `schnorr_jubjub` grantee only. */
+      readonly keySignature?: Uint8Array;
+    }
+  | { readonly ok: false; readonly error: GrantRequestError };
+
+const KEY_SIGNATURE = /^[0-9a-f]{192}$/;
+
+/**
+ * Checks the request and the possession proof. A p256 grantee gives a WebAuthn assertion. A JubJub
+ * grantee gives only its key signature, which is left to the caller. A k256 grantee is
+ * `unsupported_scheme`. Neither proof shows the origin: core takes it from the referrer.
+ */
+export function verifyBrowserOriginProof(request: string, proof: string): BrowserOriginCheck {
+  const fail = (error: GrantRequestError) => ({ ok: false, error }) as const;
+  const decoded = decodeGrantRequest(request, browserBinding);
+  if (!decoded.ok) return decoded;
+  const read = decodeGrantProof(proof);
+  if (!read.ok) return read;
+  const { request: grant, digest } = decoded;
+  const { scheme } = grant.grantee;
+  if (scheme === 'ecdsa_secp256k1_sha256') {
+    return fail('unsupported_scheme');
+  }
+  if (scheme === 'schnorr_jubjub') {
+    if (read.proof.type !== 'signature') return fail('invalid_proof');
+    if (!KEY_SIGNATURE.test(read.proof.key_signature)) return fail('invalid_request');
+    return {
+      ok: true,
+      request: grant,
+      digest,
+      rpIdHash: new Uint8Array(32),
+      keySignature: hexToBytes(read.proof.key_signature),
+    };
+  }
+  if (read.proof.type !== 'webauthn') return fail('invalid_proof');
+  const { client_data_json, authenticator_data, signature } = read.proof;
+  const key = p256Key(grant.grantee.pk);
+  const clientData = fromBase64url(client_data_json);
+  const authData = fromBase64url(authenticator_data);
+  const der = fromBase64url(signature);
+  if (
+    key === undefined ||
+    clientData === undefined ||
+    authData?.length !== 37 ||
+    der === undefined
+  ) {
+    return fail('invalid_proof');
+  }
+  const message = concatBytes(authData, sha256(clientData));
+  // The account contract takes both S forms, so this check does too.
+  if (!p256.verify(der, message, key, { format: 'der', lowS: false })) return fail('invalid_proof');
+  const client = readJsonParam(client_data_json);
+  const host = originHost(grant.client_id) ?? '';
+  const rpIdHash = sha256(Uint8Array.from(host, (char) => char.charCodeAt(0)));
+  if (
+    client?.type !== 'webauthn.get' ||
+    client.challenge !== toBase64url(digest) ||
+    !FLAGS.has(authData[32]) ||
+    !equalBytes(authData.subarray(0, 32), rpIdHash)
+  ) {
+    return fail('invalid_proof');
+  }
+  if (client.origin !== grant.client_id) return fail('origin_mismatch');
+  return { ok: true, request: grant, digest, rpIdHash };
+}

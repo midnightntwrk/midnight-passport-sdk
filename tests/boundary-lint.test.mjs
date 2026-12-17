@@ -132,22 +132,26 @@ test('a scaffolded package with no src fails', () => {
 test('an example imports only published entry points, and no path outside it', () => {
   assert.deepEqual(lintExamples(fileURLToPath(new URL('..', import.meta.url))), []);
   const root = workspace({ core: { 'index.ts': 'export {};\n' } });
+  mkdirSync(join(root, 'passport'));
   writeFileSync(
-    join(root, 'packages/core/package.json'),
-    JSON.stringify({ exports: { '.': './dist/index.js', './chain': './dist/chain.js' } }),
+    join(root, 'passport/package.json'),
+    JSON.stringify({ exports: { './core': './dist/index.js', './core/chain': './dist/chain.js' } }),
   );
   const src = join(root, 'examples/page/src');
   mkdirSync(src, { recursive: true });
-  const allowed = imp('core') + imp('core/chain') + "import './flow.js';\n";
+  const allowed =
+    "import '@midnightntwrk/passport/core'; import '@midnightntwrk/passport/core/chain'; import './flow.js';\n";
   writeFileSync(join(src, 'ok.ts'), allowed);
   writeFileSync(
     join(src, 'deep.ts'),
-    imp('core/dist/hex.js') +
+    imp('core') +
+      "import '@midnightntwrk/passport/core/dist/hex.js';\n" +
       "import '../../../packages/core/src/hex.js';\n" +
       `import '../node_modules/${SCOPE}core/dist/hex.js';\n`,
   );
   assert.deepEqual(lintExamples(root), [
-    `examples/page/src/deep.ts: "${SCOPE}core/dist/hex.js" is not a published entry point.`,
+    `examples/page/src/deep.ts: "${SCOPE}core" is not a published entry point.`,
+    `examples/page/src/deep.ts: "@midnightntwrk/passport/core/dist/hex.js" is not a published entry point.`,
     'examples/page/src/deep.ts: "../../../packages/core/src/hex.js" leaves the example.',
     `examples/page/src/deep.ts: "../node_modules/${SCOPE}core/dist/hex.js" leaves the example.`,
   ]);

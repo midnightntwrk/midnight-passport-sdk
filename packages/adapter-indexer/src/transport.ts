@@ -8,7 +8,7 @@ import {
   type HttpRequest,
   type HttpResponse,
   decodeUtf8,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 export interface Endpoint {
   readonly url: string;

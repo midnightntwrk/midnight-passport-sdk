@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROTOCOL_VERSION, checkProtocolVersion } from '@midnight-ntwrk/mn-passport-protocol';
+import { PROTOCOL_VERSION, checkProtocolVersion } from '@passport-internal/protocol';
 
 test('PROTOCOL_VERSION is frozen: a field write throws', () => {
   assert.ok(Object.isFrozen(PROTOCOL_VERSION));
@@ -9,29 +9,36 @@ test('PROTOCOL_VERSION is frozen: a field write throws', () => {
   }, TypeError);
 });
 
-test('checkProtocolVersion accepts an equal version', () => {
-  assert.deepEqual(checkProtocolVersion({ major: 2, minor: 3 }, { major: 2, minor: 3 }), {
+const OURS = { major: 2, minor: 3 };
+
+test('checkProtocolVersion accepts only its own major through the supported minor', () => {
+  assert.deepEqual(checkProtocolVersion({ major: 2, minor: 3 }, OURS), {
     ok: true,
   });
-});
-
-test('checkProtocolVersion accepts a lower minor', () => {
-  assert.deepEqual(checkProtocolVersion({ major: 2, minor: 1 }, { major: 2, minor: 3 }), {
+  assert.deepEqual(checkProtocolVersion({ major: 2, minor: 1 }, OURS), {
     ok: true,
   });
-});
-
-test('checkProtocolVersion refuses a higher major', () => {
-  assert.deepEqual(checkProtocolVersion({ major: 3, minor: 0 }, { major: 2, minor: 3 }), {
+  assert.deepEqual(checkProtocolVersion({ major: 2, minor: 4 }, OURS), {
+    ok: false,
+    reason: 'higher-minor',
+  });
+  assert.deepEqual(checkProtocolVersion({ major: 3, minor: 0 }, OURS), {
     ok: false,
     reason: 'higher-major',
   });
+  assert.deepEqual(checkProtocolVersion({ major: 1, minor: 9 }, OURS), {
+    ok: false,
+    reason: 'lower-major',
+  });
+});
+
+test('checkProtocolVersion refuses a major that is not a number, as JSON can give it', () => {
+  assert.equal(checkProtocolVersion({ major: NaN, minor: 0 }).ok, false);
+  // @ts-expect-error: JSON can give a string where the type says number.
+  assert.equal(checkProtocolVersion({ major: '2', minor: 0 }).ok, false);
 });
 
 test('checkProtocolVersion compares against this build by default', () => {
   assert.deepEqual(checkProtocolVersion({ major: 2, minor: 0 }), { ok: true });
-  assert.deepEqual(checkProtocolVersion({ major: 3, minor: 0 }), {
-    ok: false,
-    reason: 'higher-major',
-  });
+  assert.equal(checkProtocolVersion({ major: 3, minor: 0 }).ok, false);
 });

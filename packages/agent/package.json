@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/mn-passport-agent",
+  "name": "@passport-internal/agent",
   "version": "0.0.0",
   "description": "The agent library of Midnight Passport, for Node.js backends.",
   "license": "Apache-2.0",
@@ -20,8 +20,12 @@
     "test": "node --test \"dist-test/**/*.test.js\""
   },
   "dependencies": {
-    "@midnight-ntwrk/mn-passport-contract": "workspace:*",
-    "@midnight-ntwrk/mn-passport-core": "workspace:*",
-    "@midnight-ntwrk/mn-passport-protocol": "workspace:*"
-  }
+    "@passport-internal/contract": "workspace:*",
+    "@passport-internal/core": "workspace:*",
+    "@passport-internal/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@passport-internal/dev": "workspace:*"
+  },
+  "private": true
 }

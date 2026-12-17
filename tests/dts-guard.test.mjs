@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -12,7 +12,7 @@ const BANNED = [
   /^effect(\/|$)/,
   /^@effect\//,
   /^rxjs(\/|$)/,
-  /^@midnight-ntwrk\/(midnight-js|compact-js|platform-js)/,
+  /^@midnight-?ntwrk\/(midnight-js(?!-protocol\/v9\/compact-runtime$)|compact-js|platform-js)/,
   /^@midnightntwrk\/wallet-sdk-/,
   /node_modules/,
 ];
@@ -95,18 +95,7 @@ function checkDeclarations(dir) {
 }
 
 test('no published package exposes an Effect, rxjs, midnight-js, or wallet SDK type', () => {
-  const packages = readdirSync(join(root, 'packages'))
-    .map((pkg) => join(root, 'packages', pkg))
-    .filter(
-      (dir) =>
-        !(
-          /** @type {{ private?: boolean }} */ (
-            parseJson(readFileSync(join(dir, 'package.json'), 'utf8'))
-          ).private
-        ),
-    );
-  assert.ok(packages.length > 0);
-  assert.deepEqual(packages.flatMap(checkDeclarations), []);
+  assert.deepEqual(checkDeclarations(join(root, 'passport')), []);
 });
 
 test('the guard fails on every other way to reach a banned type', () => {
@@ -130,7 +119,7 @@ test('the guard fails on each banned package that a public type imports', () => 
       'effect',
       '@effect/platform',
       'rxjs',
-      '@midnight-ntwrk/midnight-js/types',
+      '@midnightntwrk/midnight-js/types',
       '@midnightntwrk/wallet-sdk-facade',
     ].map((name) => `tests/fixtures/dts-guard/leaky/inner.d.ts: a public type imports "${name}"`),
   );

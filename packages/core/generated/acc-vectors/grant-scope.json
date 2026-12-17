@@ -1,0 +1,160 @@
+{
+  "manifest": "86f112a702ab31a225d6deb3f061709262d1804dcf7192fa62b9a41d47d11774",
+  "vectors": [
+    {
+      "name": "unshielded, any recipient",
+      "grant": {
+        "slot": 0,
+        "scope": ["midnight:account:withdraw_unshielded"],
+        "bounds": {
+          "color": "0000000000000000000000000000000000000000000000000000000000000000",
+          "per_call_cap": "100",
+          "cap": "1000",
+          "max_coin_value": "100",
+          "expires_at": 0,
+          "recipient": null
+        }
+      },
+      "rpIdHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "readPkHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "salt": "0xa4a59b7e32bb8fd85fc3820ee48c66558242ec74900bff7b45d8cb18d0235366",
+      "objectCommit": "0x7f0bc03735019ed422df300235b295f26e2e1438f7ede42c748643fdd49ec212",
+      "rpCommit": "0x62061fc0f2b6815a5241e87b47dab56c967eec2ccfa63cd020a541d2b0d46e18",
+      "callerCommit": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "spentCommit": "0xf6838cea8fec9aade2005e1018b1cf8ee21057e0d32dba1bed0e5f69296bda29",
+      "spent": "0n",
+      "spentCommitAt": "0xf6838cea8fec9aade2005e1018b1cf8ee21057e0d32dba1bed0e5f69296bda29",
+      "scopeDigest": "0x90f51bc7bc97149e8bc84b4e86edf035783112b0cc3a2cc15522d2a37d03438f"
+    },
+    {
+      "name": "unshielded to one user, a caller, an expiry, and an RP",
+      "grant": {
+        "slot": 0,
+        "scope": ["midnight:account:withdraw_unshielded"],
+        "bounds": {
+          "color": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "per_call_cap": "5",
+          "cap": "50",
+          "max_coin_value": "5",
+          "expires_at": 1792600000,
+          "recipient": {
+            "kind": "user",
+            "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "caller": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      },
+      "rpIdHash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "readPkHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "salt": "0xd7aaf9e1fe8955617d857c2c7de5fb66bc06e56b3f024991b497395695635b6a",
+      "objectCommit": "0x0b5489549111ebb7590fe8c26217399c050fd4054c3a2ea246b9f49698fffd5e",
+      "rpCommit": "0x112290093d8283fd24df56b401533f450e216ebf5880ffe5709e4bd13c8576a3",
+      "callerCommit": "0xda4d47f357439e605c1c8e34878310648368e3042d87882b925f1c9809c0d6d3",
+      "spentCommit": "0xd5f7ae2e01def9104c32bc9a231c52a822de1619964ead08816f63a5b5063de7",
+      "spent": "3n",
+      "spentCommitAt": "0x1343062cb2773746896d70fdbb4a601889b21b1dddc1e8cd00e4b7ea53c257e1",
+      "scopeDigest": "0xadfc1547f459a497aa964664d2398dfaa48957b5c53d2ddfcc8dc44714dd589d"
+    },
+    {
+      "name": "shielded to one zswap key, the widest caps",
+      "grant": {
+        "slot": 0,
+        "scope": ["midnight:account:read", "midnight:account:withdraw_shielded"],
+        "bounds": {
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "per_call_cap": "7",
+          "cap": "340282366920938463463374607431768211455",
+          "max_coin_value": "340282366920938463463374607431768211455",
+          "expires_at": 0,
+          "recipient": {
+            "kind": "zswap",
+            "value": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          }
+        }
+      },
+      "rpIdHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "readPkHash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "salt": "0xf7225670a08c04a1b9c16903fa7e13908db99c6504bb79b2a97d11722c0d4b14",
+      "objectCommit": "0x3f54855db64e6a364cf200109567a9dbdd4592d068ea45219de178daf0696177",
+      "rpCommit": "0xa933d5425583f473cbeda2a4e846aeed9040a7841051422ebdaf6849afe3f614",
+      "callerCommit": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "spentCommit": "0x68f1ca74593c1d0416d427bcdd7c1771247e8d15994a6ea051c6f8f486471daa",
+      "spent": "6n",
+      "spentCommitAt": "0x2abfc12eed8c4836a8d036d999738ab234cfb47baeb24597ad3dd9e34ba7dc1d",
+      "scopeDigest": "0x74c8dfe8c757af90e0223bffa014eab9c67db0fff0164b2d3eb35a1661467afc"
+    },
+    {
+      "name": "shielded to one contract",
+      "grant": {
+        "slot": 0,
+        "scope": ["midnight:account:read", "midnight:account:withdraw_shielded_to_contract"],
+        "bounds": {
+          "color": "0202020202020202020202020202020202020202020202020202020202020202",
+          "per_call_cap": "1",
+          "cap": "1",
+          "max_coin_value": "9",
+          "expires_at": 1,
+          "recipient": {
+            "kind": "contract",
+            "value": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        }
+      },
+      "rpIdHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "readPkHash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+      "salt": "0x1cf23392f34faa6a49a16110482dde86de7b0fb6c1a69f0c6204067fc56c241e",
+      "objectCommit": "0x231fdfa2bee5563685fe4123df3c5343dcf925501d4519986e003a1c86462ddc",
+      "rpCommit": "0x8123c16f9fbe35f50e47b01b75b0b35a3f446cea2f53e354e600bd9e1c7ade41",
+      "callerCommit": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "spentCommit": "0xf0a78fd8f15f491e7563f7ac1d00f4291e9c0b15af6c651bc6101779cc6a0733",
+      "spent": "9n",
+      "spentCommitAt": "0xf5af6e48c613d14cb8713e0610f338ad70439f4832edb17d362c808ce12eb662",
+      "scopeDigest": "0x5723fe977fff3bf5ba92e551e1cf899cf90296fe7d646bc00a5eba381889f6cf"
+    },
+    {
+      "name": "all three withdraws and a caller",
+      "grant": {
+        "slot": 0,
+        "scope": [
+          "midnight:account:read",
+          "midnight:account:withdraw_unshielded",
+          "midnight:account:withdraw_shielded",
+          "midnight:account:withdraw_shielded_to_contract"
+        ],
+        "bounds": {
+          "color": "0303030303030303030303030303030303030303030303030303030303030303",
+          "per_call_cap": "0",
+          "cap": "10",
+          "max_coin_value": "10",
+          "expires_at": 0,
+          "recipient": null,
+          "caller": "4444444444444444444444444444444444444444444444444444444444444444"
+        }
+      },
+      "rpIdHash": "0x6666666666666666666666666666666666666666666666666666666666666666",
+      "readPkHash": "0x7777777777777777777777777777777777777777777777777777777777777777",
+      "salt": "0xb6d9b519b5de095b623a2ed9b56ecda1d7aba41ed9804dbc406d59a614c9ba86",
+      "objectCommit": "0x8402ff4ef588d131f51162d11ed74835024f3e833cd94085a0e300dba4f6f226",
+      "rpCommit": "0x47c9bddaec719819f2d3e2b3e117642d530d82b0e3d97dbfbf282b674eb5cfb7",
+      "callerCommit": "0x082c1f399bca63496e0a30b9a1567327869896dbcd37235cdb5616b5fee8a783",
+      "spentCommit": "0x41d7623f03ab9207d9f37143b673d5b4904112a86ac521f3c7cba4003794a0ee",
+      "spent": "12n",
+      "spentCommitAt": "0x14cc5aba231178e925967cfe4009ec7edf8a57ca9840f2dd05d7f81210ae84c8",
+      "scopeDigest": "0x81ea736a7db567fba4bd4cf8bcb235e0e77e32928f27c29dd6b87e793c351f80"
+    },
+    {
+      "name": "read only",
+      "grant": { "slot": 0, "scope": ["midnight:account:read"] },
+      "rpIdHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "readPkHash": "0x5555555555555555555555555555555555555555555555555555555555555555",
+      "salt": "0x1dfc447f7a09da23a70a2386a94539cd9fffbea6c72a167aa3896e83c8368d95",
+      "objectCommit": "0xc3487965267f0b787010b5f5a380c5f21b63609bed6f92db221bdfea5a049397",
+      "rpCommit": "0xf8d016e9dc3fa5f56827e96a1baa018ef77167bccd1520cc30341fb7237d67b7",
+      "callerCommit": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "spentCommit": "0x996f900e4e724fef1803a176f0f1aa994feca12a1a1a435d73f85526143d4fc1",
+      "spent": "15n",
+      "spentCommitAt": "0x29be33f1b305a149f7f21425988d747020f1ce4308356e7a040ea450cf50e11c",
+      "scopeDigest": "0x0b4425970e27910938c683d03c387b610f670d38596a08e0dbf929d1149842f0"
+    }
+  ]
+}

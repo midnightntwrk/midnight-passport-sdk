@@ -4,7 +4,7 @@ import {
   processLock,
   randomBytes,
   type Platform,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { fileStore } from './store.js';
 
 export interface NodePlatformOptions {
@@ -14,7 +14,7 @@ export interface NodePlatformOptions {
 
 // One after the other: in parallel, a compiled contract can run before its runtime is ready.
 async function load(): Promise<void> {
-  await import('@midnight-ntwrk/compact-runtime');
+  await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
   await import('@midnightntwrk/ledger-v9');
 }
 

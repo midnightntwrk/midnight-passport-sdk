@@ -1,8 +1,4 @@
-import {
-  CancelledError,
-  TimeoutError,
-  type AbortSignalLike,
-} from '@midnight-ntwrk/mn-passport-core';
+import { CancelledError, TimeoutError, type AbortSignalLike } from '@passport-internal/core';
 
 export function throwIfAborted(signal: AbortSignalLike | undefined): void {
   if (signal?.aborted) throw new CancelledError('caller');

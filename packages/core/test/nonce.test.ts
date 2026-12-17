@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { StaleNonceError, assertFresh } from '@midnight-ntwrk/mn-passport-core';
+import { StaleNonceError, assertFresh } from '@passport-internal/core';
 
 test('assertFresh passes while the ledger is at the signed nonce', () => {
   assert.doesNotThrow(() => {

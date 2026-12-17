@@ -55,7 +55,7 @@ export async function readAccountLedger(
   ledger: AccountLedgerOf,
 ): Promise<AccountLedger> {
   const { deserializeLedger9CompactContractState } =
-    await import('@midnight-ntwrk/midnight-js/utils');
+    await import('@midnightntwrk/midnight-js/utils');
   try {
     const state = deserializeLedger9CompactContractState(bytes, { caller: 'readAccountLedger' });
     // The module's own types say that it takes this runtime state.

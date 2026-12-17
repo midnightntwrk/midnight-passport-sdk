@@ -1,4 +1,4 @@
-import { concat, toHex } from '@midnight-ntwrk/mn-passport-core';
+import { concat, toHex } from '@passport-internal/core';
 
 export type CallIndex = readonly [number, number];
 

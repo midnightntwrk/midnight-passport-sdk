@@ -5,9 +5,9 @@ import {
   type NodeRefusedError,
   type PaidTransaction,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
-import { nodeBroadcast } from '@midnight-ntwrk/mn-passport-adapter-broadcast';
-import { createStubChain, createStubIndexer, type StubNode } from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/core';
+import { nodeBroadcast } from '@passport-internal/adapter-broadcast';
+import { createStubChain, createStubIndexer, type StubNode } from '@passport-internal/dev';
 import { extrinsicHex } from '../dist/extrinsic.js';
 import { fakeNode, hashOf, paymentId, provenTx, sponsorPays } from './support.js';
 

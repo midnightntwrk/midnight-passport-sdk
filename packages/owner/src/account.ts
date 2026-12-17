@@ -3,16 +3,10 @@ import {
   readDeployedCircuits,
   type BindingSource,
   type Identified,
-} from '@midnight-ntwrk/mn-passport-contract';
-import {
-  PassportError,
-  type Indexer,
-  type LocalStore,
-  type WebAuthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
-import type { SignedState } from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/contract';
+import { PassportError, type Indexer, type LocalStore } from '@passport-internal/core';
 import { ascii, fromAscii, fromHex } from './bytes.js';
-import { contractPoint, contractPolicy } from './deploy/birth.js';
+import { liveUseCounter, type P256EntryCircuits } from '@passport-internal/core';
 import { LEGACY_ACTIVATION_CIRCUIT } from './deploy/plan.js';
 import {
   holdsBootSecret,
@@ -34,15 +28,7 @@ export interface AccountLedger {
 /** The parts of the compiled ACC module that a lookup runs. */
 export interface AccLookupModule {
   ledger(stateBytes: Uint8Array): AccountLedger;
-  readonly pureCircuits: {
-    derive_device_entry_with_p256(
-      self: { readonly bytes: Uint8Array },
-      pk: ReturnType<typeof contractPoint>,
-      policy: ReturnType<typeof contractPolicy>,
-      epoch: bigint,
-      counter: bigint,
-    ): Uint8Array;
-  };
+  readonly pureCircuits: P256EntryCircuits;
 }
 
 export type AccountLookup =
@@ -179,30 +165,3 @@ export const ledgerUseCounter = (
     deviceEpoch: ledger.device_epoch,
     devices: ledger.devices,
   });
-
-/** The use counter of the passkey's live device entry, or `undefined` when it has none. */
-export function liveUseCounter(
-  module: Pick<AccLookupModule, 'pureCircuits'>,
-  passkey: {
-    readonly address: string;
-    readonly publicKey: Uint8Array;
-    readonly policy: WebAuthnPolicy;
-  },
-  state: Pick<SignedState, 'authNonce' | 'deviceEpoch' | 'devices'>,
-): bigint | undefined {
-  const pk = contractPoint(passkey.publicKey);
-  const policy = contractPolicy(passkey.policy);
-  // Each signature moves the entry's counter and `auth_nonce` together, so a live counter is at
-  // most `auth_nonce`. The search starts there.
-  for (let counter = state.authNonce; counter >= 0n; counter--) {
-    const entry = module.pureCircuits.derive_device_entry_with_p256(
-      { bytes: fromHex(passkey.address) },
-      pk,
-      policy,
-      state.deviceEpoch,
-      counter,
-    );
-    if (state.devices.member(entry)) return counter;
-  }
-  return undefined;
-}

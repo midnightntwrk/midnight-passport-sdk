@@ -1,5 +1,5 @@
 {
-  "name": "@midnight-ntwrk/mn-passport-adapter-indexer",
+  "name": "@passport-internal/adapter-indexer",
   "version": "0.0.0",
   "description": "The indexer adapter of Midnight Passport: chain reads and transaction status.",
   "license": "Apache-2.0",
@@ -20,9 +20,10 @@
     "test": "node --test \"dist-test/**/*.test.js\""
   },
   "dependencies": {
-    "@midnight-ntwrk/mn-passport-core": "workspace:*"
+    "@passport-internal/core": "workspace:*"
   },
   "devDependencies": {
-    "@midnight-ntwrk/mn-passport-dev": "workspace:*"
-  }
+    "@passport-internal/dev": "workspace:*"
+  },
+  "private": true
 }

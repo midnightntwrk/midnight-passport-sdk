@@ -11,7 +11,7 @@ import { parseJson } from '../scripts/json.mjs';
 // an Effect 3 package, or when a namespace holds such a value.
 test('the list of Effect 3 values matches the installed midnight-js', () => {
   const umbrella = dirname(
-    createRequire(import.meta.url).resolve('@midnight-ntwrk/midnight-js/package.json'),
+    createRequire(import.meta.url).resolve('@midnightntwrk/midnight-js/package.json'),
   );
   const manifest = /** @type {{ exports: Record<string, { types: string }> }} */ (
     parseJson(readFileSync(join(umbrella, 'package.json'), 'utf8'))
@@ -22,7 +22,7 @@ test('the list of Effect 3 values matches the installed midnight-js', () => {
     if (subpath === './package.json') continue;
     // A new export shape must fail here, or it could hide new Effect 3 values.
     assert.equal(typeof target?.types, 'string', `cannot read the types of ${subpath}`);
-    entries[join('@midnight-ntwrk/midnight-js', subpath).split(sep).join('/')] = join(
+    entries[join('@midnightntwrk/midnight-js', subpath).split(sep).join('/')] = join(
       umbrella,
       target.types,
     );
@@ -39,7 +39,7 @@ test('the list of Effect 3 values matches the installed midnight-js', () => {
     re.test(d.getSourceFile().fileName);
   const inEffect3 = declaredIn(/[\\/]effect@3\.[^\\/]+[\\/]/);
   const inEffect3Library = declaredIn(
-    /[\\/]@midnight-ntwrk\+(compact-js|platform-js)@[^\\/]+[\\/]/,
+    /[\\/]@midnight-?ntwrk\+(compact-js|platform-js)@[^\\/]+[\\/]/,
   );
 
   /** @param {ts.Type} type @param {number} depth @param {Set<ts.Type>} seen @returns {boolean} */

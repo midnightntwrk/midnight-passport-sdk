@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
-import type { CallInputs, TransactionStatus } from '@midnight-ntwrk/mn-passport-core';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
+import type { CallInputs, TransactionStatus } from '@passport-internal/core';
 import {
   AccountStateError,
   CircuitNotDeployedError,
@@ -13,7 +13,7 @@ import {
   requireDeposited,
   type Deposit,
   type DepositInput,
-} from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core/chain';
 
 const MANIFEST = new URL('../../contract/generated/passport-manifest.json', import.meta.url);
 const artifact = await openAccArtifact(async (path) => {

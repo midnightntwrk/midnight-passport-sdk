@@ -2,17 +2,13 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { p256 } from '@noble/curves/nist.js';
-import {
-  AssertionProfileError,
-  p256AuthArgument,
-  webauthnPolicy,
-} from '@midnight-ntwrk/mn-passport-core';
+import { AssertionProfileError, p256AuthArgument, webauthnPolicy } from '@passport-internal/core';
 import {
   PasskeyError,
   createPasskey,
   passkeyProvider,
   type PasskeyReason,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { fakeAuthenticator, fakePlatform, site, type FakeAuthenticator } from './fake-webauthn.js';
 
 const user = { name: 'alice', displayName: 'Alice' };
@@ -60,7 +56,7 @@ describe('createPasskey', () => {
 
   for (const [name, origin] of [
     ['another length', 'https://passport.tst'],
-    ['a quote', 'https://passport.tes"'],
+    ['a quote', 'https://preview.midnightpassport.co"'],
   ] as const) {
     test(`refuses an origin with ${name} before any prompt`, async () => {
       const { authenticator, webauthn } = fakeAuthenticator();
@@ -95,7 +91,8 @@ describe('createPasskey', () => {
     ],
     'client data of another origin': [
       'origin',
-      (a) => (a.createClientData = (f) => ({ ...f, origin: 'https://passport.tesx' })),
+      (a) =>
+        (a.createClientData = (f) => ({ ...f, origin: 'https://staging.midnightpassport.com' })),
     ],
     'a cross-origin iframe': [
       'cross-origin',
@@ -150,7 +147,12 @@ describe('passkeyProvider', () => {
       const signed = await provider.sign(challenge);
       assert.ok(signed.scheme === 'p256');
       const policy = webauthnPolicy(site.rpId, site.origin);
-      const context = { challenge, publicKey: passkey.publicKey, policy, originLength: 21 };
+      const context = {
+        challenge,
+        publicKey: passkey.publicKey,
+        policy,
+        originLength: site.originLength,
+      };
       const auth = p256AuthArgument(signed, { ...context, useCounter: 0n });
       assert.equal(auth.chrome_grease, grease);
       assert.equal(authenticator.prompts, 2);

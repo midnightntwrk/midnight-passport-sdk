@@ -1,4 +1,4 @@
-import type { BlockRef, HttpRequest, HttpResponse } from '@midnight-ntwrk/mn-passport-core';
+import type { BlockRef, HttpRequest, HttpResponse } from '@passport-internal/core';
 
 export type RpcAnswer =
   | { readonly result: unknown }

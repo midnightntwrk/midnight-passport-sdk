@@ -5,8 +5,8 @@ import {
   type BlockRef,
   type HttpRequest,
   type HttpResponse,
-} from '@midnight-ntwrk/mn-passport-core';
-import { createStubNode, expectRejection, type StubNode } from '@midnight-ntwrk/mn-passport-dev';
+} from '@passport-internal/core';
+import { createStubNode, expectRejection, type StubNode } from '@passport-internal/dev';
 
 export const INDEXER_URL = 'https://indexer.test/graphql';
 

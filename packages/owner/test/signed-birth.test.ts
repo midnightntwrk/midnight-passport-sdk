@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { p256 } from '@noble/curves/nist.js';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
 import {
   discardPendingPasskey,
   Kernel,
@@ -18,7 +18,7 @@ import {
   saveRecord,
   type AccSignedBirthModule,
   type SignedBirthOptions,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { deployTransaction } from '../dist/deploy/birth.js';
 import { signedActivationArguments } from '../dist/deploy/activate.js';
 import { openViewingKey, prfInputs } from '../dist/kernel/index.js';
@@ -464,7 +464,7 @@ test(
       'deposit_unshielded',
     ]);
     // The module reads state through compact-runtime, a different WASM instance from the ledger's.
-    const runtime = await import('@midnight-ntwrk/compact-runtime');
+    const runtime = await import('@midnightntwrk/midnight-js-protocol/v9/compact-runtime');
     const state = compiled.ledger(
       runtime.ContractState.deserialize(deploy.initialState.serialize()).data,
     );

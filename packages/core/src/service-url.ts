@@ -1,7 +1,8 @@
 // The package compiles with no platform types. Every supported runtime has `URL.parse`.
-const host = globalThis as typeof globalThis & {
+export const host = globalThis as typeof globalThis & {
   URL: {
     parse(url: string): {
+      readonly origin: string;
       readonly protocol: string;
       readonly hostname: string;
       readonly username: string;

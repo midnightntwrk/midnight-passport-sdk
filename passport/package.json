@@ -1,0 +1,103 @@
+{
+  "name": "@midnightntwrk/passport",
+  "version": "0.0.0",
+  "description": "Midnight Passport SDK for dApps, agents and the Passport app.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./adapters/broadcast": {
+      "types": "./dist/adapter-broadcast/index.d.ts",
+      "default": "./dist/adapter-broadcast/index.js"
+    },
+    "./adapters/browser": {
+      "types": "./dist/adapter-browser/index.d.ts",
+      "default": "./dist/adapter-browser/index.js"
+    },
+    "./adapters/browser/esbuild": {
+      "types": "./dist/adapter-browser/esbuild.d.ts",
+      "default": "./dist/adapter-browser/esbuild.js"
+    },
+    "./adapters/browser/vite": {
+      "types": "./dist/adapter-browser/vite.d.ts",
+      "default": "./dist/adapter-browser/vite.js"
+    },
+    "./adapters/indexer": {
+      "types": "./dist/adapter-indexer/index.d.ts",
+      "default": "./dist/adapter-indexer/index.js"
+    },
+    "./adapters/names": {
+      "types": "./dist/adapter-names/index.d.ts",
+      "default": "./dist/adapter-names/index.js"
+    },
+    "./adapters/nodejs": {
+      "types": "./dist/adapter-nodejs/index.d.ts",
+      "default": "./dist/adapter-nodejs/index.js"
+    },
+    "./adapters/prover-remote": {
+      "types": "./dist/adapter-prover-remote/index.d.ts",
+      "default": "./dist/adapter-prover-remote/index.js"
+    },
+    "./adapters/waas": {
+      "types": "./dist/adapter-waas/index.d.ts",
+      "default": "./dist/adapter-waas/index.js"
+    },
+    "./agent": {
+      "types": "./dist/agent/index.d.ts",
+      "default": "./dist/agent/index.js"
+    },
+    "./connect": {
+      "types": "./dist/connect/index.d.ts",
+      "default": "./dist/connect/index.js"
+    },
+    "./contract": {
+      "types": "./dist/contract/index.d.ts",
+      "default": "./dist/contract/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./core/chain": {
+      "types": "./dist/core/chain.d.ts",
+      "default": "./dist/core/chain.js"
+    },
+    "./owner": {
+      "types": "./dist/owner/index.d.ts",
+      "default": "./dist/owner/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol/index.d.ts",
+      "default": "./dist/protocol/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/midnightntwrk/midnight-passport-sdk.git",
+    "directory": "passport"
+  },
+  "dependencies": {
+    "@midnightntwrk/ledger-v9": "1.0.2",
+    "@midnightntwrk/midnight-js": "5.0.3",
+    "@midnightntwrk/midnight-js-protocol": "5.0.3",
+    "@midnightntwrk/midnight-js-types": "5.0.3",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "buffer": "6.0.3"
+  },
+  "peerDependencies": {
+    "@midnames/sdk": "4.0.0-preview.1"
+  },
+  "peerDependenciesMeta": {
+    "@midnames/sdk": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@midnames/sdk": "4.0.0-preview.1"
+  }
+}

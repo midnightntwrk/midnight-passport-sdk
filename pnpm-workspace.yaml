@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - examples/*
+  - passport
 
 # The 7-day cooldown, applied at resolution time (minutes).
 minimumReleaseAge: 10080
@@ -8,3 +9,7 @@ minimumReleaseAge: 10080
 blockExoticSubdeps: true
 # Updates may never weaken these settings.
 trustPolicy: no-downgrade
+
+# The pinned compiler emits a bare runtime import in the generated ACC and counter fixtures.
+publicHoistPattern:
+  - '@midnight-ntwrk/compact-runtime'

@@ -1,0 +1,167 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  version:
+    if: github.repository == 'midnightntwrk/midnight-passport-sdk'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: passport-version
+      cancel-in-progress: false
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec changeset status --output "$RUNNER_TEMP/plan.json"
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/release.mjs plan
+      - name: Sign the release PR
+        if: steps.plan.outputs.pending == 'true'
+        uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        with:
+          gpg_private_key: ${{ secrets.MIDNIGHTCI_GPG_PRIVATE_KEY }}
+          git_user_signingkey: true
+          git_commit_gpgsign: true
+      - name: Configure MidnightCI
+        if: steps.plan.outputs.pending == 'true'
+        run: |
+          git config user.name MidnightCI
+          git config user.email midnight-automation+midnightci@iohk.io
+      - name: Create or update release PR
+        if: steps.plan.outputs.pending == 'true'
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          title: 'chore: release'
+          commit: |-
+            chore: release
+
+            Signed-off-by: MidnightCI <midnight-automation+midnightci@iohk.io>
+          version: pnpm exec changeset version
+          setupGitUser: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.MIDNIGHTCI_PACKAGES_WRITE }}
+
+  build:
+    needs: version
+    if: needs.version.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        copy: [primary, replica]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Give both canary builds the same version
+        if: needs.version.outputs.mode == 'canary'
+        run: npm pkg set --prefix passport version="0.0.0-canary.$GITHUB_RUN_ID.${GITHUB_SHA:0:12}"
+      - run: |
+          pnpm run check:pack
+          mkdir release-out
+          cp node_modules/.pack/*.tgz release-out/
+      - name: Install the candidate archive in fresh consumers
+        if: matrix.copy == 'primary'
+        env:
+          PASSPORT_CONSUMER_SMOKE: '1'
+        run: |
+          PASSPORT_ARCHIVE="$(realpath release-out/*.tgz)"
+          export PASSPORT_ARCHIVE
+          node --test tests/consumer-smoke.test.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.copy }}
+          path: release-out/*.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    environment: npm-publish-${{ needs.version.outputs.mode == 'canary' && 'canary' || 'stable' }}
+    concurrency:
+      group: passport-publish-${{ needs.version.outputs.mode == 'canary' && 'canary' || 'stable' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24 # Ships npm 11 with Trusted Publishing support.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-out
+      - name: Compare archives and publish via npm Trusted Publishing
+        id: publish
+        env:
+          MODE: ${{ needs.version.outputs.mode }}
+        run: node scripts/release.mjs publish
+
+  release:
+    needs: [version, publish]
+    if: needs.version.outputs.mode == 'stable' || needs.version.outputs.mode == 'beta'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: crazy-max/ghaction-import-gpg@2dc316deee8e90f13e1a351ab510b4d5bc0c82cd # v7.0.0
+        with:
+          gpg_private_key: ${{ secrets.MIDNIGHTCI_GPG_PRIVATE_KEY }}
+          git_user_signingkey: true
+      - name: Sign the version tag and create its GitHub Release
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          git config user.name MidnightCI
+          git config user.email midnight-automation+midnightci@iohk.io
+          gh auth setup-git
+          if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+            git tag -s "$tag" -m "Release $tag"
+            git push origin "refs/tags/$tag"
+          fi
+          test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          git verify-tag "$tag"
+          awk '/^## / && active {exit} active {print} $0 == "## " version {active=1}' version="$VERSION" passport/CHANGELOG.md > notes.md
+          test -s notes.md
+          flags=()
+          if [[ "$VERSION" == *-beta.* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --verify-tag --notes-file notes.md "${flags[@]}"

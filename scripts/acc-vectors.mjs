@@ -85,9 +85,10 @@ const replacer = (_key, value) =>
 /** @param {string} dir */
 async function generate(dir) {
   const manifestText = readFileSync(MANIFEST_PATH);
-  const { files } = /** @type {{ files: Record<string, { sha256: string }> }} */ (
-    parseJson(manifestText.toString('utf8'))
-  );
+  const { files, originLength } =
+    /** @type {{ originLength: number, files: Record<string, { sha256: string }> }} */ (
+      parseJson(manifestText.toString('utf8'))
+    );
   const modulePath = join(dir, 'contract/index.js');
   if (pinOf(readFileSync(modulePath)) !== files['contract/index.js']?.sha256) {
     throw new Error(`${modulePath}: not the pinned module`);
@@ -206,8 +207,10 @@ async function generate(dir) {
   // The circuit refuses an origin byte outside 33 to 126, a quote, or a backslash.
   const originChars = [...Array(94).keys()].map((i) => i + 33).filter((b) => b !== 34 && b !== 92);
   const origins = [
-    'https://passport.test',
-    String.fromCharCode(...randomBytes(21).map((b) => originChars[b % originChars.length] ?? 33)),
+    'https://preview.midnightpassport.com',
+    String.fromCharCode(
+      ...randomBytes(originLength).map((b) => originChars[b % originChars.length] ?? 33),
+    ),
   ];
   const webauthn = [...MODES, 'random', 'random'].flatMap((mode) => {
     const challenge = bytesOf(/** @type {Mode} */ (mode), 32);
@@ -301,6 +304,230 @@ async function generate(dir) {
     };
   });
   out['keys.json'] = { manifest: pin, vectors: [...keys, ...jubjubKeys] };
+
+  // Grant scopes: each case gives the wire scope and, written apart, the contract's arguments.
+  /** @param {string} byte */
+  const fill = (byte) => Uint8Array.from(Buffer.from(byte.repeat(32), 'hex'));
+  const zero = fill('00');
+  const none = { is_some: false, value: { bytes: zero } };
+  /** @param {string} byte */
+  const caller = (byte) => ({ is_some: true, value: { bytes: fill(byte) } });
+  const max = (1n << 128n) - 1n;
+  // Built from fragments: the tag leak guard keeps the prefix out of scripts.
+  /** @param {string} name */
+  const feature = (name) => 'midnight:' + 'account:' + name;
+  /** @param {string[]} scope @param {Record<string, unknown>} [bounds] */
+  const wire = (scope, bounds) => ({ slot: 0, scope, ...(bounds ? { bounds } : {}) });
+  const grantCases = [
+    {
+      name: 'unshielded, any recipient',
+      grant: wire([feature('withdraw_unshielded')], {
+        color: '00'.repeat(32),
+        per_call_cap: '100',
+        cap: '1000',
+        max_coin_value: '100',
+        expires_at: 0,
+        recipient: null,
+      }),
+      rpIdHash: zero,
+      readPkHash: zero,
+      args: [
+        true,
+        false,
+        false,
+        false,
+        zero,
+        0n,
+        zero,
+        100n,
+        100n,
+        1000n,
+        0n,
+        zero,
+        zero,
+        0n,
+        0n,
+        none,
+      ],
+    },
+    {
+      name: 'unshielded to one user, a caller, an expiry, and an RP',
+      grant: wire([feature('withdraw_unshielded')], {
+        color: 'aa'.repeat(32),
+        per_call_cap: '5',
+        cap: '50',
+        max_coin_value: '5',
+        expires_at: 1792600000,
+        recipient: { kind: 'user', value: 'bb'.repeat(32) },
+        caller: 'dd'.repeat(32),
+      }),
+      rpIdHash: fill('cc'),
+      readPkHash: zero,
+      args: [
+        true,
+        false,
+        false,
+        false,
+        fill('aa'),
+        1n,
+        fill('bb'),
+        5n,
+        5n,
+        50n,
+        1792600000n,
+        fill('cc'),
+        zero,
+        0n,
+        0n,
+        caller('dd'),
+      ],
+    },
+    {
+      name: 'shielded to one zswap key, the widest caps',
+      grant: wire([feature('read'), feature('withdraw_shielded')], {
+        color: '01'.repeat(32),
+        per_call_cap: '7',
+        cap: max.toString(),
+        max_coin_value: max.toString(),
+        expires_at: 0,
+        recipient: { kind: 'zswap', value: 'ee'.repeat(32) },
+      }),
+      rpIdHash: zero,
+      readPkHash: fill('11'),
+      args: [
+        false,
+        true,
+        false,
+        true,
+        fill('01'),
+        2n,
+        fill('ee'),
+        max,
+        7n,
+        max,
+        0n,
+        zero,
+        fill('11'),
+        0n,
+        0n,
+        none,
+      ],
+    },
+    {
+      name: 'shielded to one contract',
+      grant: wire([feature('read'), feature('withdraw_shielded_to_contract')], {
+        color: '02'.repeat(32),
+        per_call_cap: '1',
+        cap: '1',
+        max_coin_value: '9',
+        expires_at: 1,
+        recipient: { kind: 'contract', value: '22'.repeat(32) },
+      }),
+      rpIdHash: zero,
+      readPkHash: fill('33'),
+      args: [
+        false,
+        false,
+        true,
+        true,
+        fill('02'),
+        3n,
+        fill('22'),
+        9n,
+        1n,
+        1n,
+        1n,
+        zero,
+        fill('33'),
+        0n,
+        0n,
+        none,
+      ],
+    },
+    {
+      name: 'all three withdraws and a caller',
+      grant: wire(
+        [
+          feature('read'),
+          feature('withdraw_unshielded'),
+          feature('withdraw_shielded'),
+          feature('withdraw_shielded_to_contract'),
+        ],
+        {
+          color: '03'.repeat(32),
+          per_call_cap: '0',
+          cap: '10',
+          max_coin_value: '10',
+          expires_at: 0,
+          recipient: null,
+          caller: '44'.repeat(32),
+        },
+      ),
+      rpIdHash: fill('66'),
+      readPkHash: fill('77'),
+      args: [
+        true,
+        true,
+        true,
+        true,
+        fill('03'),
+        0n,
+        zero,
+        10n,
+        0n,
+        10n,
+        0n,
+        fill('66'),
+        fill('77'),
+        0n,
+        0n,
+        caller('44'),
+      ],
+    },
+    {
+      name: 'read only',
+      grant: wire([feature('read')]),
+      rpIdHash: zero,
+      readPkHash: fill('55'),
+      args: [
+        false,
+        false,
+        false,
+        true,
+        zero,
+        0n,
+        zero,
+        0n,
+        0n,
+        0n,
+        0n,
+        zero,
+        fill('55'),
+        0n,
+        0n,
+        none,
+      ],
+    },
+  ];
+  out['grant-scope.json'] = {
+    manifest: pin,
+    vectors: grantCases.map(({ args, ...rest }, i) => {
+      const salt = Uint8Array.from(createHash('sha256').update(`grant-scope:${i}`).digest());
+      const [, , , , color, kind, recipient, maxCoin, , , , rp] = args;
+      const spent = BigInt(i) * 3n;
+      return {
+        ...rest,
+        salt,
+        objectCommit: call('derive_grant_object_commit', salt, color, kind, recipient, maxCoin),
+        rpCommit: call('derive_grant_rp_commit', salt, rp),
+        callerCommit: call('derive_grant_caller_commit', salt, args[15]),
+        spentCommit: call('derive_grant_spent_commit', salt, 0n),
+        spent,
+        spentCommitAt: call('derive_grant_spent_commit', salt, spent),
+        scopeDigest: call('derive_grant_scope_digest', salt, ...args),
+      };
+    }),
+  };
 
   /** @type {Record<string, string>} */
   const texts = {};

@@ -1,7 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Indexer, StateSource } from '@midnight-ntwrk/mn-passport-core';
-import { createIndexer } from '@midnight-ntwrk/mn-passport-adapter-indexer';
+import type { Indexer, StateSource } from '@passport-internal/core';
+import { createIndexer } from '@passport-internal/adapter-indexer';
 import { http, needs, preview } from './preview.js';
 
 const indexer = (): Indexer =>

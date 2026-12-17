@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { HttpRequest, HttpResponse } from '@midnight-ntwrk/mn-passport-core';
+import type { HttpRequest, HttpResponse } from '@passport-internal/core';
 import {
   ContractCallPrototype,
   ContractOperation,

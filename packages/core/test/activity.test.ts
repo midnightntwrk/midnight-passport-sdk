@@ -9,7 +9,7 @@ import {
   type ActivityPage,
   type ContractAction,
   type PaymentsRead,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 const address = 'ab'.repeat(32);
 const NIGHT = '00'.repeat(32);

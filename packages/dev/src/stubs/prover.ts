@@ -1,4 +1,4 @@
-import type { Prover } from '@midnight-ntwrk/mn-passport-core';
+import type { Prover } from '@passport-internal/core';
 import { createHold } from '../abort.js';
 
 export type StubProver = Prover & {

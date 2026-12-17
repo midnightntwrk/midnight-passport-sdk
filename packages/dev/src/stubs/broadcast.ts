@@ -3,7 +3,7 @@ import {
   TimeoutError,
   type Broadcast,
   type TransactionStatus,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 import { throwIfAborted } from '../abort.js';
 import type { StubChain } from './chain.js';
 

@@ -8,7 +8,7 @@ import {
   generateKeyPairSync,
   hkdfSync,
 } from 'node:crypto';
-import { ContractState } from '@midnight-ntwrk/compact-runtime';
+import { ContractState } from '@midnightntwrk/midnight-js-protocol/v9/compact-runtime';
 import {
   createCoinStore,
   deriveInboxKey,
@@ -20,8 +20,8 @@ import {
   type CoinDescription,
   type InboxKey,
   type InboxLedger,
-} from '@midnight-ntwrk/mn-passport-core';
-import { receiveCoins, type ReceiveInput } from '@midnight-ntwrk/mn-passport-core/chain';
+} from '@passport-internal/core';
+import { receiveCoins, type ReceiveInput } from '@passport-internal/core/chain';
 
 interface Vector {
   secretKey: string;

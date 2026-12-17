@@ -9,4 +9,47 @@ export {
   type ConsentRecord,
   type ProverConsentOptions,
   type ProverDisclosure,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
+export {
+  GrantAnswerError,
+  type GrantAnswerRefusal,
+  type GrantCheckModule,
+} from '@passport-internal/core/chain';
+export {
+  connect,
+  type Connection,
+  grantKey,
+  receiveGrant,
+  requestGrant,
+  resumeConnection,
+  type ConnectedGrant,
+  type GrantAnswer,
+  type GrantReceiveInput,
+  type GrantRequestInput,
+} from './grant-ceremony.js';
+export {
+  readSignInAnswer,
+  signInUrl,
+  verifySignIn,
+  type SignInAnswer,
+  type SignInAsk,
+  type SignInSite,
+  type SignInVerification,
+  type SignInVerifier,
+  type SignInVerifyRefusal,
+} from './sign-in.js';
+export {
+  reconcileGrantWithdrawal,
+  GrantSpendRefusedError,
+  checkHeldGrant,
+  withdrawWithGrant,
+  type GrantSpend,
+  type GrantSpendRefusal,
+  type HeldGrantCheck,
+  type HeldGrantCheckInput,
+  type HeldGrantPaymentCheckInput,
+  type UnshieldedGrantSpend,
+  type GrantReconciliation,
+  type GrantWithdrawal,
+  type GrantWithdrawInput,
+} from '@passport-internal/core/chain';

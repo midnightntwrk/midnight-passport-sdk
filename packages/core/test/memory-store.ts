@@ -1,4 +1,4 @@
-import type { LocalStore } from '@midnight-ntwrk/mn-passport-core';
+import type { LocalStore } from '@passport-internal/core';
 
 // `core` tests cannot import `dev`, because `dev` depends on `core`.
 /** `beforeSet` can throw to fail a write before it lands. */

@@ -13,7 +13,7 @@ import {
   ArtifactIntegrityError,
   UnknownBindingError,
   type BindingRow,
-} from '@midnight-ntwrk/mn-passport-contract';
+} from '@passport-internal/contract';
 import { identifyIn } from '../dist/bindings.js';
 
 interface Manifest {

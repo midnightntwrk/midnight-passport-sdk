@@ -6,7 +6,7 @@ import {
   fromHex,
   parsePaymentAddress,
   toHex,
-} from '@midnight-ntwrk/mn-passport-core';
+} from '@passport-internal/core';
 
 // From the encoder of @midnightntwrk/wallet-sdk-address-format 4.0.1.
 const COIN_KEY = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';

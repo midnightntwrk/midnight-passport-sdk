@@ -1,5 +1,5 @@
-import { PassportError, toHex, type DeviceKey } from '@midnight-ntwrk/mn-passport-core';
-import { DOMAIN_TAGS } from '@midnight-ntwrk/mn-passport-protocol';
+import { PassportError, toHex, type DeviceKey } from '@passport-internal/core';
+import { DOMAIN_TAGS } from '@passport-internal/protocol';
 import type { Signature, SignatureVerifyingKey, SigningKey } from '@midnightntwrk/ledger-v9';
 import type { Ledger } from '../deploy/price.js';
 import { ascii, fromHex } from '../bytes.js';

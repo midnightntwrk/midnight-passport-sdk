@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MANIFEST_FILE, openAccArtifact } from '@midnight-ntwrk/mn-passport-contract';
+import { MANIFEST_FILE, openAccArtifact } from '@passport-internal/contract';
 import {
   createWavePrice,
   grantSpendCircuits,
   planBirth,
   type BirthPlanOptions,
   type WavePrice,
-} from '@midnight-ntwrk/mn-passport-owner';
+} from '@passport-internal/owner';
 import { packWaves } from '../dist/deploy/plan.js';
 import { LEDGER_PARAMETERS_HEX } from './fixtures/ledger-parameters.js';
 

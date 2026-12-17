@@ -1,4 +1,4 @@
-import { fromHex } from '@midnight-ntwrk/mn-passport-core';
+import { fromHex } from '@passport-internal/core';
 
 /** `undefined` unless `value` is non-empty, even-length hex with no `0x`. */
 export const decodeHex = (value: unknown): Uint8Array | undefined =>

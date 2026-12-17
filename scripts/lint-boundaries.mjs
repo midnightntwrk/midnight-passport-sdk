@@ -9,7 +9,7 @@ import { parseJson } from './json.mjs';
 // Matches static imports, re-exports, side-effect imports, require(), and
 // dynamic import() — with ', ", or ` around the specifier.
 const IMPORT_RE =
-  /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](@midnight-ntwrk\/mn-passport-[^'"`/]+)/g;
+  /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](@passport-internal\/[^'"`/]+|@midnightntwrk\/passport\b)/g;
 const SPECIFIER_RE = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`]([^'"`]+)['"`]/g;
 // Ambient global declarations bypass import scanning, so they are gated by
 // an explicit allowlist: only cross-platform standards may be assumed.
@@ -131,19 +131,14 @@ export function lintExamples(root) {
           }
           continue;
         }
-        if (!specifier.startsWith(SCOPE)) continue;
-        const [name = '', ...rest] = specifier.slice(SCOPE.length).split('/');
-        const subpath = rest.length === 0 ? '.' : `./${rest.join('/')}`;
-        /** @type {{ exports?: Record<string, unknown> }} */
-        let manifest = {};
-        try {
-          manifest = /** @type {typeof manifest} */ (
-            parseJson(readFileSync(join(root, 'packages', name, 'package.json'), 'utf8'))
-          );
-        } catch {
-          // An unknown package has no entry points.
-        }
-        if (!Object.hasOwn(manifest.exports ?? {}, subpath)) {
+        const sdk = '@midnightntwrk/passport';
+        if (!specifier.startsWith(SCOPE) && specifier !== sdk && !specifier.startsWith(sdk + '/'))
+          continue;
+        const subpath = '.' + specifier.slice(sdk.length);
+        const manifest = /** @type {{exports:Record<string,unknown>}} */ (
+          parseJson(readFileSync(join(root, 'passport', 'package.json'), 'utf8'))
+        );
+        if (specifier.startsWith(SCOPE) || !Object.hasOwn(manifest.exports, subpath)) {
           violations.push(`${where}: "${specifier}" is not a published entry point.`);
         }
       }
