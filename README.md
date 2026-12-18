@@ -6,7 +6,9 @@ surface for a user's **Account Custody Contract (ACC)**: onboarding,
 authentication, scoped grants, recovery, storage, proving, and the dApp
 connector all resolve to authorised interactions with that on-chain account.
 
-> **Status** — The SDK is in development. Use the SDK build from this checkout and the pinned account contract build.
+> **Integrating Passport?** Follow the [beta integration guide](./docs/passport-integration.md)
+> or give it to your coding assistant. The dApp template also includes a
+> [project skill](./examples/dapp-template/.claude/skills/dapp-template/SKILL.md).
 
 ## Try the SDK from source
 
@@ -47,7 +49,7 @@ where the component canvases and promises are maintained.
 ## One SDK package
 
 Run `npm install @midnightntwrk/passport@beta` and import the entry point for your role.
-Before publication, use the [packed checkout](./examples/dapp-template/README.md#copy-it-out-of-the-sdk-repo).
+For the matching contract files, follow the [ACC download and verification steps](./docs/passport-integration.md#download-the-acc-client-files).
 
 - Use `/connect` in a dApp, `/agent` for an agent and `/owner` in the Passport app.
 - Use `/core`, `/core/chain`, `/contract` and `/protocol` for lower-level operations.

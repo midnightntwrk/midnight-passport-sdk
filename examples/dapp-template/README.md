@@ -6,7 +6,8 @@ The template installs `@midnames/sdk` explicitly because it uses the names adapt
 
 ## Run it
 
-First [install and build the SDK](../../README.md#try-the-sdk-from-source).
+For the published beta, [copy the template](#copy-it-out-of-the-sdk-repo).
+For development inside the SDK workspace, first [install and build the SDK](../../README.md#try-the-sdk-from-source).
 From the SDK root, export the variables below in your shell and run
 `pnpm --filter passport-dapp-template dev`. The Vite config reads
 `process.env` directly. Use absolute paths to the build and manifest.
@@ -14,8 +15,8 @@ The dev server uses `http://localhost:5180`. The pinned ACC requires a 36-byte P
 
 | Variable | Default | What it is |
 |---|---|---|
-| `PASSPORT_ACC_DIR` | required | The keyed ACC build: its `contract/` and `keys/` folders. |
-| `PASSPORT_MANIFEST` | the SDK's pinned manifest | `passport-manifest.json`. Its hash must match the pin. |
+| `PASSPORT_ACC_DIR` | required | The extracted ACC client directory containing `contract/` and `keys/`. |
+| `PASSPORT_MANIFEST` | in-repo manifest only | `passport-manifest.json`. Its hash must match the pin. |
 | `DAPP_NODE_URL` | required | The node. |
 | `DAPP_INDEXER_URL` | required | The indexer, without `/api/v4/graphql`. |
 | `DAPP_SPONSOR_URL` | required | The sponsor's pay endpoint, exact. |
@@ -54,7 +55,66 @@ The dApp asks before sending private inputs to a remote prover. It remembers acc
 
 ## Copy it out of the SDK repo
 
-For this `0.0.0` checkout, run `pnpm run check:packed` after building the SDK.
+Copy this folder including `.claude/` outside the workspace, excluding
+`node_modules/`, `dist/` and `dist-test/`. In the copy, use Node 22 and pnpm
+10.34.4. Keep the names peer for the template's sign-in flow.
+
+```sh
+npm pkg set 'dependencies.@midnightntwrk/passport=0.1.0-beta.0'
+pnpm install
+pnpm run build
+```
+
+### Download the ACC client files
+
+Use the [ACC client ZIP for 0.1.0-beta.0](https://github.com/midnightntwrk/midnight-passport-sdk/releases/download/v0.1.0-beta.0/passport-acc-client-0.1.0-beta.0.zip) with this exact SDK version.
+It contains the compiled Account Custody Contract (ACC), types, the pinned
+manifest and 53 verifier keys. With a compatible remote prover you can skip
+Compact compilation and key generation. The operator supplies the proving keys
+and ZKIR. The ZIP contains neither service endpoints nor credentials.
+
+Run from the app root in a POSIX shell with `curl`, `shasum` and `unzip`.
+Keep the extracted directory outside the public web root. Stop on a checksum
+mismatch. For a different SDK release, check its own pin and release assets.
+
+```sh
+set -e
+acc=passport-acc-client-0.1.0-beta.0
+mkdir -p .passport
+curl -fLsS "https://github.com/midnightntwrk/midnight-passport-sdk/releases/download/v0.1.0-beta.0/$acc.zip" -o ".passport/$acc.zip"
+printf '%s  %s\n' 7155a2171ebd44dd800828aa70d7a7f6dd38edaa3d97a788aed225e629559962 ".passport/$acc.zip" | shasum -a 256 -c -
+unzip -nq ".passport/$acc.zip" -d .passport
+export PASSPORT_ACC_DIR="$PWD/.passport/$acc"
+export PASSPORT_MANIFEST="$PASSPORT_ACC_DIR/passport-manifest.json"
+node --input-type=module <<'JS'
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { openAccArtifact } from '@midnightntwrk/passport/contract';
+
+const acc = await openAccArtifact(async path =>
+  new Uint8Array(await readFile(join(process.env.PASSPORT_ACC_DIR, path)))
+);
+await acc.read('contract/index.js');
+for (const path of acc.manifest.files.keys()) {
+  if (path.endsWith('.verifier')) await acc.read(path);
+}
+console.log('Verified ACC', acc.binding);
+JS
+```
+
+Keep `.passport/` out of version control. Run the app in the same shell or
+restore both absolute paths when starting a new session. The template reads
+exported environment variables directly.
+
+Export the five required service variables from [Run it](#run-it) using values
+from your deployment operator. Set `DAPP_NAMES_ROOT` for signed name verification.
+The `build` script runs TypeScript only. With the environment exported, use
+`pnpm exec vite build` to verify bundling. Run `pnpm dev` in the copy and open
+`http://localhost:5180`.
+
+### Alternative for an unreleased SDK checkout
+
+For a `0.0.0` checkout, run `pnpm run check:packed` after building the SDK.
 Copy the template outside the workspace, excluding `node_modules/`, `dist/`
 and `dist-test/`. Copy `node_modules/.pack/` from the SDK root to `packs/`
 in the new project. Also copy `packages/contract/generated/passport-manifest.json`
@@ -69,6 +129,4 @@ pnpm run build
 export PASSPORT_MANIFEST="$PWD/passport-manifest.json"
 ```
 
-Export the other variables from the table and run `pnpm dev`. For a published
-release, replace `workspace:*` in a fresh copy with the matching version.
-Keep the pinned manifest and skip the local archive.
+Export the other variables from the table and run `pnpm dev`.
